@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,12 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.1.0",
+                "Auto-detect is much stricter: no more wrong matches on other potions or greyed-out slots. It only runs when you press the button now.",
+                "New: Item or Spell type for each timer, and tray switches to show only item timers or only spell timers.",
+                "New: hide short timers (tray > Only show timers of at least...).",
+                "New: tray > Show slot outlines - shows exactly where TibiaTimers thinks your slots are, and they flash green when a click or key is noticed. Shown for a few seconds after setup too.",
+                "If your Tibia window is scaled (e.g. Windows display scaling) the slots now scale with it." },
             new string[] { "1.0.0",
                 "First version: mark your action-bar slots on a Tibia screenshot, and clicking them (or pressing their key) starts a timer next to the slot.",
                 "Timers are click-through and can be moved (tray > Move timers).",
@@ -282,9 +288,21 @@ namespace TibiaTimers
         public bool CustomPos;            // timer was dragged somewhere
         public int OffX, OffY;            // ...relative to the slot
         public string Icon = "";          // file in the icons folder
+        public string Kind = "item";      // item | spell
+
+        public bool IsSpell { get { return Kind == "spell"; } }
 
         public Rectangle RectIn(Size client)
         {
+            if (client.Width == RefW && client.Height == RefH) return new Rectangle(X, Y, W, H);
+            double sx = (double)client.Width / RefW, sy = (double)client.Height / RefH;
+            if (Math.Abs(sx - sy) < 0.015 && Math.Abs(sx - 1) > 0.05)
+            {
+                // same shape, just bigger/smaller (display scaling): scale everything
+                return new Rectangle((int)Math.Round(X * sx), (int)Math.Round(Y * sy),
+                                     (int)Math.Round(W * sx), (int)Math.Round(H * sy));
+            }
+            // window size changed: stick to the nearest edges
             int x = AnchorRight ? client.Width - (RefW - X) : X;
             int y = AnchorBottom ? client.Height - (RefH - Y) : Y;
             return new Rectangle(x, y, W, H);
@@ -317,7 +335,7 @@ namespace TibiaTimers
                 Id, Clean(Name), Seconds.ToString(), X.ToString(), Y.ToString(), W.ToString(), H.ToString(),
                 RefW.ToString(), RefH.ToString(), AnchorRight ? "1" : "0", AnchorBottom ? "1" : "0",
                 OnClick ? "1" : "0", ((int)Key).ToString(), ((int)Mods).ToString(), Restart ? "1" : "0",
-                CustomPos ? "1" : "0", OffX.ToString(), OffY.ToString(), Clean(Icon) });
+                CustomPos ? "1" : "0", OffX.ToString(), OffY.ToString(), Clean(Icon), Kind });
         }
 
         public static Zone Parse(string line)
@@ -334,6 +352,7 @@ namespace TibiaTimers
                 z.OnClick = f[11] == "1"; z.Key = (Keys)int.Parse(f[12]); z.Mods = (Keys)int.Parse(f[13]) & Keys.Modifiers;
                 z.Restart = f[14] == "1"; z.CustomPos = f[15] == "1";
                 z.OffX = int.Parse(f[16]); z.OffY = int.Parse(f[17]); z.Icon = f[18];
+                if (f.Length > 19 && f[19] == "spell") z.Kind = "spell";
                 if (z.W < 2 || z.H < 2 || z.RefW < 10 || z.RefH < 10 || z.Seconds < 1) return null;
                 return z;
             }
@@ -350,6 +369,8 @@ namespace TibiaTimers
         public bool Enabled = true;
         public bool Sound = true;
         public bool AlwaysShow = false;
+        public bool ShowItems = true, ShowSpells = true, ShowOutlines = false;
+        public int MinSeconds = 0;
         public List<Zone> Zones = new List<Zone>();
 
         public static string Dir
@@ -385,6 +406,10 @@ namespace TibiaTimers
                         else if (key == "Enabled") s.Enabled = val.Trim() == "1";
                         else if (key == "Sound") s.Sound = val.Trim() == "1";
                         else if (key == "AlwaysShow") s.AlwaysShow = val.Trim() == "1";
+                        else if (key == "ShowItems") s.ShowItems = val.Trim() == "1";
+                        else if (key == "ShowSpells") s.ShowSpells = val.Trim() == "1";
+                        else if (key == "ShowOutlines") s.ShowOutlines = val.Trim() == "1";
+                        else if (key == "MinSeconds") { int n; if (int.TryParse(val.Trim(), out n)) s.MinSeconds = Math.Max(0, n); }
                         else if (key == "Zone") { Zone z = Zone.Parse(val); if (z != null) s.Zones.Add(z); }
                     }
                 }
@@ -403,6 +428,10 @@ namespace TibiaTimers
                 lines.Add("Enabled=" + (Enabled ? "1" : "0"));
                 lines.Add("Sound=" + (Sound ? "1" : "0"));
                 lines.Add("AlwaysShow=" + (AlwaysShow ? "1" : "0"));
+                lines.Add("ShowItems=" + (ShowItems ? "1" : "0"));
+                lines.Add("ShowSpells=" + (ShowSpells ? "1" : "0"));
+                lines.Add("ShowOutlines=" + (ShowOutlines ? "1" : "0"));
+                lines.Add("MinSeconds=" + MinSeconds);
                 foreach (Zone z in Zones) lines.Add("Zone=" + z.Serialize());
                 File.WriteAllLines(FilePath, lines.ToArray());
             }
@@ -418,6 +447,7 @@ namespace TibiaTimers
         public string Name;
         public int Seconds;
         public string File;
+        public string Kind = "item";
         Pix pix;
 
         public Pix Pix
@@ -462,6 +492,7 @@ namespace TibiaTimers
                     if (f.Length < 3 || !int.TryParse(f[1], out sec)) continue;
                     LearnedIcon li = new LearnedIcon();
                     li.Name = f[0]; li.Seconds = sec; li.File = f[2];
+                    if (f.Length > 3 && f[3] == "spell") li.Kind = "spell";
                     All.Add(li);
                 }
             }
@@ -474,7 +505,7 @@ namespace TibiaTimers
             {
                 Directory.CreateDirectory(Folder);
                 List<string> lines = new List<string>();
-                foreach (LearnedIcon li in All) lines.Add(li.Name + "\t" + li.Seconds + "\t" + li.File);
+                foreach (LearnedIcon li in All) lines.Add(li.Name + "\t" + li.Seconds + "\t" + li.File + "\t" + li.Kind);
                 System.IO.File.WriteAllLines(IndexPath, lines.ToArray());
             }
             catch { }
@@ -488,7 +519,7 @@ namespace TibiaTimers
         }
 
         // saves/updates the icon picture for this item name, returns the file name
-        public static string Remember(string name, int seconds, Bitmap crop)
+        public static string Remember(string name, int seconds, Bitmap crop, string kind)
         {
             try
             {
@@ -504,7 +535,7 @@ namespace TibiaTimers
                 // forget the cached picture so the new one is used
                 int idx = All.IndexOf(li);
                 LearnedIcon fresh = new LearnedIcon();
-                fresh.Name = li.Name; fresh.Seconds = li.Seconds; fresh.File = li.File;
+                fresh.Name = li.Name; fresh.Seconds = li.Seconds; fresh.File = li.File; fresh.Kind = kind;
                 All[idx] = fresh;
                 SaveIndex();
                 return file;
@@ -534,14 +565,14 @@ namespace TibiaTimers
             foreach (LearnedIcon li in All)
             {
                 Pix t = li.Pix;
-                if (t == null) continue;
+                if (t == null || !Matcher.HasDetail(t)) continue;
                 int x0 = Math.Max(0, area.X - t.W / 2), x1 = Math.Min(shot.W - t.W, area.Right - t.W / 2);
                 int y0 = Math.Max(0, area.Y - t.H / 2), y1 = Math.Min(shot.H - t.H, area.Bottom - t.H / 2);
                 for (int y = y0; y <= y1; y++)
                     for (int x = x0; x <= x1; x++)
                     {
                         float s = Matcher.Score(shot, x, y, t, bestScore);
-                        if (s < bestScore) { bestScore = s; best = li; }
+                        if (s < bestScore && Matcher.CenterOk(shot, x, y, t)) { bestScore = s; best = li; }
                     }
             }
             return best;
@@ -607,7 +638,38 @@ namespace TibiaTimers
 
     static class Matcher
     {
-        public const float Threshold = 16f; // average colour difference (0-255) to count as "same icon"
+        public const float Threshold = 10f;  // average colour difference (0-255) to count as "same icon"
+        public const float CenterThreshold = 9f;
+
+        // the middle of the icon (the item itself, above the count) must match closely too -
+        // that's what tells similar-looking potions apart and rejects greyed-out slots
+        public static bool CenterOk(Pix img, int ox, int oy, Pix t)
+        {
+            int x0 = t.W / 4, x1 = t.W * 3 / 4, y0 = t.H / 8, y1 = t.H * 5 / 8;
+            double sum = 0; int n = 0;
+            for (int ty = y0; ty < y1; ty++)
+            {
+                int io = (oy + ty) * img.W + ox, to = ty * t.W;
+                for (int tx = x0; tx < x1; tx++)
+                {
+                    int i = io + tx, j = to + tx;
+                    sum += Math.Abs(img.R[i] - t.R[j]) + Math.Abs(img.G[i] - t.G[j]) + Math.Abs(img.B[i] - t.B[j]);
+                    n++;
+                }
+            }
+            return n > 0 && sum / (3.0 * n) < CenterThreshold;
+        }
+
+        // an icon with almost no detail (empty/plain slot) can't be recognized reliably
+        public static bool HasDetail(Pix t)
+        {
+            double mr = 0, mg = 0, mb = 0; int n = t.W * t.H;
+            for (int i = 0; i < n; i++) { mr += t.R[i]; mg += t.G[i]; mb += t.B[i]; }
+            mr /= n; mg /= n; mb /= n;
+            double v = 0;
+            for (int i = 0; i < n; i++) v += Math.Abs(t.R[i] - mr) + Math.Abs(t.G[i] - mg) + Math.Abs(t.B[i] - mb);
+            return v / (3.0 * n) > 12;
+        }
 
         // ignore the bottom-right corner: that's where Tibia shows the item count (e.g. "168")
         public static bool Ignore(int x, int y, int w, int h)
@@ -644,7 +706,7 @@ namespace TibiaTimers
         public static List<Rectangle> FindAll(Pix img, Pix t)
         {
             List<Rectangle> found = new List<Rectangle>();
-            if (t.W < 6 || t.H < 6 || t.W > img.W || t.H > img.H) return found;
+            if (t.W < 6 || t.H < 6 || t.W > img.W || t.H > img.H || !HasDetail(t)) return found;
 
             int f = Math.Min(t.W, t.H) >= 24 ? 4 : 2;
             Pix ci = img.Down(f), ct = t.Down(f);
@@ -677,7 +739,7 @@ namespace TibiaTimers
                     {
                         if (x < 0 || y < 0 || x + t.W > img.W || y + t.H > img.H) continue;
                         float s = Score(img, x, y, t, best);
-                        if (s < best) { best = s; bp = new Point(x, y); ok = true; }
+                        if (s < best && CenterOk(img, x, y, t)) { best = s; bp = new Point(x, y); ok = true; }
                     }
                 if (!ok) continue;
                 Rectangle hit = new Rectangle(bp.X, bp.Y, t.W, t.H);
@@ -976,6 +1038,7 @@ namespace TibiaTimers
         readonly ComboBox nameBox;
         readonly NumericUpDown minBox, secBox;
         readonly CheckBox clickBox, restartBox;
+        readonly RadioButton itemRadio, spellRadio;
         readonly Label keyLbl;
         Keys key, mods;
 
@@ -1012,7 +1075,7 @@ namespace TibiaTimers
             Label hint = new Label();
             hint.AutoSize = true;
             hint.MaximumSize = new Size(300, 0);
-            hint.Text = (recognizedNote ?? "") + "Pick an item or type any name, then set how long the timer runs.";
+            hint.Text = (recognizedNote ?? "") + "Pick an item or type any name, then set how long the timer runs.\n\nUse it with a Tibia hotkey? Set the same key below - otherwise only clicking the slot starts it.";
             hint.Margin = new Padding(3, 3, 3, 10);
             t.Controls.Add(hint, 1, 0);
 
@@ -1046,6 +1109,18 @@ namespace TibiaTimers
             dur.Controls.Add(secBox);
             dur.Controls.Add(MakeLabel("sec"));
             t.Controls.Add(dur, 1, 2);
+
+            // type
+            t.Controls.Add(MakeLabel("Type"), 0, 6);
+            FlowLayoutPanel kindRow = new FlowLayoutPanel();
+            kindRow.AutoSize = true;
+            kindRow.WrapContents = false;
+            itemRadio = new RadioButton(); itemRadio.Text = "Item"; itemRadio.AutoSize = true;
+            spellRadio = new RadioButton(); spellRadio.Text = "Spell"; spellRadio.AutoSize = true;
+            itemRadio.Checked = !z.IsSpell; spellRadio.Checked = z.IsSpell;
+            kindRow.Controls.Add(itemRadio);
+            kindRow.Controls.Add(spellRadio);
+            t.Controls.Add(kindRow, 1, 6);
 
             // triggers
             t.Controls.Add(MakeLabel("Start when"), 0, 3);
@@ -1099,7 +1174,7 @@ namespace TibiaTimers
                 del.Click += (s, e) => { DeleteRequested = true; DialogResult = DialogResult.OK; };
                 buttons.Controls.Add(del);
             }
-            t.Controls.Add(buttons, 0, 6);
+            t.Controls.Add(buttons, 0, 7);
             t.SetColumnSpan(buttons, 2);
 
             Controls.Add(t);
@@ -1120,7 +1195,7 @@ namespace TibiaTimers
         {
             LearnedIcon li = IconStore.Find(name);
             int sec = -1;
-            if (li != null) sec = li.Seconds;
+            if (li != null) { sec = li.Seconds; itemRadio.Checked = li.Kind != "spell"; spellRadio.Checked = li.Kind == "spell"; }
             else foreach (string[] p in IconStore.Presets)
                     if (string.Equals(p[0], name, StringComparison.OrdinalIgnoreCase)) sec = int.Parse(p[1]);
             if (sec <= 0) return;
@@ -1163,6 +1238,7 @@ namespace TibiaTimers
             zone.Key = key;
             zone.Mods = mods;
             zone.Restart = restartBox.Checked;
+            zone.Kind = spellRadio.Checked ? "spell" : "item";
             return true;
         }
     }
@@ -1240,7 +1316,7 @@ namespace TibiaTimers
             Controls.Add(bar);
 
             KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; } };
-            Shown += (s, e) => { if (IconStore.All.Count > 0) AutoDetect(false); };
+
         }
 
         static Button MakeButton(string text)
@@ -1375,6 +1451,7 @@ namespace TibiaTimers
             {
                 z.Name = known.Name;
                 z.Seconds = known.Seconds;
+                z.Kind = known.Kind;
                 note = "Recognized: " + known.Name + "\n\n";
             }
             else
@@ -1387,7 +1464,7 @@ namespace TibiaTimers
             using (ZoneDialog d = new ZoneDialog(z, crop, true, note))
             {
                 if (d.ShowDialog(this) != DialogResult.OK) return;
-                z.Icon = IconStore.Remember(z.Name, z.Seconds, crop);
+                z.Icon = IconStore.Remember(z.Name, z.Seconds, crop, z.Kind);
                 Zones.Add(z);
             }
             canvas.Invalidate();
@@ -1408,11 +1485,11 @@ namespace TibiaTimers
                     int i = Zones.IndexOf(z);
                     Zones[i] = copy;
                     if ((renamed || string.IsNullOrEmpty(copy.Icon)) && crop != null)
-                        copy.Icon = IconStore.Remember(copy.Name, copy.Seconds, crop);
+                        copy.Icon = IconStore.Remember(copy.Name, copy.Seconds, crop, copy.Kind);
                     else
                     {
                         LearnedIcon li = IconStore.Find(copy.Name);
-                        if (li != null) li.Seconds = copy.Seconds;
+                        if (li != null) { li.Seconds = copy.Seconds; li.Kind = copy.Kind; }
                     }
                 }
             }
@@ -1446,7 +1523,7 @@ namespace TibiaTimers
                         if (overlaps) continue;
 
                         Zone z = new Zone();
-                        z.Name = li.Name; z.Seconds = li.Seconds; z.Icon = li.File;
+                        z.Name = li.Name; z.Seconds = li.Seconds; z.Icon = li.File; z.Kind = li.Kind;
                         z.X = hit.X; z.Y = hit.Y; z.W = hit.Width; z.H = hit.Height;
                         z.RefW = shot.Width; z.RefH = shot.Height;
                         z.AnchorRight = hit.X + hit.Width / 2 > shot.Width / 2;
@@ -1460,11 +1537,107 @@ namespace TibiaTimers
             canvas.Invalidate();
 
             if (added.Count > 0)
-                MessageBox.Show(this, "Found and added " + added.Count + " slot(s):\n\n" + string.Join("\n", added.ToArray()),
+                MessageBox.Show(this, "Found and added " + added.Count + " slot(s):\n\n" + string.Join("\n", added.ToArray()) +
+                    "\n\nCheck them - right-click any wrong one to delete it.",
                     "TibiaTimers", MessageBoxButtons.OK, MessageBoxIcon.Information);
             else if (userClicked)
                 MessageBox.Show(this, "No new known items found on this screenshot.", "TibiaTimers",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+    }
+
+    // ======================================================================
+    // Click-through outlines showing where TibiaTimers thinks your slots are.
+    // A slot flashes green when a click / key on it is noticed.
+    // ======================================================================
+    class OutlineWindow : Form
+    {
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        const int WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOPMOST = 0x8;
+        const uint SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
+
+        public Func<List<Zone>> GetZones;
+        readonly Dictionary<string, DateTime> flashes = new Dictionary<string, DateTime>();
+        static readonly Color Key = Color.FromArgb(255, 0, 255);
+        static readonly Font LabelFont = new Font("Segoe UI", 9f, FontStyle.Bold);
+        Rectangle lastBounds = Rectangle.Empty;
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
+                return cp;
+            }
+        }
+
+        public OutlineWindow()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            TopMost = true;
+            BackColor = Key;
+            TransparencyKey = Key; // everything magenta is see-through (and click-through)
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        }
+
+        public void Flash(string id)
+        {
+            flashes[id] = DateTime.UtcNow;
+            Invalidate();
+        }
+
+        public bool Flashing
+        {
+            get
+            {
+                foreach (DateTime t in flashes.Values) if ((DateTime.UtcNow - t).TotalMilliseconds < 700) return true;
+                return false;
+            }
+        }
+
+        public void Place(Rectangle client, bool visible)
+        {
+            if (!visible || client.IsEmpty)
+            {
+                if (Visible) Hide();
+                return;
+            }
+            if (!Visible)
+            {
+                Bounds = client;
+                Show();
+            }
+            if (client != lastBounds)
+            {
+                lastBounds = client;
+                Invalidate();
+            }
+            SetWindowPos(Handle, HWND_TOPMOST, client.X, client.Y, client.Width, client.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Key);
+            g.SmoothingMode = SmoothingMode.None;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit; // no pink edges
+            if (GetZones == null) return;
+            foreach (Zone z in GetZones())
+            {
+                Rectangle r = z.RectIn(ClientSize);
+                DateTime t;
+                bool flash = flashes.TryGetValue(z.Id, out t) && (DateTime.UtcNow - t).TotalMilliseconds < 700;
+                Color c = flash ? Color.Lime : (z.IsSpell ? Color.FromArgb(120, 190, 255) : Color.FromArgb(232, 178, 54));
+                if (flash) using (SolidBrush b = new SolidBrush(Color.FromArgb(0, 200, 0))) g.FillRectangle(b, r.X, r.Y, r.Width, 4);
+                using (Pen p = new Pen(c, 2f)) g.DrawRectangle(p, r.X, r.Y, r.Width - 1, r.Height - 1);
+                using (SolidBrush tb = new SolidBrush(c)) g.DrawString(z.Name, LabelFont, tb, r.X, r.Bottom + 1);
+            }
         }
     }
 
@@ -1484,7 +1657,9 @@ namespace TibiaTimers
         Control invoker;
         Settings settings;
         System.Windows.Forms.Timer tick;
-        ToolStripMenuItem enabledItem, moveItem, soundItem, alwaysItem, autostartItem;
+        ToolStripMenuItem enabledItem, moveItem, soundItem, alwaysItem, autostartItem, itemsItem, spellsItem, outlineItem, minMenu;
+        OutlineWindow outlines;
+        DateTime outlinesUntil = DateTime.MinValue; // show outlines for a moment after setup
 
         readonly Dictionary<string, TimerWindow> running = new Dictionary<string, TimerWindow>();
         readonly List<TimerWindow> previews = new List<TimerWindow>();
@@ -1572,6 +1747,45 @@ namespace TibiaTimers
             alwaysItem.CheckedChanged += (s, e) => { settings.AlwaysShow = alwaysItem.Checked; settings.Save(); };
             menu.Items.Add(alwaysItem);
 
+            menu.Items.Add(new ToolStripSeparator());
+            itemsItem = new ToolStripMenuItem("Show item timers");
+            itemsItem.CheckOnClick = true;
+            itemsItem.Checked = settings.ShowItems;
+            itemsItem.CheckedChanged += (s, e) => { settings.ShowItems = itemsItem.Checked; settings.Save(); };
+            menu.Items.Add(itemsItem);
+
+            spellsItem = new ToolStripMenuItem("Show spell timers");
+            spellsItem.CheckOnClick = true;
+            spellsItem.Checked = settings.ShowSpells;
+            spellsItem.CheckedChanged += (s, e) => { settings.ShowSpells = spellsItem.Checked; settings.Save(); };
+            menu.Items.Add(spellsItem);
+
+            minMenu = new ToolStripMenuItem("Only show timers of at least...");
+            foreach (int sec in new int[] { 0, 5, 10, 30, 60, 120, 300 })
+            {
+                int v = sec;
+                ToolStripMenuItem it = new ToolStripMenuItem(v == 0 ? "Off - show all" : Zone.TimeText(v) + (v < 60 ? " (" + v + " sec)" : " min"));
+                it.Checked = settings.MinSeconds == v;
+                it.Click += (s, e) =>
+                {
+                    settings.MinSeconds = v;
+                    settings.Save();
+                    foreach (ToolStripItem o in minMenu.DropDownItems)
+                    {
+                        ToolStripMenuItem mi = o as ToolStripMenuItem;
+                        if (mi != null) mi.Checked = mi == it;
+                    }
+                };
+                minMenu.DropDownItems.Add(it);
+            }
+            menu.Items.Add(minMenu);
+
+            outlineItem = new ToolStripMenuItem("Show slot outlines (check where your slots are)");
+            outlineItem.CheckOnClick = true;
+            outlineItem.Checked = settings.ShowOutlines;
+            outlineItem.CheckedChanged += (s, e) => { settings.ShowOutlines = outlineItem.Checked; settings.Save(); };
+            menu.Items.Add(outlineItem);
+
             autostartItem = new ToolStripMenuItem("Start with Windows");
             autostartItem.CheckOnClick = true;
             autostartItem.Checked = IsAutostartOn();
@@ -1617,7 +1831,7 @@ namespace TibiaTimers
                 {
                     Point cp = new Point(p.X - client.X, p.Y - client.Y);
                     foreach (Zone z in settings.Zones)
-                        if (z.OnClick && z.RectIn(client.Size).Contains(cp)) Trigger(z);
+                        if (z.OnClick && z.RectIn(client.Size).Contains(cp)) { FlashOutline(z); if (Wanted(z)) Trigger(z); }
                 }
             }
             mouseWas = mouse;
@@ -1629,12 +1843,25 @@ namespace TibiaTimers
                 bool down = IsDown((int)z.Key);
                 bool was;
                 keyWas.TryGetValue(z.Id, out was);
-                if (armed && down && !was && ModsMatch(z.Mods)) Trigger(z);
+                if (armed && down && !was && ModsMatch(z.Mods)) { FlashOutline(z); if (Wanted(z)) Trigger(z); }
                 keyWas[z.Id] = down;
             }
 
             // --- timer boxes ---
             bool show = !client.IsEmpty && (tibiaFg || settings.AlwaysShow || moveMode);
+
+            // slot outlines
+            bool outlinesOn = (settings.ShowOutlines || DateTime.UtcNow < outlinesUntil) && !setupOpen && settings.Zones.Count > 0;
+            if (outlinesOn && outlines == null)
+            {
+                outlines = new OutlineWindow();
+                outlines.GetZones = () => settings.Zones;
+            }
+            if (outlines != null)
+            {
+                outlines.Place(client, outlinesOn && show);
+                if (outlines.Flashing) outlines.Invalidate();
+            }
             List<string> finished = null;
             foreach (KeyValuePair<string, TimerWindow> kv in running)
             {
@@ -1671,6 +1898,18 @@ namespace TibiaTimers
             int y = s.Y + (s.Height - box.Height) / 2;
             // beside the slot, on the side that points into the game area
             return z.AnchorRight ? new Point(s.X - box.Width - 4, y) : new Point(s.Right + 4, y);
+        }
+
+        // type + minimum length filters from the tray menu
+        bool Wanted(Zone z)
+        {
+            if (z.IsSpell ? !settings.ShowSpells : !settings.ShowItems) return false;
+            return z.Seconds >= settings.MinSeconds;
+        }
+
+        void FlashOutline(Zone z)
+        {
+            if (outlines != null && outlines.Visible) outlines.Flash(z.Id);
         }
 
         void Trigger(Zone z)
@@ -1755,8 +1994,9 @@ namespace TibiaTimers
                             else kv.Value.Zone = nz;
                         }
                         foreach (string id in gone) running.Remove(id);
+                        outlinesUntil = DateTime.UtcNow.AddSeconds(20);
                         Toast.Popup(settings.Zones.Count + " timer" + (settings.Zones.Count == 1 ? "" : "s") +
-                            " ready. Use the slots in Tibia to start them.", false);
+                            " ready.\nGo back to Tibia: for 20 seconds you'll see outlines where your slots are\n(they flash green when you use one).", false);
                     }
                 }
             }
@@ -1936,6 +2176,7 @@ namespace TibiaTimers
         {
             tick.Stop();
             if (updateTimer != null) updateTimer.Stop();
+            if (outlines != null && !outlines.IsDisposed) outlines.Close();
             StopAll();
             foreach (TimerWindow pv in previews) if (!pv.IsDisposed) pv.Close();
             tray.Visible = false;
