@@ -302,7 +302,7 @@ namespace TibiaTimers
         public bool KeepAtZero = false;   // stay at 0:00 as a reminder until used again
         public bool HideBox = false;      // no box next to the slot (only copies)
 
-        public string Key { get { return (Name ?? "").Trim().ToLowerInvariant(); } }
+        public string ItemKey { get { return (Name ?? "").Trim().ToLowerInvariant(); } }
 
         public bool IsSpell { get { return Kind == "spell"; } }
 
@@ -2171,7 +2171,7 @@ namespace TibiaTimers
 
         bool KeepAtZero(string key)
         {
-            foreach (Zone z in settings.Zones) if (z.Key == key && z.KeepAtZero) return true;
+            foreach (Zone z in settings.Zones) if (z.ItemKey == key && z.KeepAtZero) return true;
             return false;
         }
 
@@ -2299,7 +2299,7 @@ namespace TibiaTimers
         void Trigger(Zone z)
         {
             Group g;
-            if (running.TryGetValue(z.Key, out g))
+            if (running.TryGetValue(z.ItemKey, out g))
             {
                 if (!g.State.Done && !z.Restart) return; // still running and set to ignore
                 g.State.Start(z.Seconds);
@@ -2307,7 +2307,7 @@ namespace TibiaTimers
                 return;
             }
             g = new Group();
-            g.Key = z.Key;
+            g.Key = z.ItemKey;
             g.Zone = z;
             g.State.Start(z.Seconds);
             running[g.Key] = g;
@@ -2364,11 +2364,11 @@ namespace TibiaTimers
             m.Items.Add("Duplicate this timer box", null, (s, e) => DuplicateBox(w));
             m.Items.Add("Remove this timer box", null, (s, e) => RemoveBox(w));
             ToolStripMenuItem keep = new ToolStripMenuItem("Keep showing at 0:00 as a reminder");
-            keep.Checked = KeepAtZero(w.Zone.Key);
-            keep.Click += (s, e) => SetKeepAtZero(w.Zone.Key, !keep.Checked);
+            keep.Checked = KeepAtZero(w.Zone.ItemKey);
+            keep.Click += (s, e) => SetKeepAtZero(w.Zone.ItemKey, !keep.Checked);
             m.Items.Add(keep);
             if (!w.Preview)
-                m.Items.Add("Stop this timer", null, (s, e) => StopGroup(w.Zone.Key));
+                m.Items.Add("Stop this timer", null, (s, e) => StopGroup(w.Zone.ItemKey));
             m.Closed += (s, e) => { Control c = invoker; c.BeginInvoke((Action)(() => m.Dispose())); };
             m.Show(Cursor.Position);
         }
@@ -2386,7 +2386,7 @@ namespace TibiaTimers
             settings.Save();
 
             Group g;
-            if (running.TryGetValue(w.Zone.Key, out g)) EnsureBoxes(g);
+            if (running.TryGetValue(w.Zone.ItemKey, out g)) EnsureBoxes(g);
             else if (moveMode) previews.Add(NewBox(w.Zone, new TimerState(), ex, true));
             Toast.Popup("Copy added. Hold Ctrl and drag it where you want it.", false);
         }
@@ -2402,19 +2402,19 @@ namespace TibiaTimers
             }
             // the box next to the slot
             bool hasCopies = false;
-            foreach (Extra ex in settings.Extras) if (ex.Name.Trim().ToLowerInvariant() == w.Zone.Key) hasCopies = true;
+            foreach (Extra ex in settings.Extras) if (ex.Name.Trim().ToLowerInvariant() == w.Zone.ItemKey) hasCopies = true;
             if (!hasCopies && MessageBox.Show("This is the only box for \"" + w.Zone.Name + "\".\n\nHide it? The timer still runs, you just won't see it.\n" +
                     "To get it back: set up timers, click the slot, tick 'Show the timer box next to this slot'.",
                     "TibiaTimers", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                     MessageBoxDefaultButton.Button2, MessageBoxOptions.DefaultDesktopOnly) != DialogResult.Yes) return;
-            foreach (Zone z in settings.Zones) if (z.Key == w.Zone.Key) z.HideBox = true;
+            foreach (Zone z in settings.Zones) if (z.ItemKey == w.Zone.ItemKey) z.HideBox = true;
             settings.Save();
             w.Close();
         }
 
         void SetKeepAtZero(string key, bool on)
         {
-            foreach (Zone z in settings.Zones) if (z.Key == key) z.KeepAtZero = on;
+            foreach (Zone z in settings.Zones) if (z.ItemKey == key) z.KeepAtZero = on;
             settings.Save();
             Toast.Popup(on ? "It stays at 0:00 until you use it again." : "It disappears a few seconds after reaching 0:00.", false);
         }
@@ -2486,7 +2486,7 @@ namespace TibiaTimers
                         {
                             Zone nz = null;
                             foreach (Zone z in settings.Zones) if (z.Id == g.Zone.Id) nz = z;
-                            if (nz == null) foreach (Zone z in settings.Zones) if (z.Key == g.Key) { nz = z; break; }
+                            if (nz == null) foreach (Zone z in settings.Zones) if (z.ItemKey == g.Key) { nz = z; break; }
                             if (nz == null) { g.CloseAll(); gone.Add(g.Key); continue; }
                             g.Zone = nz;
                             foreach (TimerWindow tw in g.Windows) tw.Zone = nz;
@@ -2547,12 +2547,12 @@ namespace TibiaTimers
                 List<string> doneCopies = new List<string>();
                 foreach (Zone z in settings.Zones)
                 {
-                    if (running.ContainsKey(z.Key)) continue; // real timer already showing
+                    if (running.ContainsKey(z.ItemKey)) continue; // real timer already showing
                     if (!z.HideBox) previews.Add(NewBox(z, new TimerState(), null, true));
-                    if (doneCopies.Contains(z.Key)) continue;
-                    doneCopies.Add(z.Key);
+                    if (doneCopies.Contains(z.ItemKey)) continue;
+                    doneCopies.Add(z.ItemKey);
                     foreach (Extra ex in settings.Extras)
-                        if (ex.Name.Trim().ToLowerInvariant() == z.Key) previews.Add(NewBox(z, new TimerState(), ex, true));
+                        if (ex.Name.Trim().ToLowerInvariant() == z.ItemKey) previews.Add(NewBox(z, new TimerState(), ex, true));
                 }
                 Toast.Popup("Drag the timers where you want them.\nThen click 'Move timers' in the tray again.", false);
             }
