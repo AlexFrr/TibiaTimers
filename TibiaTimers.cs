@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.7.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,11 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.7.0",
+                "New style: compact box with countdown bar - the coloured bar drains towards black as time runs out.",
+                "Pick your own bar colour (Appearance).",
+                "TibiaWiki pictures: clean item/spell pictures without the grey slot background, downloaded automatically.",
+                "TibiaWiki lookup in the timer window: fills in the duration / cooldown and the type (item or spell)." },
             new string[] { "1.6.0",
                 "New TibiaTimers window with everything in one place: Timers, Appearance (with live preview), Behaviour, Sounds, Profiles, App & updates, How to use. Double-click the tray icon to open it.",
                 "The tray menu is short again: open the window, hide all timers, stop all timers, exit.",
@@ -467,6 +472,8 @@ namespace TibiaTimers
         public string Style = "box";
         public int BoxOpacity = 93;
         public bool ShowIcon = true, ShowName = false;
+        public int BarColor = Color.FromArgb(232, 178, 54).ToArgb();
+        public bool WikiImages = true;
         public bool HideAll = false;
         public Keys HideKey = Keys.None, HideMods = Keys.None;
 
@@ -566,10 +573,12 @@ namespace TibiaTimers
                         }
                         else if (key == "AutoProfile") s.AutoProfile = val.Trim() == "1";
                         else if (key == "Volume") { int n; if (int.TryParse(val.Trim(), out n)) s.Volume = Math.Max(0, Math.Min(100, n)); }
-                        else if (key == "Style") s.Style = val.Trim() == "bar" ? "bar" : "box";
+                        else if (key == "Style") { string v = val.Trim(); s.Style = v == "bar" || v == "boxbar" ? v : "box"; }
                         else if (key == "BoxOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.BoxOpacity = Math.Max(30, Math.Min(100, n)); }
                         else if (key == "ShowIcon") s.ShowIcon = val.Trim() == "1";
                         else if (key == "ShowName") s.ShowName = val.Trim() == "1";
+                        else if (key == "BarColor") { int n; if (int.TryParse(val.Trim(), out n)) s.BarColor = n; }
+                        else if (key == "WikiImages") s.WikiImages = val.Trim() == "1";
                         else if (key == "HideAll") s.HideAll = val.Trim() == "1";
                         else if (key == "HideKey") { int n; if (int.TryParse(val.Trim(), out n)) s.HideKey = (Keys)n; }
                         else if (key == "HideMods") { int n; if (int.TryParse(val.Trim(), out n)) s.HideMods = (Keys)n & Keys.Modifiers; }
@@ -601,6 +610,8 @@ namespace TibiaTimers
                 lines.Add("BoxOpacity=" + BoxOpacity);
                 lines.Add("ShowIcon=" + (ShowIcon ? "1" : "0"));
                 lines.Add("ShowName=" + (ShowName ? "1" : "0"));
+                lines.Add("BarColor=" + BarColor);
+                lines.Add("WikiImages=" + (WikiImages ? "1" : "0"));
                 lines.Add("HideAll=" + (HideAll ? "1" : "0"));
                 lines.Add("HideKey=" + (int)HideKey);
                 lines.Add("HideMods=" + (int)HideMods);
@@ -697,15 +708,27 @@ namespace TibiaTimers
             return null;
         }
 
+        public static string Safe(string name)
+        {
+            StringBuilder safe = new StringBuilder();
+            foreach (char c in name ?? "") safe.Append(char.IsLetterOrDigit(c) ? c : '_');
+            return safe.ToString();
+        }
+
+        // the picture to show for a timer: TibiaWiki picture if we have one (and it's on), else the screenshot crop
+        public static Bitmap DisplayImage(Zone z)
+        {
+            Bitmap b = Look.WikiImages ? Wiki.CachedImage(z.Name) : null;
+            return b ?? LoadImage(z.Icon);
+        }
+
         // saves/updates the icon picture for this item name, returns the file name
         public static string Remember(string name, int seconds, Bitmap crop, string kind)
         {
             try
             {
                 Directory.CreateDirectory(Folder);
-                StringBuilder safe = new StringBuilder();
-                foreach (char c in name) safe.Append(char.IsLetterOrDigit(c) ? c : '_');
-                string file = safe.ToString() + ".png";
+                string file = Safe(name) + ".png";
                 crop.Save(Path.Combine(Folder, file), ImageFormat.Png);
 
                 LearnedIcon li = Find(name);
@@ -1236,7 +1259,7 @@ namespace TibiaTimers
             State = state;
             Extra = extra;
             Preview = preview;
-            icon = IconStore.LoadImage(zone.Icon);
+            icon = IconStore.DisplayImage(zone);
 
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -1280,6 +1303,7 @@ namespace TibiaTimers
             int iconW = Look.ShowIcon ? h : 4;
             int w;
             if (Look.Style == "bar") w = iconW + Math.Max(nameW + textW + 22, h * 5);
+            else if (Look.Style == "boxbar") w = iconW + textW + 14 + (Look.ShowName ? nameW + 8 : 0);
             else w = iconW + textW + 10 + (Look.ShowName ? nameW + 8 : 0);
             return new Size(w, h);
         }
@@ -1337,7 +1361,7 @@ namespace TibiaTimers
             bool paused = !Preview && State.Paused;
             double since = (DateTime.UtcNow - State.DoneUtc).TotalMilliseconds;
             bool blinkOn = Done && (since >= 6000 || ((int)(since / 400) % 2 == 0)); // blink a bit, then stay red
-            Color accent = Done ? (blinkOn ? Red : Color.FromArgb(90, 30, 30)) : paused ? Color.FromArgb(150, 150, 150) : rem <= 30 ? Orange : Gold;
+            Color accent = Done ? (blinkOn ? Red : Color.FromArgb(90, 30, 30)) : paused ? Color.FromArgb(150, 150, 150) : rem <= 30 && Look.BarColor.ToArgb() == Gold.ToArgb() ? Orange : Look.BarColor;
             if (Preview) accent = Color.FromArgb(120, 190, 255);
             double frac = Preview ? 1 : State.Fraction;
 
@@ -1352,8 +1376,13 @@ namespace TibiaTimers
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-            g.Clear(Color.FromArgb(24, 24, 28));
+            bool boxbar = Look.Style == "boxbar";
+            g.Clear(boxbar ? Color.Black : Color.FromArgb(24, 24, 28));
             name = name ?? "";
+            // compact box with countdown bar: the colour drains from right to left towards black
+            if (boxbar && showProgress)
+                using (SolidBrush fb = new SolidBrush(Color.FromArgb(215, accent)))
+                    g.FillRectangle(fb, 0, 0, (int)Math.Round(w * frac), h);
 
             int x = 4;
             if (Look.ShowIcon)
@@ -1387,11 +1416,13 @@ namespace TibiaTimers
                     if (Look.ShowName)
                     {
                         SizeF ns = g.MeasureString(name, font);
+                        if (boxbar) g.DrawString(name, font, Brushes.Black, x + 3, (h - ns.Height) / 2f + 1);
                         g.DrawString(name, font, Brushes.Gainsboro, x + 2, (h - ns.Height) / 2f);
                         x += (int)ns.Width + 8;
                     }
+                    if (boxbar) g.DrawString(time, font, Brushes.Black, x + 3, (h - ts.Height) / 2f + 1); // shadow, readable on any colour
                     g.DrawString(time, font, tb, x + 2, (h - ts.Height) / 2f);
-                    if (showProgress)
+                    if (showProgress && !boxbar)
                         using (SolidBrush pb = new SolidBrush(accent))
                             g.FillRectangle(pb, x, h - 3, (int)((w - x) * frac), 3);
                 }
@@ -1468,6 +1499,42 @@ namespace TibiaTimers
     {
         public bool DeleteRequested;
         readonly Zone zone;
+        readonly PictureBox pic;
+        Label wikiNote;
+
+        // fills duration + type + picture from TibiaWiki (in the background)
+        void LookUpWiki(Button btn)
+        {
+            string name = nameBox.Text.Trim();
+            if (name.Length == 0) { wikiNote.Text = "type a name first"; return; }
+            btn.Enabled = false;
+            wikiNote.Text = "looking up...";
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                WikiInfo info = null;
+                string err = null;
+                try { info = Wiki.Lookup(name); } catch (Exception ex) { err = ex.Message; }
+                try
+                {
+                    BeginInvoke((Action)(() =>
+                    {
+                        btn.Enabled = true;
+                        if (info == null) { wikiNote.Text = err != null ? "couldn't reach TibiaWiki" : "not found on TibiaWiki"; return; }
+                        List<string> got = new List<string>();
+                        if (info.Seconds > 0) { minBox.Value = Math.Min(999, info.Seconds / 60); secBox.Value = info.Seconds % 60; got.Add(Zone.TimeText(info.Seconds)); }
+                        itemRadio.Checked = !info.IsSpell; spellRadio.Checked = info.IsSpell;
+                        got.Add(info.IsSpell ? "spell" : "item");
+                        if (info.ImageFile.Length > 0)
+                        {
+                            Bitmap b = IconStore.LoadImage(info.ImageFile);
+                            if (b != null) { pic.Image = b; pic.BackColor = Color.Black; got.Add("picture"); }
+                        }
+                        wikiNote.Text = (info.Title != name ? info.Title + ": " : "") + string.Join(", ", got.ToArray());
+                    }));
+                }
+                catch { }
+            });
+        }
         readonly ComboBox nameBox;
         readonly NumericUpDown minBox, secBox;
         readonly CheckBox clickBox, restartBox, keepBox, boxBox;
@@ -1499,11 +1566,13 @@ namespace TibiaTimers
             t.Padding = new Padding(14);
 
             // icon preview
-            PictureBox pic = new PictureBox();
+            pic = new PictureBox();
             pic.SizeMode = PictureBoxSizeMode.Zoom;
             pic.Size = new Size(64, 64);
             pic.BackColor = Color.FromArgb(30, 30, 34);
-            if (preview != null) pic.Image = preview;
+            Bitmap wikiPic = Look.WikiImages ? Wiki.CachedImage(z.Name) : null;
+            if (wikiPic != null) { pic.Image = wikiPic; pic.BackColor = Color.Black; }
+            else if (preview != null) pic.Image = preview;
             pic.Margin = new Padding(3, 3, 12, 10);
             t.Controls.Add(pic, 0, 0);
 
@@ -1518,7 +1587,7 @@ namespace TibiaTimers
             t.Controls.Add(MakeLabel("Item"), 0, 1);
             nameBox = new ComboBox();
             nameBox.DropDownStyle = ComboBoxStyle.DropDown;
-            nameBox.Width = 260;
+            nameBox.Width = 200;
             List<string> names = new List<string>();
             foreach (LearnedIcon li in IconStore.All) if (!names.Contains(li.Name)) names.Add(li.Name);
             foreach (string[] p in IconStore.Presets) if (!names.Contains(p[0])) names.Add(p[0]);
@@ -1526,7 +1595,18 @@ namespace TibiaTimers
             nameBox.Text = z.Name;
             nameBox.SelectedIndexChanged += (s, e) => FillDuration(nameBox.Text);
             nameBox.Leave += (s, e) => { if (isNew) FillDuration(nameBox.Text); };
-            t.Controls.Add(nameBox, 1, 1);
+            FlowLayoutPanel nameRow = new FlowLayoutPanel();
+            nameRow.AutoSize = true;
+            nameRow.WrapContents = false;
+            Button wikiBtn = new Button();
+            wikiBtn.Text = "TibiaWiki";
+            wikiBtn.AutoSize = true;
+            wikiBtn.Click += (s, e) => LookUpWiki(wikiBtn);
+            nameRow.Controls.Add(nameBox);
+            nameRow.Controls.Add(wikiBtn);
+            wikiNote = MakeLabel("");
+            nameRow.Controls.Add(wikiNote);
+            t.Controls.Add(nameRow, 1, 1);
 
             // duration
             t.Controls.Add(MakeLabel("Duration"), 0, 2);
@@ -2324,6 +2404,7 @@ namespace TibiaTimers
             updateTimer.Tick += (s, e) => { updateTimer.Interval = 3 * 60 * 60 * 1000; CheckForUpdates(false); };
             updateTimer.Start();
 
+            FetchWikiPictures(false); // fills in pictures for timers you already have
             if (afterUpdate)
             {
                 string notes = ChangeLog.TextSince(updatedFrom);
@@ -2531,6 +2612,57 @@ namespace TibiaTimers
             return z.AnchorRight ? new Point(s.X - box.Width - 4, y) : new Point(s.Right + 4, y);
         }
 
+        // ================= TibiaWiki pictures =================
+
+        readonly HashSet<string> wikiTried = new HashSet<string>();
+        bool wikiBusy;
+
+        // download TibiaWiki pictures (and nothing else) for timers that don't have one yet
+        void FetchWikiPictures(bool userClicked)
+        {
+            if (!settings.WikiImages && !userClicked) return;
+            if (wikiBusy) return;
+            List<string> names = new List<string>();
+            foreach (Zone z in settings.Zones)
+            {
+                string n = (z.Name ?? "").Trim();
+                if (n.Length == 0 || names.Contains(n)) continue;
+                if (File.Exists(Path.Combine(IconStore.Folder, Wiki.WikiFileFor(n)))) continue;
+                if (!userClicked && wikiTried.Contains(n.ToLowerInvariant())) continue;
+                names.Add(n);
+            }
+            if (names.Count == 0)
+            {
+                if (userClicked) Toast.Popup("All your timers already have a TibiaWiki picture (or none exists).", false);
+                return;
+            }
+            wikiBusy = true;
+            if (userClicked) Toast.Popup("Downloading " + names.Count + " picture(s) from TibiaWiki...", false);
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                int ok = 0;
+                List<string> missing = new List<string>();
+                foreach (string n in names)
+                {
+                    wikiTried.Add(n.ToLowerInvariant());
+                    try
+                    {
+                        WikiInfo wi = Wiki.Lookup(n);
+                        if (wi != null && wi.ImageFile.Length > 0) ok++; else missing.Add(n);
+                    }
+                    catch { missing.Add(n); }
+                }
+                invoker.BeginInvoke((Action)(() =>
+                {
+                    wikiBusy = false;
+                    if (ok > 0) { RefreshBoxes(); RefreshMain(); }
+                    if (userClicked || ok > 0)
+                        Toast.Popup("TibiaWiki: " + ok + " picture(s) downloaded." +
+                            (missing.Count > 0 ? "\nNot found: " + string.Join(", ", missing.ToArray()) + "\n(the name must match the TibiaWiki page)" : ""), missing.Count > 0 && ok == 0);
+                }));
+            });
+        }
+
         // ================= new windows =================
 
         void ApplyLookSettings()
@@ -2539,6 +2671,8 @@ namespace TibiaTimers
             Look.Opacity = settings.BoxOpacity;
             Look.ShowIcon = settings.ShowIcon;
             Look.ShowName = settings.ShowName;
+            Look.BarColor = Color.FromArgb(settings.BarColor);
+            Look.WikiImages = settings.WikiImages;
             CurrentVolume = settings.Volume;
         }
 
@@ -2892,6 +3026,7 @@ namespace TibiaTimers
                         foreach (string k in gone) running.Remove(k);
                         outlinesUntil = DateTime.UtcNow.AddSeconds(20);
                         RefreshMain();
+                        FetchWikiPictures(false);
                         Toast.Popup(settings.Zones.Count + " timer" + (settings.Zones.Count == 1 ? "" : "s") +
                             " ready.\nGo back to Tibia: for 20 seconds you'll see outlines where your slots are\n(they flash green when you use one).", false);
                     }

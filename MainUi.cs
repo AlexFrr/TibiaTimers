@@ -248,6 +248,7 @@ namespace TibiaTimers
                 settings.Zones.Add(z);
                 settings.Save();
             }
+            FetchWikiPictures(false);
         }
 
         void EditZone(Zone z, IWin32Window owner)
@@ -505,13 +506,17 @@ namespace TibiaTimers
                 p.Size = new Size(660, 62);
                 p.BackColor = Theme.Card;
                 p.Margin = new Padding(0, 0, 0, 6);
-                Bitmap icon = IconStore.LoadImage(z.Icon);
+                Bitmap icon = IconStore.DisplayImage(z);
                 p.Paint += (s, e) =>
                 {
                     Graphics g = e.Graphics;
                     g.InterpolationMode = InterpolationMode.NearestNeighbor;
                     g.PixelOffsetMode = PixelOffsetMode.Half;
-                    if (icon != null) g.DrawImage(icon, new Rectangle(12, 11, 40, 40));
+                    if (icon != null)
+                    {
+                        using (SolidBrush bb = new SolidBrush(Color.Black)) g.FillRectangle(bb, 12, 11, 40, 40);
+                        g.DrawImage(icon, new Rectangle(12, 11, 40, 40));
+                    }
                     else using (SolidBrush b = new SolidBrush(Theme.Border)) g.FillRectangle(b, 12, 11, 40, 40);
                     TextRenderer.DrawText(g, z.Name, Theme.F(10.5f, FontStyle.Bold), new Point(64, 10), Theme.Text);
                     string by = z.KeyOnly ? "" : (z.OnClick ? "click" : "");
@@ -555,27 +560,28 @@ namespace TibiaTimers
 
                 f.Controls.Add(Section("Style"));
                 FlowLayoutPanel r = Row();
-                r.Controls.Add(StyleCard("box", "Compact box", "Icon + time, small and simple"));
-                r.Controls.Add(StyleCard("bar", "Countdown bar", "Icon + name + time, the bar shrinks"));
+                r.Controls.Add(StyleCard("box", "Compact box", "Icon + time, thin bar"));
+                r.Controls.Add(StyleCard("boxbar", "Box + draining bar", "Colour drains to black"));
+                r.Controls.Add(StyleCard("bar", "Countdown bar", "Icon + name + time"));
                 f.Controls.Add(r);
 
                 f.Controls.Add(Section("Preview"));
                 Panel prev = new Panel();
                 prev.Size = new Size(660, 70);
                 prev.BackColor = Color.FromArgb(46, 60, 40); // grass-ish, like the game behind it
-                Bitmap sample = null;
-                if (IconStore.All.Count > 0) sample = IconStore.LoadImage(IconStore.All[0].File);
+                Zone sz0 = app.settings.Zones.Count > 0 ? app.settings.Zones[0] : null;
+                Bitmap sample = sz0 != null ? IconStore.DisplayImage(sz0) : null;
                 prev.Paint += (s, e) =>
                 {
                     Zone dz = new Zone();
-                    dz.Name = IconStore.All.Count > 0 ? IconStore.All[0].Name : "Berserk Potion";
+                    dz.Name = sz0 != null ? sz0.Name : "Berserk Potion";
                     dz.Seconds = 600;
                     int h = 34;
                     Size sz = TimerWindow.Measure(h, dz);
                     using (Bitmap bmp = new Bitmap(sz.Width, sz.Height))
                     {
                         using (Graphics g = Graphics.FromImage(bmp))
-                            TimerWindow.Draw(g, sz.Width, sz.Height, sample, dz.Name, "7:42", 0.77, Color.FromArgb(232, 178, 54), Color.White, true, false, TimerWindow.FontFor(h));
+                            TimerWindow.Draw(g, sz.Width, sz.Height, sample, dz.Name, "7:42", 0.62, Look.BarColor, Color.White, true, false, TimerWindow.FontFor(h));
                         using (System.Drawing.Imaging.ImageAttributes ia = new System.Drawing.Imaging.ImageAttributes())
                         {
                             System.Drawing.Imaging.ColorMatrix cm = new System.Drawing.Imaging.ColorMatrix();
@@ -587,6 +593,43 @@ namespace TibiaTimers
                 };
                 prev.Disposed += (s, e) => { if (sample != null) sample.Dispose(); };
                 f.Controls.Add(prev);
+
+                f.Controls.Add(Section("Bar colour"));
+                FlowLayoutPanel cr = Row();
+                Color[] swatches = { Color.FromArgb(232, 178, 54), Color.FromArgb(242, 140, 40), Color.FromArgb(230, 70, 60), Color.FromArgb(80, 200, 120),
+                                     Color.FromArgb(70, 160, 255), Color.FromArgb(170, 110, 240), Color.FromArgb(240, 240, 240), Color.FromArgb(60, 200, 200) };
+                foreach (Color c0 in swatches)
+                {
+                    Color c = c0;
+                    Panel sw = new Panel();
+                    sw.Size = new Size(36, 36);
+                    sw.Margin = new Padding(0, 0, 8, 8);
+                    sw.Cursor = Cursors.Hand;
+                    sw.BackColor = c;
+                    bool sel = st.BarColor == c.ToArgb();
+                    sw.Paint += (s, e) => { if (sel) using (Pen pn = new Pen(Color.White, 3)) e.Graphics.DrawRectangle(pn, 1, 1, sw.Width - 3, sw.Height - 3); };
+                    sw.Click += (s, e) => { st.BarColor = c.ToArgb(); LookChanged(prev); RefreshPage(); };
+                    cr.Controls.Add(sw);
+                }
+                FlatBtn custom = new FlatBtn("Custom...", false);
+                custom.Click += (s, e) =>
+                {
+                    using (ColorDialog cd = new ColorDialog())
+                    {
+                        cd.Color = Color.FromArgb(st.BarColor);
+                        cd.FullOpen = true;
+                        if (cd.ShowDialog(this) == DialogResult.OK) { st.BarColor = cd.Color.ToArgb(); LookChanged(prev); RefreshPage(); }
+                    }
+                };
+                cr.Controls.Add(custom);
+                f.Controls.Add(cr);
+
+                f.Controls.Add(Section("Pictures"));
+                AddToggle(f, "Use TibiaWiki pictures", st.WikiImages, "Clean item / spell pictures without the grey slot background. Downloaded once, then kept on your PC.",
+                    v => { st.WikiImages = v; LookChanged(prev); if (v) app.FetchWikiPictures(false); });
+                FlatBtn dl = new FlatBtn("Download pictures for all timers now", false);
+                dl.Click += (s, e) => app.FetchWikiPictures(true);
+                f.Controls.Add(dl);
 
                 f.Controls.Add(Section("Show"));
                 AddToggle(f, "Item icon", st.ShowIcon, null, v => { st.ShowIcon = v; LookChanged(prev); });
@@ -607,7 +650,7 @@ namespace TibiaTimers
             Control StyleCard(string style, string title, string sub)
             {
                 Panel c = new Panel();
-                c.Size = new Size(320, 70);
+                c.Size = new Size(212, 70);
                 c.Margin = new Padding(0, 0, 12, 0);
                 c.Cursor = Cursors.Hand;
                 c.BackColor = Theme.Card;

@@ -13,6 +13,8 @@ namespace TibiaTimers
         public static int Opacity = 93;       // 30-100
         public static bool ShowIcon = true;
         public static bool ShowName = false;
+        public static Color BarColor = Color.FromArgb(232, 178, 54);
+        public static bool WikiImages = true;
     }
 
     // Combo with Windows sounds / no sound / your own file + Test button
