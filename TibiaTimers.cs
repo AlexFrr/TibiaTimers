@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.8.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.4.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,10 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.8.4",
+                "Fixed for real: the Ctrl + right-click menu on a timer works now. Opening it took the focus from Tibia, so the timers vanished and the click on 'Keep showing at 0:00' (and Pause, Stop, ...) could get lost.",
+                "New switch in Behaviour: 'Keep every timer at 0:00 until used again'.",
+                "After using the menu you're back in Tibia right away." },
             new string[] { "1.8.3",
                 "Fixed: 'Keep showing at 0:00 as a reminder' (Ctrl + right-click on a timer) did nothing for multi-action timers - it now works on every timer box and is remembered." },
             new string[] { "1.8.2",
@@ -541,6 +545,7 @@ namespace TibiaTimers
         public bool ShowIcon = true, ShowName = false;
         public int BarColor = Color.FromArgb(232, 178, 54).ToArgb();
         public bool WikiImages = true;
+        public bool KeepAll = false;                       // every timer stays at 0:00 until used again
         public List<string> KeepKeys = new List<string>(); // timers (by name) that stay at 0:00, set by right-click
         public bool HideAll = false;
         public Keys HideKey = Keys.None, HideMods = Keys.None;
@@ -670,6 +675,7 @@ namespace TibiaTimers
                         else if (key == "ShowName") s.ShowName = val.Trim() == "1";
                         else if (key == "BarColor") { int n; if (int.TryParse(val.Trim(), out n)) s.BarColor = n; }
                         else if (key == "WikiImages") s.WikiImages = val.Trim() == "1";
+                        else if (key == "KeepAll") s.KeepAll = val.Trim() == "1";
                         else if (key == "KeepKeys") { foreach (string k in val.Split('|')) if (k.Trim().Length > 0) s.KeepKeys.Add(k.Trim()); }
                         else if (key == "HideAll") s.HideAll = val.Trim() == "1";
                         else if (key == "HideKey") { int n; if (int.TryParse(val.Trim(), out n)) s.HideKey = (Keys)n; }
@@ -704,6 +710,7 @@ namespace TibiaTimers
                 lines.Add("ShowName=" + (ShowName ? "1" : "0"));
                 lines.Add("BarColor=" + BarColor);
                 lines.Add("WikiImages=" + (WikiImages ? "1" : "0"));
+                lines.Add("KeepAll=" + (KeepAll ? "1" : "0"));
                 lines.Add("KeepKeys=" + string.Join("|", KeepKeys.ToArray()));
                 lines.Add("HideAll=" + (HideAll ? "1" : "0"));
                 lines.Add("HideKey=" + (int)HideKey);
@@ -2876,7 +2883,7 @@ namespace TibiaTimers
                 hideWas = hd;
             }
 
-            bool show = !client.IsEmpty && (tibiaFg || settings.AlwaysShow || moveMode) && (!settings.HideAll || moveMode);
+            bool show = !client.IsEmpty && (tibiaFg || menuOpen || settings.AlwaysShow || moveMode) && (!settings.HideAll || moveMode);
 
             // hold Ctrl (move) or Alt (resize) while in Tibia -> timers can be grabbed
             bool grab = moveMode || (tibiaFg && (IsDown(VK_CONTROL) || IsDown(VK_MENU)));
@@ -3073,7 +3080,7 @@ namespace TibiaTimers
 
         bool KeepAtZero(string key)
         {
-            if (settings.KeepKeys.Contains(key)) return true;
+            if (settings.KeepAll || settings.KeepKeys.Contains(key)) return true;
             foreach (Zone z in settings.Zones)
             {
                 if (z.ItemKey == key && z.KeepAtZero) return true;
@@ -3437,30 +3444,56 @@ namespace TibiaTimers
         }
 
         // ---- Ctrl + right-click on a timer box ----
+        bool menuOpen; // our menu takes the focus from Tibia - keep the timers visible meanwhile
+
         void OnRightClicked(TimerWindow w)
         {
             ContextMenuStrip m = new ContextMenuStrip();
+            Dictionary<ToolStripItem, Action> act = new Dictionary<ToolStripItem, Action>();
+            Action<string, Action> add = (text, a) => { ToolStripItem it = m.Items.Add(text); act[it] = a; };
+
             ToolStripMenuItem title = new ToolStripMenuItem(w.Zone.Name + (w.Extra != null ? "  (copy)" : ""));
             title.Enabled = false;
             title.Font = new Font(title.Font, FontStyle.Bold);
             m.Items.Add(title);
             m.Items.Add(new ToolStripSeparator());
-            m.Items.Add("Duplicate this timer box", null, (s, e) => DuplicateBox(w));
-            m.Items.Add("Remove this timer box", null, (s, e) => RemoveBox(w));
-            if (DockOf(w) != null) m.Items.Add("Undock", null, (s, e) => Undock(w, true));
+            string key = w.Zone.ItemKey;
+            bool keepOn = KeepAtZero(key);
             ToolStripMenuItem keep = new ToolStripMenuItem("Keep showing at 0:00 as a reminder");
-            keep.Checked = KeepAtZero(w.Zone.ItemKey);
-            keep.Click += (s, e) => SetKeepAtZero(w.Zone.ItemKey, !keep.Checked);
+            keep.Checked = keepOn;
             m.Items.Add(keep);
+            act[keep] = () => SetKeepAtZero(key, !keepOn);
+            add("Duplicate this timer box", () => DuplicateBox(w));
+            add("Remove this timer box", () => RemoveBox(w));
+            if (DockOf(w) != null) add("Undock", () => Undock(w, true));
             if (!w.Preview)
             {
-                if (w.State.Paused) m.Items.Add("Resume", null, (s, e) => w.State.Resume());
-                else if (!w.State.Done) m.Items.Add("Pause", null, (s, e) => w.State.Pause());
-                m.Items.Add("Stop this timer", null, (s, e) => StopGroup(w.Zone.ItemKey));
+                if (w.State.Paused) add("Resume", () => w.State.Resume());
+                else if (!w.State.Done) add("Pause", () => w.State.Pause());
+                add("Stop this timer", () => StopGroup(key));
             }
-            m.Closed += (s, e) => { Control c = invoker; c.BeginInvoke((Action)(() => m.Dispose())); };
+            // ItemClicked always fires (an item's own Click can get lost when Tibia has the focus)
+            m.ItemClicked += (s, e) =>
+            {
+                Action a;
+                if (e.ClickedItem == null || !act.TryGetValue(e.ClickedItem, out a)) return;
+                m.Close(ToolStripDropDownCloseReason.ItemClicked);
+                invoker.BeginInvoke(a);
+            };
+            m.Closed += (s, e) =>
+            {
+                invoker.BeginInvoke((Action)(() =>
+                {
+                    menuOpen = false;
+                    if (tibiaHwnd != IntPtr.Zero) SetForegroundWindow(tibiaHwnd); // back to the game
+                    m.Dispose();
+                }));
+            };
+            menuOpen = true;
             m.Show(Cursor.Position);
         }
+
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
 
         void DuplicateBox(TimerWindow w)
         {

@@ -690,6 +690,8 @@ namespace TibiaTimers
                 AddToggle(f, "Show item timers", st.ShowItems, null, v => st.ShowItems = v);
                 AddToggle(f, "Show spell timers", st.ShowSpells, null, v => st.ShowSpells = v);
                 AddToggle(f, "Show timers when Tibia isn't the active window", st.AlwaysShow, null, v => st.AlwaysShow = v);
+                AddToggle(f, "Keep every timer at 0:00 until used again", st.KeepAll,
+                    "Off: a timer disappears a few seconds after 0:00 (unless you set it per timer with Ctrl + right-click).", v => st.KeepAll = v);
 
                 f.Controls.Add(Section("Only show timers of at least"));
                 FlowLayoutPanel mr = Row();
