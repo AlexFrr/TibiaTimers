@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.5.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.6.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,12 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.6.0",
+                "New TibiaTimers window with everything in one place: Timers, Appearance (with live preview), Behaviour, Sounds, Profiles, App & updates, How to use. Double-click the tray icon to open it.",
+                "The tray menu is short again: open the window, hide all timers, stop all timers, exit.",
+                "The window shows if Tibia is found and the last click/key TibiaTimers noticed - handy to check your hotkeys.",
+                "Closing the setup window now saves your changes (no more lost hotkeys).",
+                "Loot Split removed." },
             new string[] { "1.5.0",
                 "Sounds: pick a Windows sound or your own .wav/.mp3 for each timer, plus an optional warning sound X seconds before it ends. Volume in the tray.",
                 "Key-only timers: timers without a slot that start when you press their key (tray > Timers).",
@@ -123,31 +129,20 @@ namespace TibiaTimers
             "      Stop - ends the timer now.\r\n" +
             "  \u2022 Positions and sizes save automatically.\r\n" +
             "\r\n" +
-            "SOUNDS & MORE (tray > Timers)\r\n" +
+            "SOUNDS & MORE (Timers > Edit)\r\n" +
             "  \u2022 Each timer: Windows sound or your own .wav/.mp3 at 0:00, plus an\r\n" +
             "    optional warning sound X seconds before the end. Volume in the tray.\r\n" +
             "  \u2022 Key-only timers: no slot needed, they start when you press their key.\r\n" +
-            "  \u2022 Start now (test) to try a timer.\r\n" +
+            "  \u2022 Test (\u25B6) to try a timer.\r\n" +
             "  \u2022 Ctrl + right-click a running timer: Pause / Resume.\r\n" +
             "\r\n" +
-            "LOOT SPLIT (tray)\r\n" +
-            "  \u2022 Copy the Party Hunt Analyser in Tibia, paste it in.\r\n" +
-            "  \u2022 Untick who left early, add shared expenses (imbuements, boss fees).\r\n" +
-            "  \u2022 Double-click a payment to copy 'transfer X to Name'.\r\n" +
-            "  \u2022 Damage/healing stats, Save + History (kept on your PC).\r\n" +
-            "\r\n" +
-            "TRAY MENU\r\n" +
-            "  \u2022 Profile: separate setups. A profile named exactly like your\r\n" +
-            "    character is picked automatically when you play it.\r\n" +
-            "  \u2022 Move timers: arrange timers that aren't running right now.\r\n" +
-            "  \u2022 Reset timer positions / Stop all running timers.\r\n" +
-            "  \u2022 Show item timers / Show spell timers.\r\n" +
-            "  \u2022 Only show timers of at least...: hide short timers.\r\n" +
-            "  \u2022 Show slot outlines: shows where TibiaTimers thinks your slots\r\n" +
-            "    are - they flash green when a click or key is noticed.\r\n" +
+            "TIBIATIMERS WINDOW (double-click the tray icon)\r\n" +
+            "  \u2022 Timers: set up slots, add key-only timers, edit / test / delete.\r\n" +
             "  \u2022 Appearance: compact box or countdown bar, icon, name, visibility.\r\n" +
-            "  \u2022 Hide all timers (+ your own hotkey for it).\r\n" +
-            "  \u2022 Sound, volume, show timers when Tibia isn't focused, Start with Windows.\r\n" +
+            "  \u2022 Behaviour: item / spell timers, minimum length, hide all (+ hotkey),\r\n" +
+            "    slot outlines, move / reset / stop timers.\r\n" +
+            "  \u2022 Sounds: on/off and volume. Profiles: one setup per character.\r\n" +
+            "  \u2022 The top right shows if Tibia is found and the last click/key noticed.\r\n" +
             "  \u2022 Check for updates / What's new (it also updates by itself).";
     }
 
@@ -1260,21 +1255,33 @@ namespace TibiaTimers
             h = Math.Max(MinH, Math.Min(MaxH, h));
             if (font != null && Height == h) return;
             Font old = font;
-            font = new Font("Segoe UI", h * 0.42f, FontStyle.Bold, GraphicsUnit.Pixel);
+            font = FontFor(h);
             if (old != null) old.Dispose();
+            Size = Measure(h, Zone);
+            Invalidate();
+        }
+
+        public static Font FontFor(int h)
+        {
+            return new Font("Segoe UI", h * 0.42f, FontStyle.Bold, GraphicsUnit.Pixel);
+        }
+
+        // box size for the current Look
+        public static Size Measure(int h, Zone z)
+        {
             int textW, nameW;
+            using (Font f = FontFor(h))
             using (Bitmap b = new Bitmap(1, 1))
             using (Graphics g = Graphics.FromImage(b))
             {
-                textW = (int)Math.Ceiling(g.MeasureString(Zone.TimeText(Math.Max(Zone.Seconds, 600)), font).Width);
-                nameW = (int)Math.Ceiling(g.MeasureString(Zone.Name ?? "", font).Width);
+                textW = (int)Math.Ceiling(g.MeasureString(Zone.TimeText(Math.Max(z.Seconds, 600)), f).Width);
+                nameW = (int)Math.Ceiling(g.MeasureString(z.Name ?? "", f).Width);
             }
             int iconW = Look.ShowIcon ? h : 4;
             int w;
             if (Look.Style == "bar") w = iconW + Math.Max(nameW + textW + 22, h * 5);
             else w = iconW + textW + 10 + (Look.ShowName ? nameW + 8 : 0);
-            Size = new Size(w, h);
-            Invalidate();
+            return new Size(w, h);
         }
 
         static bool AltDown { get { return (GetAsyncKeyState(0x12) & 0x8000) != 0; } }
@@ -1334,7 +1341,19 @@ namespace TibiaTimers
             if (Preview) accent = Color.FromArgb(120, 190, 255);
             double frac = Preview ? 1 : State.Fraction;
 
-            g.Clear(BackColor);
+            string time = Done ? "0:00" : (paused ? "II " : "") + Zone.TimeText(rem);
+            Color textColor = Done ? (blinkOn ? Red : Color.FromArgb(200, 120, 120)) : Color.White;
+            Draw(g, w, h, icon, Zone.Name, time, frac, accent, textColor, !Done && !Preview, Extra != null, font);
+        }
+
+        // shared by the in-game box and the preview in the TibiaTimers window
+        public static void Draw(Graphics g, int w, int h, Bitmap icon, string name, string time, double frac,
+                                Color accent, Color textColor, bool showProgress, bool thinBorder, Font font)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            g.Clear(Color.FromArgb(24, 24, 28));
+            name = name ?? "";
 
             int x = 4;
             if (Look.ShowIcon)
@@ -1352,36 +1371,33 @@ namespace TibiaTimers
                 x = h + 2;
             }
 
-            string time = Done ? "0:00" : (paused ? "II " : "") + Zone.TimeText(rem);
-            Color textColor = Done ? (blinkOn ? Red : Color.FromArgb(200, 120, 120)) : Color.White;
             using (SolidBrush tb = new SolidBrush(textColor))
             {
                 SizeF ts = g.MeasureString(time, font);
                 if (Look.Style == "bar")
                 {
-                    // the bar itself: shrinks as time runs out
-                    if (!Done)
+                    if (showProgress)
                         using (SolidBrush fb = new SolidBrush(Color.FromArgb(110, accent)))
                             g.FillRectangle(fb, x, 2, (int)((w - x - 2) * frac), h - 4);
-                    g.DrawString(Zone.Name ?? "", font, Brushes.White, x + 4, (h - ts.Height) / 2f);
+                    g.DrawString(name, font, Brushes.White, x + 4, (h - ts.Height) / 2f);
                     g.DrawString(time, font, tb, w - ts.Width - 6, (h - ts.Height) / 2f);
                 }
                 else
                 {
                     if (Look.ShowName)
                     {
-                        SizeF ns = g.MeasureString(Zone.Name ?? "", font);
-                        g.DrawString(Zone.Name ?? "", font, Brushes.Gainsboro, x + 2, (h - ns.Height) / 2f);
+                        SizeF ns = g.MeasureString(name, font);
+                        g.DrawString(name, font, Brushes.Gainsboro, x + 2, (h - ns.Height) / 2f);
                         x += (int)ns.Width + 8;
                     }
                     g.DrawString(time, font, tb, x + 2, (h - ts.Height) / 2f);
-                    if (!Done && !Preview)
+                    if (showProgress)
                         using (SolidBrush pb = new SolidBrush(accent))
                             g.FillRectangle(pb, x, h - 3, (int)((w - x) * frac), 3);
                 }
             }
 
-            using (Pen p = new Pen(accent, Extra != null ? 1.5f : 2f))
+            using (Pen p = new Pen(accent, thinBorder ? 1.5f : 2f))
                 g.DrawRectangle(p, 1, 1, w - 2, h - 2);
         }
 
@@ -1715,6 +1731,7 @@ namespace TibiaTimers
         readonly Bitmap shot;
         Pix shotPix;
         public List<Zone> Zones;          // working copy, saved by the caller on OK
+        bool discard;
         readonly Canvas canvas;
         Point dragStart;
         Rectangle dragRect = Rectangle.Empty;
@@ -1755,8 +1772,8 @@ namespace TibiaTimers
             auto.Click += (s, e) => AutoDetect(true);
             Button hot = MakeButton("Read hotkeys");
             hot.Click += (s, e) => ReadHotkeys(true, true);
-            Button cancel = MakeButton("Cancel");
-            cancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; };
+            Button cancel = MakeButton("Discard changes");
+            cancel.Click += (s, e) => { discard = true; DialogResult = DialogResult.Cancel; };
 
             Label info = new Label();
             info.AutoSize = true;
@@ -1782,7 +1799,8 @@ namespace TibiaTimers
             Controls.Add(canvas);
             Controls.Add(bar);
 
-            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; } };
+            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
+            FormClosing += (s, e) => { if (!discard) DialogResult = DialogResult.OK; }; // closing = save
             Shown += (s, e) => ReadHotkeys(false, false); // fill in keys for slots that don't have one
 
         }
@@ -2218,7 +2236,7 @@ namespace TibiaTimers
     // ======================================================================
     // Tray app
     // ======================================================================
-    class App : ApplicationContext
+    partial class App : ApplicationContext
     {
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
         [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr handle);
@@ -2269,8 +2287,6 @@ namespace TibiaTimers
         bool mouseWas, hideWas;
         string lastCharacter;
         ToolStripMenuItem hideItem, hideKeyItem, volumeMenu;
-        TimersForm timersForm;
-        LootSplitForm lootForm;
         public static int CurrentVolume = 80;
         ToolStripMenuItem profileMenu;
         bool moveMode;
@@ -2294,9 +2310,9 @@ namespace TibiaTimers
             tray.Text = "TibiaTimers";
             tray.ContextMenuStrip = BuildMenu();
             tray.Visible = true;
-            tray.DoubleClick += (s, e) => OpenSetup();
+            tray.DoubleClick += (s, e) => OpenMain(null);
 
-            if (autostartItem.Checked) SetAutostart(true);
+            if (IsAutostartOn()) SetAutostart(true);
 
             tick = new System.Windows.Forms.Timer();
             tick.Interval = 15;
@@ -2315,8 +2331,8 @@ namespace TibiaTimers
             }
             else if (settings.Zones.Count == 0)
             {
-                ShowHelp();
-                Toast.Popup("TibiaTimers is running.\nTake a screenshot in Tibia, then double-click the tray icon to set up your timers.", false);
+                OpenMain("timers");
+                Toast.Popup("TibiaTimers is running.\nDouble-click the hourglass in the tray to open it anytime.", false);
             }
             else
                 Toast.Popup("TibiaTimers is running (" + settings.Zones.Count + " timer" + (settings.Zones.Count == 1 ? "" : "s") + ").", false);
@@ -2325,120 +2341,16 @@ namespace TibiaTimers
         ContextMenuStrip BuildMenu()
         {
             ContextMenuStrip menu = new ContextMenuStrip();
-
-            ToolStripMenuItem title = new ToolStripMenuItem("TibiaTimers v" + Program.VersionText);
-            title.Enabled = false;
-            title.Font = new Font(title.Font, FontStyle.Bold);
-            menu.Items.Add(title);
+            ToolStripMenuItem open = new ToolStripMenuItem("Open TibiaTimers", null, (s, e) => OpenMain(null));
+            open.Font = new Font(open.Font, FontStyle.Bold);
+            menu.Items.Add(open);
+            menu.Items.Add("Set up slots (latest screenshot)", null, (s, e) => OpenSetup());
             menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("How to use (all functions)", null, (s, e) => ShowHelp());
-
-            enabledItem = new ToolStripMenuItem("Enabled");
-            enabledItem.CheckOnClick = true;
-            enabledItem.Checked = settings.Enabled;
-            enabledItem.CheckedChanged += (s, e) => { settings.Enabled = enabledItem.Checked; settings.Save(); };
-            menu.Items.Add(enabledItem);
-
-            profileMenu = new ToolStripMenuItem("Profile");
-            profileMenu.DropDownItems.Add("...");
-            menu.Items.Add(profileMenu);
-            menu.Opening += (s, e) => RebuildProfileMenu();
-
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Set up timers (latest screenshot)...", null, (s, e) => OpenSetup());
-            menu.Items.Add("Set up timers (pick screenshot)...", null, (s, e) => OpenSetupPick());
-            moveItem = new ToolStripMenuItem("Move timers", null, (s, e) => ToggleMove());
-            menu.Items.Add(moveItem);
-            menu.Items.Add("Reset timer positions", null, (s, e) => ResetPositions());
-            menu.Items.Add("Timers (list, key-only timers, sounds)...", null, (s, e) => OpenTimers());
-            menu.Items.Add("Appearance...", null, (s, e) => OpenAppearance());
             hideItem = new ToolStripMenuItem("Hide all timers");
             hideItem.Checked = settings.HideAll;
             hideItem.Click += (s, e) => SetHideAll(!settings.HideAll);
             menu.Items.Add(hideItem);
-            hideKeyItem = new ToolStripMenuItem("", null, (s, e) => PickHideKey());
-            menu.Items.Add(hideKeyItem);
-            UpdateHideKeyText();
             menu.Items.Add("Stop all running timers", null, (s, e) => StopAll());
-
-            menu.Items.Add(new ToolStripSeparator());
-            soundItem = new ToolStripMenuItem("Sound when a timer ends");
-            soundItem.CheckOnClick = true;
-            soundItem.Checked = settings.Sound;
-            soundItem.CheckedChanged += (s, e) => { settings.Sound = soundItem.Checked; settings.Save(); };
-            menu.Items.Add(soundItem);
-            volumeMenu = new ToolStripMenuItem("Volume (your own sound files)");
-            foreach (int v0 in new int[] { 10, 25, 50, 75, 100 })
-            {
-                int v = v0;
-                ToolStripMenuItem it = new ToolStripMenuItem(v + "%");
-                it.Checked = settings.Volume == v;
-                it.Click += (s, e) =>
-                {
-                    settings.Volume = v; CurrentVolume = v; settings.Save();
-                    foreach (ToolStripItem o in volumeMenu.DropDownItems) { ToolStripMenuItem mi = o as ToolStripMenuItem; if (mi != null) mi.Checked = mi == it; }
-                };
-                volumeMenu.DropDownItems.Add(it);
-            }
-            menu.Items.Add(volumeMenu);
-
-            alwaysItem = new ToolStripMenuItem("Show timers even when Tibia isn't focused");
-            alwaysItem.CheckOnClick = true;
-            alwaysItem.Checked = settings.AlwaysShow;
-            alwaysItem.CheckedChanged += (s, e) => { settings.AlwaysShow = alwaysItem.Checked; settings.Save(); };
-            menu.Items.Add(alwaysItem);
-
-            menu.Items.Add(new ToolStripSeparator());
-            itemsItem = new ToolStripMenuItem("Show item timers");
-            itemsItem.CheckOnClick = true;
-            itemsItem.Checked = settings.ShowItems;
-            itemsItem.CheckedChanged += (s, e) => { settings.ShowItems = itemsItem.Checked; settings.Save(); };
-            menu.Items.Add(itemsItem);
-
-            spellsItem = new ToolStripMenuItem("Show spell timers");
-            spellsItem.CheckOnClick = true;
-            spellsItem.Checked = settings.ShowSpells;
-            spellsItem.CheckedChanged += (s, e) => { settings.ShowSpells = spellsItem.Checked; settings.Save(); };
-            menu.Items.Add(spellsItem);
-
-            minMenu = new ToolStripMenuItem("Only show timers of at least...");
-            foreach (int sec in new int[] { 0, 5, 10, 30, 60, 120, 300 })
-            {
-                int v = sec;
-                ToolStripMenuItem it = new ToolStripMenuItem(v == 0 ? "Off - show all" : Zone.TimeText(v) + (v < 60 ? " (" + v + " sec)" : " min"));
-                it.Checked = settings.MinSeconds == v;
-                it.Click += (s, e) =>
-                {
-                    settings.MinSeconds = v;
-                    settings.Save();
-                    foreach (ToolStripItem o in minMenu.DropDownItems)
-                    {
-                        ToolStripMenuItem mi = o as ToolStripMenuItem;
-                        if (mi != null) mi.Checked = mi == it;
-                    }
-                };
-                minMenu.DropDownItems.Add(it);
-            }
-            menu.Items.Add(minMenu);
-
-            outlineItem = new ToolStripMenuItem("Show slot outlines (check where your slots are)");
-            outlineItem.CheckOnClick = true;
-            outlineItem.Checked = settings.ShowOutlines;
-            outlineItem.CheckedChanged += (s, e) => { settings.ShowOutlines = outlineItem.Checked; settings.Save(); };
-            menu.Items.Add(outlineItem);
-
-            autostartItem = new ToolStripMenuItem("Start with Windows");
-            autostartItem.CheckOnClick = true;
-            autostartItem.Checked = IsAutostartOn();
-            autostartItem.CheckedChanged += (s, e) => SetAutostart(autostartItem.Checked);
-            menu.Items.Add(autostartItem);
-
-            menu.Items.Add("Change screenshot folder...", null, (s, e) => ChooseFolder());
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Loot Split...", null, (s, e) => OpenLootSplit());
-            menu.Items.Add(new ToolStripSeparator());
-            menu.Items.Add("Check for updates", null, (s, e) => CheckForUpdates(true));
-            menu.Items.Add("What's new", null, (s, e) => new WhatsNewForm("TibiaTimers - What's new", ChangeLog.All()).Show());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Exit", null, (s, e) => ExitApp());
             return menu;
@@ -2474,7 +2386,12 @@ namespace TibiaTimers
                 {
                     Point cp = new Point(p.X - client.X, p.Y - client.Y);
                     foreach (Zone z in settings.Zones)
-                        if (z.OnClick && z.RectIn(client.Size).Contains(cp)) { FlashOutline(z); if (Wanted(z)) Trigger(z); }
+                        if (z.OnClick && z.RectIn(client.Size).Contains(cp))
+                        {
+                            FlashOutline(z);
+                            lastInput = "click on " + z.Name + (Wanted(z) ? "" : " (hidden by filter)");
+                            if (Wanted(z)) Trigger(z);
+                        }
                 }
             }
             mouseWas = mouse;
@@ -2486,7 +2403,17 @@ namespace TibiaTimers
                 bool down = IsDown((int)z.Key);
                 bool was;
                 keyWas.TryGetValue(z.Id, out was);
-                if (armed && down && !was && ModsMatch(z.Mods)) { FlashOutline(z); if (Wanted(z)) Trigger(z); }
+                if (down && !was && ModsMatch(z.Mods))
+                {
+                    if (armed)
+                    {
+                        FlashOutline(z);
+                        lastInput = z.KeyName + " \u2192 " + z.Name + (Wanted(z) ? "" : " (hidden by filter)");
+                        if (Wanted(z)) Trigger(z);
+                    }
+                    else if (!tibiaFg) lastInput = z.KeyName + " ignored - Tibia wasn't the active window";
+                    else if (!settings.Enabled) lastInput = z.KeyName + " ignored - timers are off";
+                }
                 keyWas[z.Id] = down;
             }
 
@@ -2622,48 +2549,18 @@ namespace TibiaTimers
             if (moveMode) { ToggleMove(); ToggleMove(); }
         }
 
-        void OpenAppearance()
-        {
-            using (AppearanceForm f = new AppearanceForm())
-            {
-                if (f.ShowDialog() != DialogResult.OK) return;
-                settings.Style = f.Style;
-                settings.BoxOpacity = f.OpacityPct;
-                settings.ShowIcon = f.ShowIcon;
-                settings.ShowName = f.ShowName;
-                settings.Save();
-                ApplyLookSettings();
-                RefreshBoxes();
-                Toast.Popup("Look saved.", false);
-            }
-        }
-
-        void OpenTimers()
-        {
-            if (timersForm != null && !timersForm.IsDisposed) { timersForm.Activate(); return; }
-            timersForm = new TimersForm(() => settings.Zones, () => TibiaWindow.ClientArea(tibiaHwnd));
-            timersForm.Changed = () => { settings.Save(); RefreshBoxes(); };
-            timersForm.StartNow = z => Trigger(z);
-            timersForm.Show();
-        }
-
-        void OpenLootSplit()
-        {
-            if (lootForm != null && !lootForm.IsDisposed) { lootForm.Activate(); return; }
-            lootForm = new LootSplitForm();
-            lootForm.Show();
-        }
-
         void SetHideAll(bool on)
         {
             settings.HideAll = on;
             settings.Save();
             if (hideItem != null) hideItem.Checked = on;
+            RefreshMain();
             Toast.Popup(on ? "Timers hidden (they keep running)." : "Timers visible again.", false);
         }
 
         void UpdateHideKeyText()
         {
+            if (hideKeyItem == null) return;
             hideKeyItem.Text = "Hide-all hotkey: " + (settings.HideKey == Keys.None ? "none (click to set)" : new KeysConverter().ConvertToString(settings.HideKey | settings.HideMods));
         }
 
@@ -2722,6 +2619,7 @@ namespace TibiaTimers
             settings.Active = name;
             settings.Save();
             Toast.Popup("Profile: " + name + " (" + settings.Zones.Count + " timers)", false);
+            RefreshMain();
         }
 
         void NewProfile(bool copy)
@@ -2993,6 +2891,7 @@ namespace TibiaTimers
                         }
                         foreach (string k in gone) running.Remove(k);
                         outlinesUntil = DateTime.UtcNow.AddSeconds(20);
+                        RefreshMain();
                         Toast.Popup(settings.Zones.Count + " timer" + (settings.Zones.Count == 1 ? "" : "s") +
                             " ready.\nGo back to Tibia: for 20 seconds you'll see outlines where your slots are\n(they flash green when you use one).", false);
                     }
@@ -3041,8 +2940,6 @@ namespace TibiaTimers
                     return;
                 }
                 moveMode = true;
-                moveItem.Checked = true;
-                moveItem.Text = "Move timers  (click again when done)";
                 List<string> doneCopies = new List<string>();
                 foreach (Zone z in settings.Zones)
                 {
@@ -3053,13 +2950,11 @@ namespace TibiaTimers
                     foreach (Extra ex in settings.Extras)
                         if (ex.Name.Trim().ToLowerInvariant() == z.ItemKey) previews.Add(NewBox(z, new TimerState(), ex, true));
                 }
-                Toast.Popup("Drag the timers where you want them.\nThen click 'Move timers' in the tray again.", false);
+                Toast.Popup("Drag the timers where you want them.\nThen press 'Done moving' in the TibiaTimers window.", false);
             }
             else
             {
                 moveMode = false;
-                moveItem.Checked = false;
-                moveItem.Text = "Move timers";
                 foreach (TimerWindow pv in previews) if (!pv.IsDisposed) pv.Close();
                 previews.Clear();
                 settings.Save();
