@@ -54,7 +54,21 @@ namespace TibiaTimers
             string json;
             using (WebClient wc = Client())
                 json = wc.DownloadString(Api + Uri.EscapeDataString(name.Trim()));
-            if (json.Contains("\"error\"")) return null;
+            if (json.Contains("\"error\""))
+            {
+                // wrong upper/lower case or a slightly different name: try Title Case, then the wiki search
+                string alt = TitleCase(name);
+                using (WebClient wc = Client())
+                    json = wc.DownloadString(Api + Uri.EscapeDataString(alt));
+                if (json.Contains("\"error\""))
+                {
+                    alt = ResolveTitle(name);
+                    if (string.IsNullOrEmpty(alt)) return null;
+                    using (WebClient wc = Client())
+                        json = wc.DownloadString(Api + Uri.EscapeDataString(alt));
+                    if (json.Contains("\"error\"")) return null;
+                }
+            }
 
             Match tm = Regex.Match(json, "\"title\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
             info.Title = tm.Success ? JsonString(tm.Groups[1].Value) : name;
@@ -85,7 +99,19 @@ namespace TibiaTimers
         // downloads the TibiaWiki picture of page 'title' and stores it for 'name'
         public static bool SavePicture(string name, string title)
         {
-            Bitmap img = Download(title.Replace(' ', '_') + ".gif") ?? Download(title.Replace(' ', '_') + ".png");
+            string t = title.Trim().Replace(' ', '_');
+            Bitmap img = Download(t + ".gif") ?? Download(t + ".png");
+            if (img == null)
+            {
+                string tc = TitleCase(title).Replace(' ', '_');
+                if (tc != t) img = Download(tc + ".gif") ?? Download(tc + ".png");
+            }
+            if (img == null)
+            {
+                string found = ResolveTitle(title);
+                if (!string.IsNullOrEmpty(found) && found.Replace(' ', '_') != t)
+                    img = Download(found.Replace(' ', '_') + ".gif") ?? Download(found.Replace(' ', '_') + ".png");
+            }
             if (img == null) return false;
             try
             {
@@ -97,26 +123,76 @@ namespace TibiaTimers
             finally { img.Dispose(); }
         }
 
-        static Bitmap Download(string file)
+        const string Query = "https://tibia.fandom.com/api.php?format=json&action=query";
+
+        // direct file URL from the wiki API (no redirects to guess), "" if the file doesn't exist
+        static string FileUrl(string file)
         {
             try
             {
-                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
-                // ask for the original GIF/PNG - by default the wiki may send WebP, which Windows can't read
-                string url = FilePath + Uri.EscapeDataString(file);
-                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
-                req.AllowAutoRedirect = false;
-                req.UserAgent = "TibiaTimers/" + Updater.CurrentText;
-                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                string json;
+                using (WebClient wc = Client())
+                    json = wc.DownloadString(Query + "&prop=imageinfo&iiprop=url&titles=" + Uri.EscapeDataString("File:" + file));
+                Match m = Regex.Match(json, "\"url\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
+                return m.Success ? JsonString(m.Groups[1].Value) : "";
+            }
+            catch { return ""; }
+        }
+
+        // best matching page title for whatever the user typed ("great mana potion" -> "Great Mana Potion")
+        public static string ResolveTitle(string name)
+        {
+            try
+            {
+                string json;
+                using (WebClient wc = Client())
+                    json = wc.DownloadString(Query + "&list=search&srlimit=1&srsearch=" + Uri.EscapeDataString(name.Trim()));
+                Match m = Regex.Match(json, "\"title\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
+                return m.Success ? JsonString(m.Groups[1].Value) : null;
+            }
+            catch { return null; }
+        }
+
+        static string TitleCase(string s)
+        {
+            return CultureInfo.InvariantCulture.TextInfo.ToTitleCase((s ?? "").Trim().ToLowerInvariant());
+        }
+
+        static Bitmap Download(string file)
+        {
+            string url = FileUrl(file);
+            if (url.Length == 0) url = FileUrl(char.ToUpperInvariant(file[0]) + file.Substring(1));
+            if (url.Length == 0)
+            {
+                // old way: follow Special:FilePath redirects by hand
+                try
                 {
-                    string loc = resp.Headers["Location"];
-                    if (!string.IsNullOrEmpty(loc)) url = loc;
+                    url = FilePath + Uri.EscapeDataString(file);
+                    for (int hop = 0; hop < 5; hop++)
+                    {
+                        HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                        req.AllowAutoRedirect = false;
+                        req.UserAgent = "TibiaTimers/" + Updater.CurrentText;
+                        using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                        {
+                            string loc = resp.Headers["Location"];
+                            if (string.IsNullOrEmpty(loc)) break;
+                            url = new Uri(new Uri(url), loc).ToString();
+                        }
+                    }
                 }
-                if (!url.Contains("format=original")) url += (url.Contains("?") ? "&" : "?") + "format=original";
+                catch { return null; }
+            }
+            try
+            {
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+                // the wiki CDN sends WebP by default, which Windows can't read - ask for the original GIF/PNG
+                if (url.Contains("nocookie.net") && !url.Contains("format=original"))
+                    url += (url.Contains("?") ? "&" : "?") + "format=original";
                 byte[] data;
                 using (WebClient wc = Client())
                 {
-                    wc.Headers.Add("Accept", "image/gif,image/png,image/*;q=0.5");
+                    wc.Headers.Add("Accept", "image/gif,image/png;q=0.9,*/*;q=0.1");
                     data = wc.DownloadData(url);
                 }
                 using (MemoryStream ms = new MemoryStream(data))

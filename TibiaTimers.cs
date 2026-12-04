@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,10 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.8.1",
+                "TibiaWiki pictures really download now: asks the wiki for the exact file link instead of guessing redirects, and finds the page even if the name's upper/lower case or wording is a bit off.",
+                "If TibiaWiki really has no picture, the slot picture is cleaned up: grey slot background and the item count (e.g. 167) are removed.",
+                "Pictures are downloaded for all timers on start, and the boxes update right away." },
             new string[] { "1.8.0",
                 "Multi actions: TibiaTimers spots Tibia's multi-action buttons (the orange symbol top-left). Add up to 3 actions in Tibia's order - every press starts the timer of the first one that isn't on cooldown (own + group cooldowns, like Tibia), shown below each other.",
                 "Spell & item database from TibiaWiki: all spells with cooldowns and group cooldowns (+ spell words like 'exori gran'), runes and timed items - type a name or words and it fills in the time.",
@@ -801,7 +805,82 @@ namespace TibiaTimers
         public static Bitmap DisplayImage(Zone z)
         {
             Bitmap b = Look.WikiImages ? Wiki.CachedImage(z.Name) : null;
-            return b ?? LoadImage(z.Icon);
+            if (b != null) return b;
+            Bitmap crop = LoadImage(z.Icon);
+            return crop == null ? null : CleanCrop(crop);
+        }
+
+        // screenshot crop without the grey slot background and the item count, so it looks like a wiki picture
+        public static Bitmap CleanCrop(Bitmap src)
+        {
+            int w = src.Width, h = src.Height;
+            Bitmap b = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(b)) g.DrawImage(src, 0, 0, w, h);
+            src.Dispose();
+            Color[,] c = new Color[w, h];
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) c[x, y] = b.GetPixel(x, y);
+            bool[,] clear = new bool[w, h];
+
+            // 1) slot background: flood fill from the border through the slot's dull grey texture
+            //    (stops at the item's dark outline, so grey items like flasks stay intact)
+            Func<Color, bool> slotLike = col =>
+            {
+                int mx = Math.Max(col.R, Math.Max(col.G, col.B)), mn = Math.Min(col.R, Math.Min(col.G, col.B));
+                return mx - mn < 8 && mx >= 50 && mx <= 82;
+            };
+            Queue<Point> q = new Queue<Point>();
+            for (int x = 0; x < w; x++) { q.Enqueue(new Point(x, 0)); q.Enqueue(new Point(x, h - 1)); }
+            for (int y = 0; y < h; y++) { q.Enqueue(new Point(0, y)); q.Enqueue(new Point(w - 1, y)); }
+            while (q.Count > 0)
+            {
+                Point p = q.Dequeue();
+                if (p.X < 0 || p.Y < 0 || p.X >= w || p.Y >= h || clear[p.X, p.Y]) continue;
+                if (!slotLike(c[p.X, p.Y])) continue;
+                clear[p.X, p.Y] = true;
+                q.Enqueue(new Point(p.X + 1, p.Y)); q.Enqueue(new Point(p.X - 1, p.Y));
+                q.Enqueue(new Point(p.X, p.Y + 1)); q.Enqueue(new Point(p.X, p.Y - 1));
+            }
+
+            // 2) the item count ("167") in the bottom right: light grey digits with a black outline
+            int top = h * 66 / 100, left = w * 30 / 100;
+            bool[,] digit = new bool[w, h];
+            for (int y = top; y < h; y++)
+                for (int x = left; x < w; x++)
+                {
+                    Color col = c[x, y];
+                    int mx = Math.Max(col.R, Math.Max(col.G, col.B)), mn = Math.Min(col.R, Math.Min(col.G, col.B));
+                    if (mx >= 175 && mx - mn < 30) digit[x, y] = true;
+                }
+            for (int y = top; y < h; y++)
+                for (int x = left; x < w; x++)
+                {
+                    if (digit[x, y] || clear[x, y]) continue;
+                    Color col = c[x, y];
+                    if (Math.Max(col.R, Math.Max(col.G, col.B)) > 45) continue;
+                    bool near = false;
+                    for (int dy = -1; dy <= 1 && !near; dy++)
+                        for (int dx = -1; dx <= 1; dx++)
+                        {
+                            int xx = x + dx, yy = y + dy;
+                            if (xx >= 0 && yy >= 0 && xx < w && yy < h && digit[xx, yy] && (dx != 0 || dy != 0)) { near = true; break; }
+                        }
+                    if (near) digit[x, y] = true; // outline of the digits (marked after, so it doesn't spread)
+                }
+            // repaint digit pixels from the nearest item pixel above, or clear them over the background
+            for (int x = 0; x < w; x++)
+                for (int y = 0; y < h; y++)
+                {
+                    if (!digit[x, y]) continue;
+                    int yy = y;
+                    while (yy >= 0 && digit[x, yy]) yy--;
+                    if (yy < 0 || clear[x, yy]) clear[x, y] = true;
+                    else b.SetPixel(x, y, c[x, yy]);
+                }
+
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    if (clear[x, y]) b.SetPixel(x, y, Color.Transparent);
+            return b;
         }
 
         // saves/updates the icon picture for this item name, returns the file name
