@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.2.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,11 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.2.0",
+                "Move timers anytime: hold Ctrl and drag a timer.",
+                "Resize timers: hold Alt and drag a timer (right/down = bigger, left/up = smaller).",
+                "Positions and sizes are saved the moment you let go.",
+                "Profiles (tray > Profile): separate slots + timer positions, e.g. one per character. If a profile has the same name as the character you're logged in with, TibiaTimers switches to it by itself." },
             new string[] { "1.1.0",
                 "Auto-detect is much stricter: no more wrong matches on other potions or greyed-out slots. It only runs when you press the button now.",
                 "New: Item or Spell type for each timer, and tray switches to show only item timers or only spell timers.",
@@ -289,6 +294,7 @@ namespace TibiaTimers
         public int OffX, OffY;            // ...relative to the slot
         public string Icon = "";          // file in the icons folder
         public string Kind = "item";      // item | spell
+        public int BoxH = 0;              // timer box height in pixels (0 = same as the slot)
 
         public bool IsSpell { get { return Kind == "spell"; } }
 
@@ -335,7 +341,7 @@ namespace TibiaTimers
                 Id, Clean(Name), Seconds.ToString(), X.ToString(), Y.ToString(), W.ToString(), H.ToString(),
                 RefW.ToString(), RefH.ToString(), AnchorRight ? "1" : "0", AnchorBottom ? "1" : "0",
                 OnClick ? "1" : "0", ((int)Key).ToString(), ((int)Mods).ToString(), Restart ? "1" : "0",
-                CustomPos ? "1" : "0", OffX.ToString(), OffY.ToString(), Clean(Icon), Kind });
+                CustomPos ? "1" : "0", OffX.ToString(), OffY.ToString(), Clean(Icon), Kind, BoxH.ToString() });
         }
 
         public static Zone Parse(string line)
@@ -353,6 +359,8 @@ namespace TibiaTimers
                 z.Restart = f[14] == "1"; z.CustomPos = f[15] == "1";
                 z.OffX = int.Parse(f[16]); z.OffY = int.Parse(f[17]); z.Icon = f[18];
                 if (f.Length > 19 && f[19] == "spell") z.Kind = "spell";
+                int bh;
+                if (f.Length > 20 && int.TryParse(f[20], out bh)) z.BoxH = Math.Max(0, Math.Min(200, bh));
                 if (z.W < 2 || z.H < 2 || z.RefW < 10 || z.RefH < 10 || z.Seconds < 1) return null;
                 return z;
             }
@@ -371,7 +379,35 @@ namespace TibiaTimers
         public bool AlwaysShow = false;
         public bool ShowItems = true, ShowSpells = true, ShowOutlines = false;
         public int MinSeconds = 0;
-        public List<Zone> Zones = new List<Zone>();
+        public bool AutoProfile = true;   // switch to the profile named like the logged-in character
+
+        // profiles: each has its own slots + timer positions
+        public List<string> ProfileNames = new List<string>();
+        public Dictionary<string, List<Zone>> Profiles = new Dictionary<string, List<Zone>>();
+        public string Active = "Default";
+
+        public List<Zone> Zones
+        {
+            get { return ProfileZones(Active); }
+            set { Profiles[Active] = value; }
+        }
+
+        public List<Zone> ProfileZones(string name)
+        {
+            List<Zone> list;
+            if (!Profiles.TryGetValue(name, out list))
+            {
+                list = new List<Zone>();
+                Profiles[name] = list;
+                if (!ProfileNames.Contains(name)) ProfileNames.Add(name);
+            }
+            return list;
+        }
+
+        public static string CleanName(string n)
+        {
+            return (n ?? "").Replace("\t", " ").Replace("\r", " ").Replace("\n", " ").Replace("=", " ").Trim();
+        }
 
         public static string Dir
         {
@@ -410,11 +446,20 @@ namespace TibiaTimers
                         else if (key == "ShowSpells") s.ShowSpells = val.Trim() == "1";
                         else if (key == "ShowOutlines") s.ShowOutlines = val.Trim() == "1";
                         else if (key == "MinSeconds") { int n; if (int.TryParse(val.Trim(), out n)) s.MinSeconds = Math.Max(0, n); }
-                        else if (key == "Zone") { Zone z = Zone.Parse(val); if (z != null) s.Zones.Add(z); }
+                        else if (key == "Zone") { Zone z = Zone.Parse(val); if (z != null) s.ProfileZones("Default").Add(z); }
+                        else if (key == "Profile" && CleanName(val).Length > 0) s.ProfileZones(CleanName(val));
+                        else if (key == "PZone")
+                        {
+                            int t = val.IndexOf('\t');
+                            if (t > 0) { Zone z = Zone.Parse(val.Substring(t + 1)); if (z != null) s.ProfileZones(val.Substring(0, t)).Add(z); }
+                        }
+                        else if (key == "Active" && CleanName(val).Length > 0) s.Active = CleanName(val);
+                        else if (key == "AutoProfile") s.AutoProfile = val.Trim() == "1";
                     }
                 }
             }
             catch { }
+            s.ProfileZones(s.Active); // make sure the active one exists
             return s;
         }
 
@@ -432,7 +477,13 @@ namespace TibiaTimers
                 lines.Add("ShowSpells=" + (ShowSpells ? "1" : "0"));
                 lines.Add("ShowOutlines=" + (ShowOutlines ? "1" : "0"));
                 lines.Add("MinSeconds=" + MinSeconds);
-                foreach (Zone z in Zones) lines.Add("Zone=" + z.Serialize());
+                lines.Add("AutoProfile=" + (AutoProfile ? "1" : "0"));
+                lines.Add("Active=" + Active);
+                foreach (string pn in ProfileNames)
+                {
+                    lines.Add("Profile=" + pn);
+                    foreach (Zone z in ProfileZones(pn)) lines.Add("PZone=" + pn + "\t" + z.Serialize());
+                }
                 File.WriteAllLines(FilePath, lines.ToArray());
             }
             catch { }
@@ -771,6 +822,17 @@ namespace TibiaTimers
 
         public static IntPtr Foreground { get { return GetForegroundWindow(); } }
 
+        // character name from the window title "Tibia - Name" (null if not logged in)
+        public static string Character(IntPtr h)
+        {
+            if (h == IntPtr.Zero) return null;
+            StringBuilder sb = new StringBuilder(256);
+            GetWindowText(h, sb, sb.Capacity);
+            string t = sb.ToString();
+            int i = t.IndexOf(" - ");
+            return i > 0 ? t.Substring(i + 3).Trim() : null;
+        }
+
         public static bool IsTibia(IntPtr h)
         {
             if (h == IntPtr.Zero) return false;
@@ -830,7 +892,7 @@ namespace TibiaTimers
         DateTime endUtc, startUtc, doneUtc;
         bool clickThrough = true;
         readonly Bitmap icon;
-        readonly Font font;
+        Font font;
         int lastPainted = -1;
         Point grab;
 
@@ -865,17 +927,38 @@ namespace TibiaTimers
             Opacity = 0.93; // layered = smooth on top of the game
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
 
-            // size follows the slot size, so it matches Tibia's UI scale
-            int h = Math.Max(24, Math.Min(90, zone.H));
-            font = new Font("Segoe UI", h * 0.42f, FontStyle.Bold, GraphicsUnit.Pixel);
-            int textW;
-            using (Bitmap b = new Bitmap(1, 1))
-            using (Graphics g = Graphics.FromImage(b))
-                textW = (int)Math.Ceiling(g.MeasureString(Zone.TimeText(Math.Max(zone.Seconds, 600)), font).Width);
-            Size = new Size(h + textW + 10, h);
+            // default size follows the slot size, so it matches Tibia's UI scale
+            ApplyHeight(zone.BoxH > 0 ? zone.BoxH : Math.Max(24, Math.Min(90, zone.H)));
 
             Start(zone.Seconds);
         }
+
+        public const int MinH = 16, MaxH = 200;
+
+        public void ApplyHeight(int h)
+        {
+            h = Math.Max(MinH, Math.Min(MaxH, h));
+            if (font != null && Height == h) return;
+            Font old = font;
+            font = new Font("Segoe UI", h * 0.42f, FontStyle.Bold, GraphicsUnit.Pixel);
+            if (old != null) old.Dispose();
+            int textW;
+            using (Bitmap b = new Bitmap(1, 1))
+            using (Graphics g = Graphics.FromImage(b))
+                textW = (int)Math.Ceiling(g.MeasureString(Zone.TimeText(Math.Max(Zone.Seconds, 600)), font).Width);
+            Size = new Size(h + textW + 10, h);
+            Invalidate();
+        }
+
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
+        static bool AltDown { get { return (GetAsyncKeyState(0x12) & 0x8000) != 0; } }
+
+        public bool ClickThrough { get { return clickThrough; } }
+        public bool Busy { get { return Dragging || resizing; } }
+        public Action<TimerWindow> Resized;
+        bool resizing;
+        int startH;
+        Point startPt;
 
         public void Start(int seconds)
         {
@@ -928,7 +1011,7 @@ namespace TibiaTimers
 
         public void Place(Point p, bool visible)
         {
-            if (Dragging) return;
+            if (Dragging || resizing) return;
             if (!visible)
             {
                 if (Visible) Hide();
@@ -998,25 +1081,45 @@ namespace TibiaTimers
         {
             base.OnMouseDown(e);
             if (clickThrough || e.Button != MouseButtons.Left) return;
-            Dragging = true;
-            grab = new Point(Cursor.Position.X - Left, Cursor.Position.Y - Top);
             Capture = true;
+            if (AltDown)
+            {
+                resizing = true;          // Alt + drag = resize
+                startH = Height;
+                startPt = Cursor.Position;
+                return;
+            }
+            Dragging = true;              // Ctrl (or move mode) + drag = move
+            grab = new Point(Cursor.Position.X - Left, Cursor.Position.Y - Top);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
-            if (!Dragging) return;
             Point c = Cursor.Position;
+            if (resizing)
+            {
+                int delta = ((c.X - startPt.X) + (c.Y - startPt.Y)) / 2;
+                ApplyHeight(startH + delta);
+                return;
+            }
+            if (!Dragging) return;
             Location = new Point(c.X - grab.X, c.Y - grab.Y);
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            Capture = false;
+            if (resizing)
+            {
+                resizing = false;
+                Zone.BoxH = Height;
+                if (Resized != null) Resized(this);
+                return;
+            }
             if (!Dragging) return;
             Dragging = false;
-            Capture = false;
             if (Dropped != null) Dropped(this);
         }
 
@@ -1642,6 +1745,68 @@ namespace TibiaTimers
     }
 
     // ======================================================================
+    // Small "type a name" window
+    // ======================================================================
+    class InputForm : Form
+    {
+        readonly TextBox box;
+
+        public static string Ask(string title, string text, string value)
+        {
+            using (InputForm f = new InputForm(title, text, value))
+                return f.ShowDialog() == DialogResult.OK ? f.box.Text : "";
+        }
+
+        InputForm(string title, string text, string value)
+        {
+            Text = "TibiaTimers - " + title;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false; MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            TopMost = true;
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Font = new Font("Segoe UI", 9.5f);
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+
+            TableLayoutPanel t = new TableLayoutPanel();
+            t.ColumnCount = 1;
+            t.AutoSize = true;
+            t.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            t.Padding = new Padding(14);
+
+            Label l = new Label();
+            l.AutoSize = true;
+            l.MaximumSize = new Size(360, 0);
+            l.Text = text;
+            l.Margin = new Padding(3, 3, 3, 8);
+            t.Controls.Add(l);
+
+            box = new TextBox();
+            box.Width = 340;
+            box.Text = value ?? "";
+            box.Margin = new Padding(3, 3, 3, 12);
+            t.Controls.Add(box);
+
+            FlowLayoutPanel buttons = new FlowLayoutPanel();
+            buttons.FlowDirection = FlowDirection.RightToLeft;
+            buttons.AutoSize = true;
+            buttons.Dock = DockStyle.Fill;
+            Button cancel = new Button(); cancel.Text = "Cancel"; cancel.AutoSize = true; cancel.MinimumSize = new Size(90, 30);
+            cancel.DialogResult = DialogResult.Cancel;
+            Button ok = new Button(); ok.Text = "OK"; ok.AutoSize = true; ok.MinimumSize = new Size(90, 30);
+            ok.DialogResult = DialogResult.OK;
+            buttons.Controls.Add(cancel);
+            buttons.Controls.Add(ok);
+            t.Controls.Add(buttons);
+
+            Controls.Add(t);
+            AcceptButton = ok;
+            CancelButton = cancel;
+        }
+    }
+
+    // ======================================================================
     // Tray app
     // ======================================================================
     class App : ApplicationContext
@@ -1665,6 +1830,8 @@ namespace TibiaTimers
         readonly List<TimerWindow> previews = new List<TimerWindow>();
         readonly Dictionary<string, bool> keyWas = new Dictionary<string, bool>();
         bool mouseWas;
+        string lastCharacter;
+        ToolStripMenuItem profileMenu;
         bool moveMode;
         bool setupOpen;
         IntPtr tibiaHwnd = IntPtr.Zero;
@@ -1725,6 +1892,11 @@ namespace TibiaTimers
             enabledItem.Checked = settings.Enabled;
             enabledItem.CheckedChanged += (s, e) => { settings.Enabled = enabledItem.Checked; settings.Save(); };
             menu.Items.Add(enabledItem);
+
+            profileMenu = new ToolStripMenuItem("Profile");
+            profileMenu.DropDownItems.Add("...");
+            menu.Items.Add(profileMenu);
+            menu.Opening += (s, e) => RebuildProfileMenu();
 
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Set up timers (latest screenshot)...", null, (s, e) => OpenSetup());
@@ -1850,6 +2022,22 @@ namespace TibiaTimers
             // --- timer boxes ---
             bool show = !client.IsEmpty && (tibiaFg || settings.AlwaysShow || moveMode);
 
+            // hold Ctrl (move) or Alt (resize) while in Tibia -> timers can be grabbed
+            bool grab = moveMode || (tibiaFg && (IsDown(VK_CONTROL) || IsDown(VK_MENU)));
+            foreach (TimerWindow tw in running.Values)
+                if (!tw.IsDisposed && !tw.Busy && tw.ClickThrough == grab) tw.SetClickThrough(!grab);
+
+            // switch to the profile named like the character you're playing
+            if (tibiaFg && settings.AutoProfile && !setupOpen && !moveMode)
+            {
+                string ch = TibiaWindow.Character(fg);
+                if (ch != lastCharacter)
+                {
+                    lastCharacter = ch;
+                    if (ch != null && ch != settings.Active && settings.ProfileNames.Contains(ch)) SwitchProfile(ch);
+                }
+            }
+
             // slot outlines
             bool outlinesOn = (settings.ShowOutlines || DateTime.UtcNow < outlinesUntil) && !setupOpen && settings.Zones.Count > 0;
             if (outlinesOn && outlines == null)
@@ -1900,6 +2088,86 @@ namespace TibiaTimers
             return z.AnchorRight ? new Point(s.X - box.Width - 4, y) : new Point(s.Right + 4, y);
         }
 
+        // ================= profiles =================
+
+        void RebuildProfileMenu()
+        {
+            profileMenu.Text = "Profile: " + settings.Active;
+            profileMenu.DropDownItems.Clear();
+            foreach (string pn in settings.ProfileNames)
+            {
+                string name = pn;
+                ToolStripMenuItem it = new ToolStripMenuItem(name + "  (" + settings.ProfileZones(name).Count + " timers)");
+                it.Checked = name == settings.Active;
+                it.Click += (s, e) => SwitchProfile(name);
+                profileMenu.DropDownItems.Add(it);
+            }
+            profileMenu.DropDownItems.Add(new ToolStripSeparator());
+            profileMenu.DropDownItems.Add("New profile...", null, (s, e) => NewProfile(false));
+            profileMenu.DropDownItems.Add("Copy current to new profile...", null, (s, e) => NewProfile(true));
+            profileMenu.DropDownItems.Add("Rename current...", null, (s, e) => RenameProfile());
+            profileMenu.DropDownItems.Add("Delete current", null, (s, e) => DeleteProfile());
+            profileMenu.DropDownItems.Add(new ToolStripSeparator());
+            ToolStripMenuItem auto = new ToolStripMenuItem("Switch by character name automatically");
+            auto.Checked = settings.AutoProfile;
+            auto.Click += (s, e) => { settings.AutoProfile = !settings.AutoProfile; settings.Save(); };
+            profileMenu.DropDownItems.Add(auto);
+        }
+
+        void SwitchProfile(string name)
+        {
+            if (name == settings.Active) return;
+            if (moveMode) ToggleMove();
+            StopAll();
+            settings.ProfileZones(name);
+            settings.Active = name;
+            settings.Save();
+            Toast.Popup("Profile: " + name + " (" + settings.Zones.Count + " timers)", false);
+        }
+
+        void NewProfile(bool copy)
+        {
+            string suggestion = lastCharacter ?? "";
+            if (suggestion.Length > 0 && settings.ProfileNames.Contains(suggestion)) suggestion = "";
+            string name = InputForm.Ask("New profile", "Name for the new profile.\nTip: use your character's name and TibiaTimers switches to it by itself when you play that character.", suggestion);
+            name = Settings.CleanName(name);
+            if (name.Length == 0) return;
+            if (settings.ProfileNames.Contains(name)) { Toast.Popup("A profile called \"" + name + "\" already exists.", true); return; }
+            List<Zone> list = settings.ProfileZones(name);
+            if (copy)
+                foreach (Zone z in settings.Zones) { Zone c = z.Clone(); c.Id = Guid.NewGuid().ToString("N"); list.Add(c); }
+            SwitchProfile(name);
+        }
+
+        void RenameProfile()
+        {
+            string old = settings.Active;
+            string name = Settings.CleanName(InputForm.Ask("Rename profile", "New name for \"" + old + "\":", old));
+            if (name.Length == 0 || name == old) return;
+            if (settings.ProfileNames.Contains(name)) { Toast.Popup("A profile called \"" + name + "\" already exists.", true); return; }
+            List<Zone> list = settings.ProfileZones(old);
+            settings.Profiles.Remove(old);
+            settings.Profiles[name] = list;
+            settings.ProfileNames[settings.ProfileNames.IndexOf(old)] = name;
+            settings.Active = name;
+            settings.Save();
+            Toast.Popup("Renamed to " + name + ".", false);
+        }
+
+        void DeleteProfile()
+        {
+            if (settings.ProfileNames.Count <= 1) { Toast.Popup("That's your only profile - can't delete it.", true); return; }
+            string old = settings.Active;
+            if (MessageBox.Show("Delete the profile \"" + old + "\" and its " + settings.Zones.Count + " timers?", "TibiaTimers",
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            int idx = settings.ProfileNames.IndexOf(old);
+            string next = settings.ProfileNames[idx == 0 ? 1 : idx - 1];
+            SwitchProfile(next);
+            settings.ProfileNames.Remove(old);
+            settings.Profiles.Remove(old);
+            settings.Save();
+        }
+
         // type + minimum length filters from the tray menu
         bool Wanted(Zone z)
         {
@@ -1922,7 +2190,14 @@ namespace TibiaTimers
                 return;
             }
             w = new TimerWindow(z, false);
+            w.Dropped = OnDropped;
+            w.Resized = OnResized;
             running[z.Id] = w;
+        }
+
+        void OnResized(TimerWindow w)
+        {
+            settings.Save();
         }
 
         void StopAll()
@@ -2048,10 +2323,11 @@ namespace TibiaTimers
                 foreach (Zone z in settings.Zones)
                 {
                     TimerWindow w;
-                    if (running.TryGetValue(z.Id, out w) && !w.IsDisposed) { w.SetClickThrough(false); w.Dropped = OnDropped; continue; }
+                    if (running.TryGetValue(z.Id, out w) && !w.IsDisposed) { w.SetClickThrough(false); continue; }
                     TimerWindow pv = new TimerWindow(z, true);
                     pv.SetClickThrough(false);
                     pv.Dropped = OnDropped;
+                    pv.Resized = OnResized;
                     previews.Add(pv);
                 }
                 Toast.Popup("Drag the timers where you want them.\nThen click 'Move timers' in the tray again.", false);
@@ -2063,7 +2339,7 @@ namespace TibiaTimers
                 moveItem.Text = "Move timers";
                 foreach (TimerWindow pv in previews) if (!pv.IsDisposed) pv.Close();
                 previews.Clear();
-                foreach (TimerWindow w in running.Values) if (!w.IsDisposed) { w.SetClickThrough(true); w.Dropped = null; }
+                foreach (TimerWindow w in running.Values) if (!w.IsDisposed) w.SetClickThrough(true);
                 settings.Save();
                 Toast.Popup("Timer positions saved.", false);
             }
