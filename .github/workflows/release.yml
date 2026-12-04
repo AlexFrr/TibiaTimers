@@ -55,7 +55,7 @@ jobs:
         shell: pwsh
         run: |
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          & $csc /nologo /target:winexe /optimize+ /out:TibiaTimers.exe /win32icon:TibiaTimers.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll TibiaTimers.cs
+          & $csc /nologo /target:winexe /optimize+ /out:TibiaTimers.exe /win32icon:TibiaTimers.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll *.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Publish release
