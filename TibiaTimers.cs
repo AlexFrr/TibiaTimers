@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.3.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.4.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.4.0",
+                "Hotkeys are read from the screenshot: the F7 / SF7 (Shift) / CF10 (Ctrl) / PgUp label in a slot's top-right corner is set as that slot's key automatically.",
+                "Opening setup fills in the hotkey for every slot that doesn't have one yet. 'Read hotkeys' in setup re-reads all of them (e.g. after you changed hotkeys in Tibia)." },
             new string[] { "1.3.1",
                 "New: tray > How to use - a short overview of every function." },
             new string[] { "1.3.0",
@@ -93,8 +96,9 @@ namespace TibiaTimers
             "  \u2022 Drag a box around a slot, pick name + duration + Item/Spell, Save.\r\n" +
             "  \u2022 Click a box to edit it, right-click a box to delete it.\r\n" +
             "  \u2022 Auto-detect known items: finds items you've named before.\r\n" +
-            "  \u2022 Use the slot with a Tibia hotkey? Set the same key on the slot,\r\n" +
-            "    otherwise only clicking the slot starts the timer.\r\n" +
+            "  \u2022 Hotkeys: the F7 / SF7 / CF10 label on a slot is read automatically,\r\n" +
+            "    so pressing that key in Tibia starts the timer too.\r\n" +
+            "  \u2022 Read hotkeys: re-reads all labels (after changing hotkeys in Tibia).\r\n" +
             "\r\n" +
             "IN GAME\r\n" +
             "  \u2022 Click a slot (or press its key): the timer starts next to it.\r\n" +
@@ -876,6 +880,135 @@ namespace TibiaTimers
     }
 
     // ======================================================================
+    // Reads the hotkey label Tibia draws in a slot's top-right corner
+    // (F7, SF7 = Shift+F7, CF10 = Ctrl+F10, PgUp, ...) from the screenshot.
+    // Glyphs are Tibia's small pixel font, 6 pixels high.
+    // ======================================================================
+    static class HotkeyReader
+    {
+        static readonly string Chars = "FSC0123456789PUgp";
+        static readonly string[][] Glyphs =
+        {
+            new string[] { "####", "#...", "###.", "##..", "#...", "#..." },   // F
+            new string[] { "####", "#..#", "###.", ".###", "...#", "####" },   // S
+            new string[] { ".###", "##..", "#...", "#...", "#...", ".###" },   // C
+            new string[] { ".##.", "#.##", "#..#", "#..#", "#..#", "###." },   // 0
+            new string[] { ".##.", "###.", ".##.", ".##.", ".##.", "####" },   // 1
+            new string[] { "###.", "..##", "..##", "..#.", "##..", "####" },   // 2
+            new string[] { "###.", "..##", ".##.", "..##", "..##", "###." },   // 3
+            new string[] { "..##", ".###", "#.##", "#.##", "####", "..##" },   // 4
+            new string[] { "####", "#...", "###.", "..##", "..##", "###." },   // 5
+            new string[] { ".###", "##..", "###.", "#..#", "#..#", "####" },   // 6
+            new string[] { "####", "..##", "..#.", ".##.", ".#..", "##.." },   // 7
+            new string[] { "###.", "#..#", "####", "####", "#..#", "####" },   // 8
+            new string[] { "###.", "#.##", "#..#", "####", "..##", "###." },   // 9
+            new string[] { "####", "#..#", "#..#", "####", "#...", "#..." },   // P
+            new string[] { "#..##", "#..##", "#..##", "#..##", "#..##", "####." }, // U
+            new string[] { ".....", ".....", ".####", "##..#", ".#.##", ".####" }, // g
+            new string[] { "....", "....", "####", "#..#", "#..#", "###." },   // p
+        };
+
+        static readonly System.Text.RegularExpressions.Regex Valid = new System.Text.RegularExpressions.Regex(
+            @"^([SC]?)(F(1[0-2]|[1-9])|[0-9])$|^Pg(Up|Dn)$");
+
+        struct Hit { public int X, Y, W, Mis; public char Ch; }
+
+        static bool On(Pix p, int x, int y)
+        {
+            if (x < 0 || y < 0 || x >= p.W || y >= p.H) return false;
+            int i = y * p.W + x;
+            float r = p.R[i], g = p.G[i], b = p.B[i];
+            float mx = Math.Max(r, Math.Max(g, b)), mn = Math.Min(r, Math.Min(g, b));
+            return (r + g + b) / 3f >= 120f && mx - mn < 60f;
+        }
+
+        // label text in this slot, or null
+        public static string ReadLabel(Pix shot, Rectangle slot)
+        {
+            int x0 = slot.X + slot.Width * 15 / 100 - 4, y0 = slot.Y - 6;
+            int x1 = slot.Right + 8, y1 = slot.Y + slot.Height * 45 / 100;
+            List<Hit> hits = new List<Hit>();
+            for (int y = y0; y + 6 <= y1; y++)
+                for (int x = x0; x < x1; x++)
+                    for (int c = 0; c < Glyphs.Length; c++)
+                    {
+                        string[] t = Glyphs[c];
+                        int w = t[0].Length;
+                        if (x + w > x1) continue;
+                        int mis = 0;
+                        for (int ty = 0; ty < 6 && mis <= 3; ty++)
+                            for (int tx = 0; tx < w; tx++)
+                                if (On(shot, x + tx, y + ty) != (t[ty][tx] == '#')) mis++;
+                        if (mis > 3) continue;
+                        int side = 0;
+                        for (int ty = 0; ty < 6; ty++) { if (On(shot, x - 1, y + ty)) side++; if (On(shot, x + w, y + ty)) side++; }
+                        if (side > 3) continue;
+                        Hit h = new Hit(); h.X = x; h.Y = y; h.W = w; h.Mis = mis; h.Ch = Chars[c];
+                        hits.Add(h);
+                    }
+
+            string best = null;
+            int bestLen = 0, bestRight = int.MinValue, bestMis = int.MaxValue;
+            foreach (Hit start in hits)
+            {
+                // follow the glyphs to the right on the same row (0-2 px apart)
+                StringBuilder sb = new StringBuilder();
+                sb.Append(start.Ch);
+                Hit cur = start;
+                int mis = start.Mis;
+                while (true)
+                {
+                    bool found = false;
+                    Hit next = new Hit();
+                    foreach (Hit h in hits)
+                    {
+                        if (h.Y != cur.Y || h.X < cur.X + cur.W || h.X > cur.X + cur.W + 2) continue;
+                        if (!found || h.Mis < next.Mis) { next = h; found = true; }
+                    }
+                    if (!found || sb.Length > 6) break;
+                    sb.Append(next.Ch);
+                    mis += next.Mis;
+                    cur = next;
+                }
+                string label = sb.ToString();
+                if (!Valid.IsMatch(label)) continue;
+                int right = cur.X + cur.W;
+                bool better = label.Length > bestLen
+                    || (label.Length == bestLen && (right > bestRight || (right == bestRight && mis < bestMis)));
+                if (better) { best = label; bestLen = label.Length; bestRight = right; bestMis = mis; }
+            }
+            return best;
+        }
+
+        // "SF7" -> F7 + Shift; false if not a key we understand
+        public static bool ToKeys(string label, out Keys key, out Keys mods)
+        {
+            key = Keys.None; mods = Keys.None;
+            if (string.IsNullOrEmpty(label)) return false;
+            if (label == "PgUp") { key = Keys.PageUp; return true; }
+            if (label == "PgDn") { key = Keys.PageDown; return true; }
+            string rest = label;
+            if (rest.StartsWith("S") && rest.Length > 1) { mods = Keys.Shift; rest = rest.Substring(1); }
+            else if (rest.StartsWith("C") && rest.Length > 1) { mods = Keys.Control; rest = rest.Substring(1); }
+            if (rest.StartsWith("F") && rest.Length > 1)
+            {
+                int n;
+                if (!int.TryParse(rest.Substring(1), out n) || n < 1 || n > 12) return false;
+                key = Keys.F1 + (n - 1);
+                return true;
+            }
+            if (rest.Length == 1 && char.IsDigit(rest[0])) { key = Keys.D0 + (rest[0] - '0'); return true; }
+            return false;
+        }
+
+        public static bool Read(Pix shot, Rectangle slot, out Keys key, out Keys mods, out string label)
+        {
+            label = ReadLabel(shot, slot);
+            return ToKeys(label, out key, out mods);
+        }
+    }
+
+    // ======================================================================
     // Where is Tibia? (only asks Windows about the window, never touches the client)
     // ======================================================================
     static class TibiaWindow
@@ -1481,6 +1614,8 @@ namespace TibiaTimers
             save.Click += (s, e) => { DialogResult = DialogResult.OK; };
             Button auto = MakeButton("Auto-detect known items");
             auto.Click += (s, e) => AutoDetect(true);
+            Button hot = MakeButton("Read hotkeys");
+            hot.Click += (s, e) => ReadHotkeys(true, true);
             Button cancel = MakeButton("Cancel");
             cancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; };
 
@@ -1488,10 +1623,11 @@ namespace TibiaTimers
             info.AutoSize = true;
             info.ForeColor = Color.Gainsboro;
             info.Margin = new Padding(14, 9, 3, 3);
-            info.Text = "Drag a box around a slot to add a timer.   Click a box to edit it, right-click to delete.";
+            info.Text = "Drag a box around a slot to add a timer.   Click a box to edit it, right-click to delete.   Hotkeys (F7, SF7...) are read automatically.";
 
             bar.Controls.Add(save);
             bar.Controls.Add(auto);
+            bar.Controls.Add(hot);
             bar.Controls.Add(cancel);
             bar.Controls.Add(info);
 
@@ -1508,6 +1644,7 @@ namespace TibiaTimers
             Controls.Add(bar);
 
             KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; } };
+            Shown += (s, e) => ReadHotkeys(false, false); // fill in keys for slots that don't have one
 
         }
 
@@ -1652,6 +1789,13 @@ namespace TibiaTimers
                 z.Seconds = 600;
             }
 
+            Keys hk, hm; string label;
+            if (HotkeyReader.Read(ShotPix, sr, out hk, out hm, out label))
+            {
+                z.Key = hk; z.Mods = hm;
+                note = (note ?? "") + "Hotkey read from the slot: " + label + "\n\n";
+            }
+
             using (Bitmap crop = shot.Clone(sr, PixelFormat.Format32bppArgb))
             using (ZoneDialog d = new ZoneDialog(z, crop, true, note))
             {
@@ -1689,6 +1833,38 @@ namespace TibiaTimers
             canvas.Invalidate();
         }
 
+        // read the F7 / SF7 / CF10 labels for the slots on this screenshot
+        void ReadHotkeys(bool overwrite, bool userClicked)
+        {
+            List<string> changed = new List<string>();
+            List<string> none = new List<string>();
+            Cursor = Cursors.WaitCursor;
+            try
+            {
+                foreach (Zone z in Zones)
+                {
+                    if (!overwrite && z.Key != Keys.None) continue;
+                    Rectangle r = z.RectIn(ShotSize);
+                    if (!new Rectangle(Point.Empty, ShotSize).Contains(r)) continue;
+                    Keys hk, hm; string label;
+                    if (HotkeyReader.Read(ShotPix, r, out hk, out hm, out label))
+                    {
+                        if (z.Key != hk || z.Mods != hm) { z.Key = hk; z.Mods = hm; changed.Add(z.Name + "  [" + label + "]"); }
+                    }
+                    else none.Add(z.Name);
+                }
+            }
+            finally { Cursor = Cursors.Default; }
+            canvas.Invalidate();
+
+            if (changed.Count > 0 || userClicked)
+                MessageBox.Show(this,
+                    (changed.Count > 0 ? "Hotkeys set from the screenshot:\n\n" + string.Join("\n", changed.ToArray()) : "No new hotkeys found.") +
+                    (userClicked && none.Count > 0 ? "\n\nNo hotkey label on: " + string.Join(", ", none.ToArray()) +
+                        "\n(those still start by clicking, or set a key yourself)" : ""),
+                    "TibiaTimers", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
         // look for every item TibiaTimers already knows in this screenshot
         void AutoDetect(bool userClicked)
         {
@@ -1720,8 +1896,10 @@ namespace TibiaTimers
                         z.RefW = shot.Width; z.RefH = shot.Height;
                         z.AnchorRight = hit.X + hit.Width / 2 > shot.Width / 2;
                         z.AnchorBottom = hit.Y + hit.Height / 2 > shot.Height / 2;
+                        Keys hk, hm; string label;
+                        if (HotkeyReader.Read(ShotPix, hit, out hk, out hm, out label)) { z.Key = hk; z.Mods = hm; }
                         Zones.Add(z);
-                        added.Add(li.Name);
+                        added.Add(li.Name + (z.Key != Keys.None ? "  [" + z.KeyName + "]" : ""));
                     }
                 }
             }
