@@ -20,6 +20,7 @@ using System.IO;
 using System.Media;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -30,28 +31,84 @@ using Microsoft.Win32;
 
 namespace TibiaTimers
 {
+    // ======================================================================
+    // What's new - newest first. Shown in a small window after an update.
+    // ======================================================================
+    static class ChangeLog
+    {
+        public static readonly string[][] Entries =
+        {
+            new string[] { "1.0.0",
+                "First version: mark your action-bar slots on a Tibia screenshot, and clicking them (or pressing their key) starts a timer next to the slot.",
+                "Timers are click-through and can be moved (tray > Move timers).",
+                "Items you name are remembered and recognized on new screenshots (Auto-detect).",
+                "Updates itself from GitHub." },
+        };
+
+        // all changes newer than 'from' (or just the newest version if from is null)
+        public static string TextSince(Version from)
+        {
+            StringBuilder sb = new StringBuilder();
+            Version fromN = from == null ? null : Updater.Normalize(from);
+            foreach (string[] e in Entries)
+            {
+                Version v = Updater.Normalize(new Version(e[0]));
+                if (fromN != null && v <= fromN) continue;
+                sb.Append("v").Append(e[0]).Append("\r\n");
+                for (int i = 1; i < e.Length; i++) sb.Append("  \u2022 ").Append(e[i]).Append("\r\n");
+                sb.Append("\r\n");
+                if (fromN == null) break;
+            }
+            return sb.ToString().TrimEnd();
+        }
+
+        public static string All()
+        {
+            return TextSince(new Version(0, 0));
+        }
+    }
+
     static class Program
     {
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("shcore.dll")] static extern int SetProcessDpiAwareness(int value);
 
         [STAThread]
-        static void Main()
+        static void Main(string[] args)
         {
             try { SetProcessDpiAwareness(2); }
             catch { try { SetProcessDPIAware(); } catch { } }
+
+            int ai = Array.IndexOf(args, "--after-update");
+            bool afterUpdate = ai >= 0;
+            Version updatedFrom = null;
+            if (afterUpdate && ai + 1 < args.Length)
+            {
+                Version v;
+                if (Version.TryParse(args[ai + 1], out v)) updatedFrom = v;
+            }
 
             bool created;
             using (Mutex m = new Mutex(true, "TibiaTimers_SingleInstance", out created))
             {
                 if (!created)
                 {
-                    MessageBox.Show("TibiaTimers is already running (look in your tray).", "TibiaTimers");
-                    return;
+                    bool got = false;
+                    if (afterUpdate)
+                    {
+                        try { got = m.WaitOne(15000); }
+                        catch (AbandonedMutexException) { got = true; }
+                    }
+                    if (!got)
+                    {
+                        MessageBox.Show("TibiaTimers is already running (look in your tray).", "TibiaTimers");
+                        return;
+                    }
                 }
+                Updater.CleanupOld();
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                Application.Run(new App());
+                Application.Run(new App(afterUpdate, updatedFrom));
             }
         }
 
@@ -62,6 +119,149 @@ namespace TibiaTimers
                 Version v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
                 return v.Major + "." + v.Minor + "." + v.Build;
             }
+        }
+    }
+
+    static class Updater
+    {
+        public const string Repo = "AlexFrr/TibiaTimers";
+
+        public static Version Current
+        {
+            get { return System.Reflection.Assembly.GetExecutingAssembly().GetName().Version; }
+        }
+
+        public static string CurrentText
+        {
+            get { Version v = Current; return v.Major + "." + v.Minor + "." + v.Build; }
+        }
+
+        static string ExePath { get { return Application.ExecutablePath; } }
+
+        public static void CleanupOld()
+        {
+            string old = ExePath + ".old";
+            for (int i = 0; i < 10 && File.Exists(old); i++)
+            {
+                try { File.Delete(old); }
+                catch { Thread.Sleep(300); }
+            }
+        }
+
+        public static Version Normalize(Version v)
+        {
+            return new Version(v.Major, v.Minor, Math.Max(v.Build, 0), Math.Max(v.Revision, 0));
+        }
+
+        public static bool TryGetNewer(out Version newVersion, out string url)
+        {
+            newVersion = null;
+            url = null;
+
+            System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072; // TLS 1.2
+            string json;
+            using (System.Net.WebClient wc = new System.Net.WebClient())
+            {
+                wc.Headers.Add("User-Agent", "TibiaTimers-Updater");
+                wc.Headers.Add("Accept", "application/vnd.github+json");
+                json = wc.DownloadString("https://api.github.com/repos/" + Repo + "/releases/latest");
+            }
+
+            Match tag = Regex.Match(json, "\"tag_name\"\\s*:\\s*\"v?([0-9]+(\\.[0-9]+){1,3})\"");
+            Match asset = Regex.Match(json, "\"browser_download_url\"\\s*:\\s*\"([^\"]*/TibiaTimers\\.exe)\"", RegexOptions.IgnoreCase);
+            if (!tag.Success || !asset.Success) return false;
+
+            Version latest = Normalize(new Version(tag.Groups[1].Value));
+            if (latest <= Normalize(Current)) return false;
+
+            newVersion = latest;
+            url = asset.Groups[1].Value;
+            return true;
+        }
+
+        // Downloads the new exe, swaps it in and starts it. Caller exits the app after.
+        public static void DownloadAndSwap(string url)
+        {
+            string exe = ExePath;
+            string tmp = exe + ".new";
+            string old = exe + ".old";
+
+            System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072;
+            using (System.Net.WebClient wc = new System.Net.WebClient())
+            {
+                wc.Headers.Add("User-Agent", "TibiaTimers-Updater");
+                wc.DownloadFile(url, tmp);
+            }
+
+            byte[] head = new byte[2];
+            long len;
+            using (FileStream fs = File.OpenRead(tmp))
+            {
+                len = fs.Length;
+                fs.Read(head, 0, 2);
+            }
+            if (len < 10000 || head[0] != 'M' || head[1] != 'Z')
+            {
+                File.Delete(tmp);
+                throw new Exception("downloaded file doesn't look like TibiaTimers.exe");
+            }
+
+            if (File.Exists(old)) File.Delete(old);
+            File.Move(exe, old);      // Windows allows renaming a running exe
+            try { File.Move(tmp, exe); }
+            catch { File.Move(old, exe); throw; }
+
+            Process.Start(exe, "--after-update " + CurrentText);
+        }
+    }
+
+    class WhatsNewForm : Form
+    {
+        public WhatsNewForm(string title, string text)
+        {
+            Text = title;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            TopMost = true;
+            AutoScaleMode = AutoScaleMode.Font;
+            Font = new Font("Segoe UI", 10f);
+            ClientSize = new Size(520, 340);
+
+            TextBox box = new TextBox();
+            box.Multiline = true;
+            box.ReadOnly = true;
+            box.ScrollBars = ScrollBars.Vertical;
+            box.BorderStyle = BorderStyle.None;
+            box.BackColor = SystemColors.Window;
+            box.Text = text;
+            box.Dock = DockStyle.Fill;
+
+            Panel inner = new Panel();
+            inner.Dock = DockStyle.Fill;
+            inner.Padding = new Padding(14);
+            inner.BackColor = SystemColors.Window;
+            inner.Controls.Add(box);
+
+            Button ok = new Button();
+            ok.Text = "Nice";
+            ok.Width = 100;
+            ok.Height = 32;
+            ok.DialogResult = DialogResult.OK;
+            ok.Click += (s, e) => Close();
+
+            FlowLayoutPanel bottom = new FlowLayoutPanel();
+            bottom.Dock = DockStyle.Bottom;
+            bottom.FlowDirection = FlowDirection.RightToLeft;
+            bottom.Height = 48;
+            bottom.Padding = new Padding(8);
+            bottom.Controls.Add(ok);
+
+            Controls.Add(inner);
+            Controls.Add(bottom);
+            AcceptButton = ok;
+            Shown += (s, e) => { box.SelectionLength = 0; ok.Focus(); };
         }
     }
 
@@ -1294,7 +1494,10 @@ namespace TibiaTimers
         bool setupOpen;
         IntPtr tibiaHwnd = IntPtr.Zero;
 
-        public App()
+        bool updating;
+        System.Windows.Forms.Timer updateTimer;
+
+        public App(bool afterUpdate, Version updatedFrom)
         {
             settings = Settings.Load();
             IconStore.Load();
@@ -1316,7 +1519,17 @@ namespace TibiaTimers
             tick.Tick += OnTick;
             tick.Start();
 
-            if (settings.Zones.Count == 0)
+            updateTimer = new System.Windows.Forms.Timer();
+            updateTimer.Interval = 15000;
+            updateTimer.Tick += (s, e) => { updateTimer.Interval = 3 * 60 * 60 * 1000; CheckForUpdates(false); };
+            updateTimer.Start();
+
+            if (afterUpdate)
+            {
+                string notes = ChangeLog.TextSince(updatedFrom);
+                if (notes.Length > 0) new WhatsNewForm("TibiaTimers updated to v" + Updater.CurrentText + "!", notes).Show();
+            }
+            else if (settings.Zones.Count == 0)
                 Toast.Popup("TibiaTimers is running.\nTake a screenshot in Tibia, then double-click the tray icon to set up your timers.", false);
             else
                 Toast.Popup("TibiaTimers is running (" + settings.Zones.Count + " timer" + (settings.Zones.Count == 1 ? "" : "s") + ").", false);
@@ -1366,6 +1579,9 @@ namespace TibiaTimers
             menu.Items.Add(autostartItem);
 
             menu.Items.Add("Change screenshot folder...", null, (s, e) => ChooseFolder());
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Check for updates", null, (s, e) => CheckForUpdates(true));
+            menu.Items.Add("What's new", null, (s, e) => new WhatsNewForm("TibiaTimers - What's new", ChangeLog.All()).Show());
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Exit", null, (s, e) => ExitApp());
             return menu;
@@ -1670,9 +1886,56 @@ namespace TibiaTimers
             catch (Exception ex) { Toast.Popup("Couldn't change autostart: " + ex.Message, true); }
         }
 
+        void CheckForUpdates(bool manual)
+        {
+            if (updating) return;
+            updating = true;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    Version v;
+                    string url;
+                    if (!Updater.TryGetNewer(out v, out url))
+                    {
+                        if (manual) ShowBox("You're on the newest version (v" + Updater.CurrentText + ").", MessageBoxIcon.Information);
+                        return;
+                    }
+                    invoker.BeginInvoke((Action)(() => Toast.Popup("Updating to v" + v.Major + "." + v.Minor + "." + v.Build + "...", false)));
+                    Updater.DownloadAndSwap(url);
+                    invoker.BeginInvoke((Action)ExitApp);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    if (manual) ShowBox("Can't update here - move TibiaTimers.exe to a normal folder (not Program Files).", MessageBoxIcon.Warning);
+                }
+                catch (System.Net.WebException ex)
+                {
+                    System.Net.HttpWebResponse r = ex.Response as System.Net.HttpWebResponse;
+                    if (manual && r != null && r.StatusCode == System.Net.HttpStatusCode.NotFound)
+                        ShowBox("No release found on GitHub yet (github.com/" + Updater.Repo + ").", MessageBoxIcon.Warning);
+                    else if (manual)
+                        ShowBox("Update check failed: " + ex.Message, MessageBoxIcon.Warning);
+                }
+                catch (Exception ex)
+                {
+                    if (manual) ShowBox("Update check failed: " + ex.Message, MessageBoxIcon.Warning);
+                }
+                finally { updating = false; }
+            });
+        }
+
+        void ShowBox(string text, MessageBoxIcon icon)
+        {
+            invoker.BeginInvoke((Action)(() =>
+                MessageBox.Show(text, "TibiaTimers", MessageBoxButtons.OK, icon,
+                    MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly)));
+        }
+
         void ExitApp()
         {
             tick.Stop();
+            if (updateTimer != null) updateTimer.Stop();
             StopAll();
             foreach (TimerWindow pv in previews) if (!pv.IsDisposed) pv.Close();
             tray.Visible = false;
