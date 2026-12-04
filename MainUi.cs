@@ -518,7 +518,8 @@ namespace TibiaTimers
                         g.DrawImage(icon, new Rectangle(12, 11, 40, 40));
                     }
                     else using (SolidBrush b = new SolidBrush(Theme.Border)) g.FillRectangle(b, 12, 11, 40, 40);
-                    TextRenderer.DrawText(g, z.Name, Theme.F(10.5f, FontStyle.Bold), new Point(64, 10), Theme.Text);
+                    TextRenderer.DrawText(g, z.Name + (z.Disabled ? "   (off)" : ""), Theme.F(10.5f, FontStyle.Bold), new Point(64, 10), z.Disabled ? Theme.Muted : Theme.Text);
+                    if (z.Disabled) using (SolidBrush dim = new SolidBrush(Color.FromArgb(150, Theme.Card))) g.FillRectangle(dim, 12, 11, 40, 40);
                     string by = z.KeyOnly ? "" : (z.OnClick ? "click" : "");
                     if (z.Key != Keys.None) by += (by.Length > 0 ? " or " : "") + z.KeyName;
                     string sub = Zone.TimeText(z.Seconds) + "   \u00B7   " + (by.Length > 0 ? by : "no trigger") + "   \u00B7   " +
@@ -538,7 +539,21 @@ namespace TibiaTimers
                 b2.FlowDirection = FlowDirection.RightToLeft;
                 b2.BackColor = Theme.Card;
                 b2.Size = new Size(260, 40);
-                b2.Location = new Point(p.Width - 268, 14);
+                b2.Location = new Point(p.Width - 322, 14);
+
+                // on / off switch at the end
+                Toggle on = new Toggle("", !z.Disabled, null);
+                on.Size = new Size(46, 34);
+                on.Location = new Point(p.Width - 52, 16);
+                on.BackColor = Theme.Card;
+                on.CheckedChanged += (s, e) =>
+                {
+                    z.Disabled = !on.Checked;
+                    app.settings.Save();
+                    if (z.Disabled) app.StopGroup(z.ItemKey);
+                    p.Invalidate();
+                };
+                p.Controls.Add(on);
                 FlatBtn del = new FlatBtn("Delete", false);
                 del.Click += (s, e) =>
                 {

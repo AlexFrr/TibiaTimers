@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.8.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.5.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.8.5",
+                "New: on/off switch at the end of every timer in the Timers list. Switched-off timers are kept with all their settings but ignore clicks and keys until you switch them on again." },
             new string[] { "1.8.4",
                 "Fixed for real: the Ctrl + right-click menu on a timer works now. Opening it took the focus from Tibia, so the timers vanished and the click on 'Keep showing at 0:00' (and Pause, Stop, ...) could get lost.",
                 "New switch in Behaviour: 'Keep every timer at 0:00 until used again'.",
@@ -407,6 +409,7 @@ namespace TibiaTimers
         public string WarnSound = "builtin:Asterisk";
         public bool KeyOnly = false;      // no slot: started only by its key
         public bool Multi = false;        // Tibia multi-action button
+        public bool Disabled = false;     // switched off in the timers list: kept, but ignored
         public string Actions = "";       // up to 3: "name~seconds~kind|..." (priority order)
 
         // set on the per-action helper zones of a multi action (not saved)
@@ -491,7 +494,7 @@ namespace TibiaTimers
                 OnClick ? "1" : "0", ((int)Key).ToString(), ((int)Mods).ToString(), Restart ? "1" : "0",
                 CustomPos ? "1" : "0", OffX.ToString(), OffY.ToString(), Clean(Icon), Kind, BoxH.ToString(), KeepAtZero ? "1" : "0", HideBox ? "1" : "0",
                 Clean(Sound), WarnSec.ToString(), Clean(WarnSound), KeyOnly ? "1" : "0",
-                Multi ? "1" : "0", Clean(Actions) });
+                Multi ? "1" : "0", Clean(Actions), Disabled ? "1" : "0" });
         }
 
         public static Zone Parse(string line)
@@ -520,6 +523,7 @@ namespace TibiaTimers
                 if (f.Length > 26) z.KeyOnly = f[26] == "1";
                 if (f.Length > 27) z.Multi = f[27] == "1";
                 if (f.Length > 28) z.Actions = f[28];
+                if (f.Length > 29) z.Disabled = f[29] == "1";
                 if (z.RefW < 10 || z.RefH < 10 || z.Seconds < 1) return null;
                 return z;
             }
@@ -2846,7 +2850,7 @@ namespace TibiaTimers
                         if (z.OnClick && z.RectIn(client.Size).Contains(cp))
                         {
                             FlashOutline(z);
-                            lastInput = "click on " + z.Name + (Wanted(z) ? "" : " (hidden by filter)");
+                            lastInput = "click on " + z.Name + (z.Disabled ? " (switched off)" : Wanted(z) ? "" : " (hidden by filter)");
                             if (Wanted(z)) Trigger(z);
                         }
                 }
@@ -2865,7 +2869,7 @@ namespace TibiaTimers
                     if (armed)
                     {
                         FlashOutline(z);
-                        lastInput = z.KeyName + " \u2192 " + z.Name + (Wanted(z) ? "" : " (hidden by filter)");
+                        lastInput = z.KeyName + " \u2192 " + z.Name + (z.Disabled ? " (switched off)" : Wanted(z) ? "" : " (hidden by filter)");
                         if (Wanted(z)) Trigger(z);
                     }
                     else if (!tibiaFg) lastInput = z.KeyName + " ignored - Tibia wasn't the active window";
@@ -2906,7 +2910,7 @@ namespace TibiaTimers
             if (outlinesOn && outlines == null)
             {
                 outlines = new OutlineWindow();
-                outlines.GetZones = () => settings.Zones;
+                outlines.GetZones = () => settings.Zones.FindAll(oz => !oz.Disabled);
             }
             if (outlines != null)
             {
@@ -3316,6 +3320,7 @@ namespace TibiaTimers
         // type + minimum length filters from the tray menu
         bool Wanted(Zone z)
         {
+            if (z.Disabled) return false;
             if (z.IsSpell ? !settings.ShowSpells : !settings.ShowItems) return false;
             return z.Seconds >= settings.MinSeconds;
         }
