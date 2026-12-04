@@ -42,7 +42,44 @@ namespace TibiaTimers
         public static Bitmap CachedImage(string name)
         {
             if (string.IsNullOrEmpty(name)) return null;
-            return IconStore.LoadImage(WikiFileFor(name));
+            Bitmap b = BuiltIn(name);
+            if (b == null)
+            {
+                DbEntry e = GameDb.Find(name); // spell words like "exori gran" -> its picture
+                if (e != null) b = BuiltIn(e.Name);
+            }
+            return b ?? IconStore.LoadImage(WikiFileFor(name));
+        }
+
+        // TibiaWiki pictures that are built into TibiaTimers.exe (downloaded when the exe is built)
+        public static Bitmap BuiltIn(string name)
+        {
+            try
+            {
+                string res = "pic_" + IconStore.Safe(name.Trim()).ToLowerInvariant();
+                using (Stream st = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(res))
+                {
+                    if (st == null) return null;
+                    using (Image im = Image.FromStream(st))
+                    {
+                        Bitmap b = new Bitmap(im.Width, im.Height, PixelFormat.Format32bppArgb);
+                        using (Graphics g = Graphics.FromImage(b)) g.DrawImage(im, 0, 0, im.Width, im.Height);
+                        return b;
+                    }
+                }
+            }
+            catch { return null; }
+        }
+
+        // a short log of failed downloads, so problems can be found (icons\wiki.log)
+        public static void Log(string what)
+        {
+            try
+            {
+                Directory.CreateDirectory(IconStore.Folder);
+                File.AppendAllText(Path.Combine(IconStore.Folder, "wiki.log"), DateTime.Now.ToString("s") + "  " + what + Environment.NewLine);
+            }
+            catch { }
         }
 
         // network! call from a background thread
@@ -136,7 +173,7 @@ namespace TibiaTimers
                 Match m = Regex.Match(json, "\"url\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"");
                 return m.Success ? JsonString(m.Groups[1].Value) : "";
             }
-            catch { return ""; }
+            catch (Exception ex) { Log("imageinfo " + file + " : " + ex.Message); return ""; }
         }
 
         // best matching page title for whatever the user typed ("great mana potion" -> "Great Mana Potion")
@@ -203,7 +240,7 @@ namespace TibiaTimers
                     return b;
                 }
             }
-            catch { return null; }
+            catch (Exception ex) { Log(file + " <- " + url + " : " + ex.Message); return null; }
         }
 
         static int ParseDuration(string s, bool secondsIfBare)

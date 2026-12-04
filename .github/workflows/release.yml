@@ -9,7 +9,7 @@ name: Build & release
 on:
   push:
     branches: [main]
-    paths: ['TibiaTimers.cs', 'TibiaTimers.ico', '.github/workflows/release.yml']
+    paths: ['*.cs', '*.ps1', 'TibiaTimers.ico', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:
@@ -55,7 +55,10 @@ jobs:
         shell: pwsh
         run: |
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          & $csc /nologo /target:winexe /optimize+ /out:TibiaTimers.exe /win32icon:TibiaTimers.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll *.cs
+          ./fetch-pictures.ps1
+          $res = @(Get-ChildItem pics\*.gif | ForEach-Object { "/resource:$($_.FullName),pic_$($_.BaseName)" })
+          Write-Host "Building with $($res.Count) built-in pictures"
+          & $csc /nologo /target:winexe /optimize+ /out:TibiaTimers.exe /win32icon:TibiaTimers.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll @res *.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Publish release

@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.8.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,10 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.8.2",
+                "TibiaWiki pictures are now built into TibiaTimers: every spell, potion, rune and timed item has its clean picture without background - nothing to download, works right away.",
+                "Multi actions: the action timers now sit in a tidy column below each other (also after you moved them), without gaps, all the same size, each with its own picture.",
+                "Failed picture downloads are written to icons\\wiki.log." },
             new string[] { "1.8.1",
                 "TibiaWiki pictures really download now: asks the wiki for the exact file link instead of guessing redirects, and finds the page even if the name's upper/lower case or wording is a bit off.",
                 "If TibiaWiki really has no picture, the slot picture is cleaned up: grey slot background and the item count (e.g. 167) are removed.",
@@ -401,7 +405,8 @@ namespace TibiaTimers
 
         // set on the per-action helper zones of a multi action (not saved)
         public Zone Parent;
-        public int StackIndex;
+        public int StackIndex;   // place in the slot's action list
+        public int ShownIndex;   // place in the column right now (only the running ones, no gaps)
 
         public class MultiAction { public string Name; public int Seconds; public bool IsSpell; }
 
@@ -2944,6 +2949,26 @@ namespace TibiaTimers
                         cy += w.Height + 2;
                     }
                 }
+            // multi actions: the running ones of one slot sit in a tidy column, in Tibia's order, no gaps
+            Dictionary<Zone, List<TimerWindow>> cols = new Dictionary<Zone, List<TimerWindow>>();
+            foreach (TimerWindow w in wins)
+            {
+                if (placed.Contains(w) || w.Extra != null || w.Zone.Parent == null) continue;
+                List<TimerWindow> l;
+                if (!cols.TryGetValue(w.Zone.Parent, out l)) cols[w.Zone.Parent] = l = new List<TimerWindow>();
+                l.Add(w);
+            }
+            foreach (List<TimerWindow> l in cols.Values)
+            {
+                l.Sort((a, b) => a.Zone.StackIndex.CompareTo(b.Zone.StackIndex));
+                int h = 0;
+                foreach (TimerWindow w in l) h = Math.Max(h, w.Height);
+                for (int i = 0; i < l.Count; i++)
+                {
+                    l[i].Zone.ShownIndex = i;
+                    if (!l[i].Busy && l[i].Height != h) l[i].ApplyHeight(h); // same size in the column
+                }
+            }
             foreach (TimerWindow w in wins)
                 if (!placed.Contains(w)) PlaceBox(w, client, w.Preview || show);
         }
@@ -3058,8 +3083,7 @@ namespace TibiaTimers
         static Point TimerPos(Zone z, Rectangle client, Size box)
         {
             Rectangle s = SlotOnScreen(z, client);
-            if (z.CustomPos) return new Point(s.X + z.OffX, s.Y + z.OffY);
-            int stack = z.Parent != null ? z.StackIndex * (box.Height + 2) : 0; // multi actions: below each other
+            int stack = z.Parent != null ? z.ShownIndex * (box.Height + 2) : 0; // multi actions: below each other
             if (z.CustomPos) return new Point(s.X + z.OffX, s.Y + z.OffY + stack);
             int y = s.Y + (s.Height - box.Height) / 2 + stack;
             // beside the slot, on the side that points into the game area
@@ -3088,6 +3112,7 @@ namespace TibiaTimers
                 string n = (raw ?? "").Trim();
                 if (n.Length == 0 || names.Contains(n)) continue;
                 if (File.Exists(Path.Combine(IconStore.Folder, Wiki.WikiFileFor(n)))) continue;
+                using (Bitmap built = Wiki.CachedImage(n)) if (built != null) continue; // already built into the exe
                 if (!userClicked && wikiTried.Contains(n.ToLowerInvariant())) continue;
                 names.Add(n);
             }
@@ -3299,7 +3324,8 @@ namespace TibiaTimers
                 z.Multi = false; z.Actions = ""; z.OnClick = false; z.Key = Keys.None;
                 LearnedIcon li = IconStore.Find(a.Name);
                 z.Icon = li != null ? li.File : "";
-                z.Parent = multi; z.StackIndex = i;
+                z.Parent = multi; z.StackIndex = i; z.ShownIndex = 0;
+                if (z.BoxH <= 0) z.BoxH = Math.Max(24, Math.Min(90, multi.H));
                 actionZones[id] = z;
             }
             else
@@ -3640,7 +3666,7 @@ namespace TibiaTimers
             }
             Zone target = w.Zone.Parent ?? w.Zone; // multi actions move with their slot
             Rectangle s = SlotOnScreen(target, client);
-            int stack = w.Zone.Parent != null ? w.Zone.StackIndex * (w.Height + 2) : 0;
+            int stack = w.Zone.Parent != null ? w.Zone.ShownIndex * (w.Height + 2) : 0;
             target.CustomPos = true;
             target.OffX = w.Left - s.X;
             target.OffY = w.Top - s.Y - stack;
