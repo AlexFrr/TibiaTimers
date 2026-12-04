@@ -78,27 +78,47 @@ namespace TibiaTimers
             }
 
             // picture: <Title>.gif (transparent), saved as png for the user's name
-            Bitmap img = Download(info.Title.Replace(' ', '_') + ".gif") ?? Download(info.Title.Replace(' ', '_') + ".png");
-            if (img != null)
-            {
-                try
-                {
-                    Directory.CreateDirectory(IconStore.Folder);
-                    string file = WikiFileFor(name);
-                    img.Save(Path.Combine(IconStore.Folder, file), ImageFormat.Png);
-                    info.ImageFile = file;
-                }
-                finally { img.Dispose(); }
-            }
+            if (SavePicture(name, info.Title)) info.ImageFile = WikiFileFor(name);
             return info;
+        }
+
+        // downloads the TibiaWiki picture of page 'title' and stores it for 'name'
+        public static bool SavePicture(string name, string title)
+        {
+            Bitmap img = Download(title.Replace(' ', '_') + ".gif") ?? Download(title.Replace(' ', '_') + ".png");
+            if (img == null) return false;
+            try
+            {
+                Directory.CreateDirectory(IconStore.Folder);
+                img.Save(Path.Combine(IconStore.Folder, WikiFileFor(name)), ImageFormat.Png);
+                return true;
+            }
+            catch { return false; }
+            finally { img.Dispose(); }
         }
 
         static Bitmap Download(string file)
         {
             try
             {
+                ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+                // ask for the original GIF/PNG - by default the wiki may send WebP, which Windows can't read
+                string url = FilePath + Uri.EscapeDataString(file);
+                HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+                req.AllowAutoRedirect = false;
+                req.UserAgent = "TibiaTimers/" + Updater.CurrentText;
+                using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+                {
+                    string loc = resp.Headers["Location"];
+                    if (!string.IsNullOrEmpty(loc)) url = loc;
+                }
+                if (!url.Contains("format=original")) url += (url.Contains("?") ? "&" : "?") + "format=original";
                 byte[] data;
-                using (WebClient wc = Client()) data = wc.DownloadData(FilePath + Uri.EscapeDataString(file));
+                using (WebClient wc = Client())
+                {
+                    wc.Headers.Add("Accept", "image/gif,image/png,image/*;q=0.5");
+                    data = wc.DownloadData(url);
+                }
                 using (MemoryStream ms = new MemoryStream(data))
                 using (Image im = Image.FromStream(ms))
                 {

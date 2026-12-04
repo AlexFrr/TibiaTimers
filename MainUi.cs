@@ -524,6 +524,12 @@ namespace TibiaTimers
                     string sub = Zone.TimeText(z.Seconds) + "   \u00B7   " + (by.Length > 0 ? by : "no trigger") + "   \u00B7   " +
                                  (z.IsSpell ? "Spell" : "Item") + (z.KeyOnly ? "   \u00B7   key-only" : "") +
                                  (z.WarnSec > 0 ? "   \u00B7   warns " + z.WarnSec + "s before" : "");
+                    if (z.Multi)
+                    {
+                        List<string> an = new List<string>();
+                        foreach (Zone.MultiAction ma in z.ActionList) an.Add(ma.Name + " " + Zone.TimeText(ma.Seconds));
+                        sub = "Multi action:  " + (an.Count > 0 ? string.Join("  \u2192  ", an.ToArray()) : "add actions (Edit)") + "   \u00B7   " + (by.Length > 0 ? by : "no trigger");
+                    }
                     TextRenderer.DrawText(g, sub, Theme.F(9f), new Point(64, 34), Theme.Muted);
                 };
                 p.Disposed += (s, e) => { if (icon != null) icon.Dispose(); };

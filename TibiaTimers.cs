@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.7.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,13 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.8.0",
+                "Multi actions: TibiaTimers spots Tibia's multi-action buttons (the orange symbol top-left). Add up to 3 actions in Tibia's order - every press starts the timer of the first one that isn't on cooldown (own + group cooldowns, like Tibia), shown below each other.",
+                "Spell & item database from TibiaWiki: all spells with cooldowns and group cooldowns (+ spell words like 'exori gran'), runes and timed items - type a name or words and it fills in the time.",
+                "Find all slots: finds every slot on the screenshot, recognizes spells / runes / items, reads the hotkeys and spots multi actions - in one click.",
+                "Docking: drag a timer close above/below another one and they snap into a column with the same size. Ctrl+drag moves the whole column, Ctrl+Shift+drag pulls one out, Alt+drag resizes all of them.",
+                "Fixed: TibiaWiki pictures didn't download (the draining bar showed the grey slot picture).",
+                "Check for updates is back in the tray." },
             new string[] { "1.7.0",
                 "New style: compact box with countdown bar - the coloured bar drains towards black as time runs out.",
                 "Pick your own bar colour (Appearance).",
@@ -119,6 +126,15 @@ namespace TibiaTimers
             "    so pressing that key in Tibia starts the timer too.\r\n" +
             "  \u2022 Read hotkeys: re-reads all labels (after changing hotkeys in Tibia).\r\n" +
             "\r\n" +
+            "  \u2022 Find all slots: finds every slot, recognizes spells / runes / items,\r\n" +
+            "    reads hotkeys and spots multi actions - all in one click.\r\n" +
+            "\r\n" +
+            "MULTI ACTIONS (orange symbol top-left of a slot)\r\n" +
+            "  \u2022 Click the slot in setup and add up to 3 actions in Tibia's order.\r\n" +
+            "  \u2022 Each press starts the first action that isn't on cooldown (own and\r\n" +
+            "    group cooldowns, like Tibia). Their timers show below each other.\r\n" +
+            "  \u2022 Type a spell name or its words (exori gran) - the cooldown fills in.\r\n" +
+            "\r\n" +
             "IN GAME\r\n" +
             "  \u2022 Click a slot (or press its key): the timer starts next to it.\r\n" +
             "  \u2022 Same item name = same timer: using it from any slot resets it.\r\n" +
@@ -132,6 +148,9 @@ namespace TibiaTimers
             "      Remove - delete that box (or hide the one next to the slot).\r\n" +
             "      Keep showing - stays red at 0:00 until you use it again.\r\n" +
             "      Stop - ends the timer now.\r\n" +
+            "  \u2022 Dock: drop a timer close above/below another one - they snap into a\r\n" +
+            "    column with the same size. Ctrl+drag moves the column,\r\n" +
+            "    Ctrl+Shift+drag pulls one out, Alt+drag resizes the whole column.\r\n" +
             "  \u2022 Positions and sizes save automatically.\r\n" +
             "\r\n" +
             "SOUNDS & MORE (Timers > Edit)\r\n" +
@@ -373,6 +392,40 @@ namespace TibiaTimers
         public int WarnSec = 0;           // warn this many seconds before the end (0 = off)
         public string WarnSound = "builtin:Asterisk";
         public bool KeyOnly = false;      // no slot: started only by its key
+        public bool Multi = false;        // Tibia multi-action button
+        public string Actions = "";       // up to 3: "name~seconds~kind|..." (priority order)
+
+        // set on the per-action helper zones of a multi action (not saved)
+        public Zone Parent;
+        public int StackIndex;
+
+        public class MultiAction { public string Name; public int Seconds; public bool IsSpell; }
+
+        public List<MultiAction> ActionList
+        {
+            get
+            {
+                List<MultiAction> l = new List<MultiAction>();
+                foreach (string part in (Actions ?? "").Split('|'))
+                {
+                    string[] f = part.Split('~');
+                    int sec;
+                    if (f.Length < 2 || f[0].Trim().Length == 0 || !int.TryParse(f[1], out sec)) continue;
+                    MultiAction a = new MultiAction();
+                    a.Name = f[0].Trim(); a.Seconds = Math.Max(1, sec); a.IsSpell = f.Length > 2 && f[2] == "spell";
+                    l.Add(a);
+                }
+                return l;
+            }
+        }
+
+        public static string JoinActions(List<MultiAction> l)
+        {
+            List<string> parts = new List<string>();
+            foreach (MultiAction a in l)
+                parts.Add(a.Name.Replace("|", " ").Replace("~", " ") + "~" + a.Seconds + "~" + (a.IsSpell ? "spell" : "item"));
+            return string.Join("|", parts.ToArray());
+        }
 
         public string ItemKey { get { return (Name ?? "").Trim().ToLowerInvariant(); } }
 
@@ -422,7 +475,8 @@ namespace TibiaTimers
                 RefW.ToString(), RefH.ToString(), AnchorRight ? "1" : "0", AnchorBottom ? "1" : "0",
                 OnClick ? "1" : "0", ((int)Key).ToString(), ((int)Mods).ToString(), Restart ? "1" : "0",
                 CustomPos ? "1" : "0", OffX.ToString(), OffY.ToString(), Clean(Icon), Kind, BoxH.ToString(), KeepAtZero ? "1" : "0", HideBox ? "1" : "0",
-                Clean(Sound), WarnSec.ToString(), Clean(WarnSound), KeyOnly ? "1" : "0" });
+                Clean(Sound), WarnSec.ToString(), Clean(WarnSound), KeyOnly ? "1" : "0",
+                Multi ? "1" : "0", Clean(Actions) });
         }
 
         public static Zone Parse(string line)
@@ -449,6 +503,8 @@ namespace TibiaTimers
                 if (f.Length > 24 && int.TryParse(f[24], out ws)) z.WarnSec = Math.Max(0, ws);
                 if (f.Length > 25) z.WarnSound = f[25];
                 if (f.Length > 26) z.KeyOnly = f[26] == "1";
+                if (f.Length > 27) z.Multi = f[27] == "1";
+                if (f.Length > 28) z.Actions = f[28];
                 if (z.RefW < 10 || z.RefH < 10 || z.Seconds < 1) return null;
                 return z;
             }
@@ -484,6 +540,16 @@ namespace TibiaTimers
         public Dictionary<string, List<Extra>> ExtraProfiles = new Dictionary<string, List<Extra>>();
 
         public List<Extra> Extras { get { return ProfileExtras(Active); } }
+
+        public Dictionary<string, List<Dock>> DockProfiles = new Dictionary<string, List<Dock>>();
+        public List<Dock> Docks { get { return ProfileDocks(Active); } }
+
+        public List<Dock> ProfileDocks(string name)
+        {
+            List<Dock> list;
+            if (!DockProfiles.TryGetValue(name, out list)) { list = new List<Dock>(); DockProfiles[name] = list; }
+            return list;
+        }
 
         public List<Extra> ProfileExtras(string name)
         {
@@ -560,6 +626,18 @@ namespace TibiaTimers
                             if (t > 0) { Zone z = Zone.Parse(val.Substring(t + 1)); if (z != null) s.ProfileZones(val.Substring(0, t)).Add(z); }
                         }
                         else if (key == "Active" && CleanName(val).Length > 0) s.Active = CleanName(val);
+                        else if (key == "PDock")
+                        {
+                            string[] f = val.Split('\t');
+                            int x, y, h;
+                            if (f.Length >= 6 && int.TryParse(f[2], out x) && int.TryParse(f[3], out y) && int.TryParse(f[4], out h))
+                            {
+                                Dock d = new Dock();
+                                d.Id = f[1]; d.X = x; d.Y = y; d.H = h;
+                                d.Members.AddRange(f[5].Split(new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries));
+                                s.ProfileDocks(f[0]).Add(d);
+                            }
+                        }
                         else if (key == "PExtra")
                         {
                             string[] f = val.Split('\t');
@@ -568,6 +646,7 @@ namespace TibiaTimers
                             {
                                 Extra ex = new Extra();
                                 ex.Name = f[1]; ex.X = x; ex.Y = y; ex.H = h;
+                                if (f.Length > 5 && f[5].Length > 0) ex.Id = f[5];
                                 s.ProfileExtras(f[0]).Add(ex);
                             }
                         }
@@ -621,7 +700,10 @@ namespace TibiaTimers
                     lines.Add("Profile=" + pn);
                     foreach (Zone z in ProfileZones(pn)) lines.Add("PZone=" + pn + "\t" + z.Serialize());
                     foreach (Extra ex in ProfileExtras(pn))
-                        lines.Add("PExtra=" + pn + "\t" + CleanName(ex.Name) + "\t" + ex.X + "\t" + ex.Y + "\t" + ex.H);
+                        lines.Add("PExtra=" + pn + "\t" + CleanName(ex.Name) + "\t" + ex.X + "\t" + ex.Y + "\t" + ex.H + "\t" + ex.Id);
+                    foreach (Dock d in ProfileDocks(pn))
+                        if (d.Members.Count > 1)
+                            lines.Add("PDock=" + pn + "\t" + d.Id + "\t" + d.X + "\t" + d.Y + "\t" + d.H + "\t" + string.Join(",", d.Members.ToArray()));
                 }
                 File.WriteAllLines(FilePath, lines.ToArray());
             }
@@ -788,13 +870,14 @@ namespace TibiaTimers
     {
         public int W, H;
         public float[] R, G, B;
+        public byte[] A;
 
         public static Pix From(Bitmap src)
         {
             Pix p = new Pix();
             p.W = src.Width; p.H = src.Height;
             int n = p.W * p.H;
-            p.R = new float[n]; p.G = new float[n]; p.B = new float[n];
+            p.R = new float[n]; p.G = new float[n]; p.B = new float[n]; p.A = new byte[n];
             BitmapData d = src.LockBits(new Rectangle(0, 0, p.W, p.H), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
             try
             {
@@ -807,7 +890,7 @@ namespace TibiaTimers
                     for (int x = 0; x < p.W; x++)
                     {
                         int i = row + x * 4;
-                        p.B[o + x] = buf[i]; p.G[o + x] = buf[i + 1]; p.R[o + x] = buf[i + 2];
+                        p.B[o + x] = buf[i]; p.G[o + x] = buf[i + 1]; p.R[o + x] = buf[i + 2]; p.A[o + x] = buf[i + 3];
                     }
                 }
             }
@@ -1200,9 +1283,19 @@ namespace TibiaTimers
         }
     }
 
+    // timer boxes snapped together into one column (same size, move together)
+    class Dock
+    {
+        public string Id = Guid.NewGuid().ToString("N");
+        public int X, Y;   // top-left, relative to Tibia's game area
+        public int H;      // box height of every member
+        public List<string> Members = new List<string>(); // box keys, top to bottom
+    }
+
     // an extra copy of a timer box placed anywhere (per item name)
     class Extra
     {
+        public string Id = Guid.NewGuid().ToString("N");
         public string Name;
         public int X, Y;   // relative to Tibia's game area
         public int H;      // box height (0 = default)
@@ -1224,7 +1317,9 @@ namespace TibiaTimers
         public readonly Extra Extra;   // null = the box next to the slot
         public readonly bool Preview;  // placeholder (move mode)
         public bool Dragging;
-        public Action<TimerWindow> Dropped, Resized, RightClicked;
+        public Action<TimerWindow> Dropped, Resized, RightClicked, DragStarted, Moved;
+
+        public string Key { get { return Extra != null ? "x:" + Extra.Id : "z:" + Zone.Id; } }
 
         bool clickThrough = true;
         bool resizing;
@@ -1452,6 +1547,7 @@ namespace TibiaTimers
             }
             Dragging = true;              // Ctrl (or move mode) + drag = move
             grab = new Point(Cursor.Position.X - Left, Cursor.Position.Y - Top);
+            if (DragStarted != null) DragStarted(this);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -1466,6 +1562,7 @@ namespace TibiaTimers
             }
             if (!Dragging) return;
             Location = new Point(c.X - grab.X, c.Y - grab.Y);
+            if (Moved != null) Moved(this);
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
@@ -1539,6 +1636,10 @@ namespace TibiaTimers
         readonly NumericUpDown minBox, secBox;
         readonly CheckBox clickBox, restartBox, keepBox, boxBox;
         readonly SoundPicker soundPick, warnPick;
+        readonly CheckBox multiBox;
+        readonly ComboBox[] actName = new ComboBox[3];
+        readonly NumericUpDown[] actSec = new NumericUpDown[3];
+        readonly CheckBox[] actSpell = new CheckBox[3];
         readonly NumericUpDown warnBox;
         readonly RadioButton itemRadio, spellRadio;
         readonly Label keyLbl;
@@ -1592,6 +1693,10 @@ namespace TibiaTimers
             foreach (LearnedIcon li in IconStore.All) if (!names.Contains(li.Name)) names.Add(li.Name);
             foreach (string[] p in IconStore.Presets) if (!names.Contains(p[0])) names.Add(p[0]);
             nameBox.Items.AddRange(names.ToArray());
+            nameBox.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+            nameBox.AutoCompleteSource = AutoCompleteSource.CustomSource;
+            nameBox.AutoCompleteCustomSource.AddRange(GameDb.Suggestions());
+            nameBox.AutoCompleteCustomSource.AddRange(names.ToArray());
             nameBox.Text = z.Name;
             nameBox.SelectedIndexChanged += (s, e) => FillDuration(nameBox.Text);
             nameBox.Leave += (s, e) => { if (isNew) FillDuration(nameBox.Text); };
@@ -1729,7 +1834,53 @@ namespace TibiaTimers
                 boxBox.Checked = true; boxBox.Enabled = false;
             }
 
-            t.Controls.Add(buttons, 0, 11);
+            // multi action
+            multiBox = new CheckBox();
+            multiBox.AutoSize = true;
+            multiBox.Text = "Multi action - Tibia uses the first one that isn't on cooldown";
+            multiBox.Checked = z.Multi;
+            multiBox.Margin = new Padding(3, 12, 3, 3);
+            t.Controls.Add(MakeLabel("Multi action"), 0, 11);
+            t.Controls.Add(multiBox, 1, 11);
+            TableLayoutPanel ma = new TableLayoutPanel();
+            ma.AutoSize = true;
+            ma.ColumnCount = 3;
+            List<Zone.MultiAction> acts = z.ActionList;
+            for (int i = 0; i < 3; i++)
+            {
+                ComboBox cb = new ComboBox();
+                cb.Width = 200;
+                cb.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+                cb.AutoCompleteSource = AutoCompleteSource.CustomSource;
+                cb.AutoCompleteCustomSource.AddRange(GameDb.Suggestions());
+                NumericUpDown sec = new NumericUpDown();
+                sec.Minimum = 1; sec.Maximum = 86400; sec.Width = 70;
+                CheckBox sp = new CheckBox(); sp.Text = "spell"; sp.AutoSize = true;
+                if (i < acts.Count) { cb.Text = acts[i].Name; sec.Value = Math.Min(86400, acts[i].Seconds); sp.Checked = acts[i].IsSpell; }
+                else sec.Value = 2;
+                ComboBox cbc = cb; NumericUpDown secc = sec; CheckBox spc = sp;
+                EventHandler fill = (s2, e2) =>
+                {
+                    DbEntry d = GameDb.Find(cbc.Text);
+                    if (d == null) return;
+                    if (cbc.Text != d.Name) cbc.Text = d.Name;
+                    secc.Value = Math.Min(86400, Math.Max(1, d.Shown));
+                    spc.Checked = d.IsSpell;
+                };
+                cb.Leave += fill;
+                cb.SelectedIndexChanged += fill;
+                Label num = MakeLabel((i + 1) + ".");
+                FlowLayoutPanel cell = new FlowLayoutPanel(); cell.AutoSize = true; cell.WrapContents = false;
+                cell.Controls.Add(num); cell.Controls.Add(cb); cell.Controls.Add(sec); cell.Controls.Add(MakeLabel("s")); cell.Controls.Add(sp);
+                ma.Controls.Add(cell, 0, i);
+                actName[i] = cb; actSec[i] = sec; actSpell[i] = sp;
+            }
+            t.Controls.Add(new Label(), 0, 12);
+            t.Controls.Add(ma, 1, 12);
+            ma.Enabled = multiBox.Checked;
+            multiBox.CheckedChanged += (s, e) => ma.Enabled = multiBox.Checked;
+
+            t.Controls.Add(buttons, 0, 13);
             t.SetColumnSpan(buttons, 2);
 
             Controls.Add(t);
@@ -1750,7 +1901,14 @@ namespace TibiaTimers
         {
             LearnedIcon li = IconStore.Find(name);
             int sec = -1;
-            if (li != null) { sec = li.Seconds; itemRadio.Checked = li.Kind != "spell"; spellRadio.Checked = li.Kind == "spell"; }
+            DbEntry db = GameDb.Find(name);
+            if (db != null)
+            {
+                sec = db.Shown;
+                itemRadio.Checked = !db.IsSpell; spellRadio.Checked = db.IsSpell;
+                if (nameBox.Text.Trim() != db.Name) nameBox.Text = db.Name; // words -> spell name
+            }
+            else if (li != null) { sec = li.Seconds; itemRadio.Checked = li.Kind != "spell"; spellRadio.Checked = li.Kind == "spell"; }
             else foreach (string[] p in IconStore.Presets)
                     if (string.Equals(p[0], name, StringComparison.OrdinalIgnoreCase)) sec = int.Parse(p[1]);
             if (sec <= 0) return;
@@ -1799,6 +1957,25 @@ namespace TibiaTimers
             zone.Sound = soundPick.Value;
             zone.WarnSec = (int)warnBox.Value;
             zone.WarnSound = warnPick.Value;
+            zone.Multi = multiBox.Checked;
+            List<Zone.MultiAction> acts = new List<Zone.MultiAction>();
+            for (int i = 0; i < 3; i++)
+            {
+                string an = actName[i].Text.Trim();
+                if (an.Length == 0) continue;
+                DbEntry d = GameDb.Find(an);
+                Zone.MultiAction a = new Zone.MultiAction();
+                a.Name = d != null ? d.Name : an;
+                a.Seconds = (int)actSec[i].Value;
+                a.IsSpell = actSpell[i].Checked;
+                acts.Add(a);
+            }
+            if (zone.Multi && acts.Count == 0)
+            {
+                MessageBox.Show(this, "Add at least one action for the multi action (in Tibia's order).", "TibiaTimers");
+                return false;
+            }
+            zone.Actions = Zone.JoinActions(acts);
             return true;
         }
     }
@@ -1812,6 +1989,118 @@ namespace TibiaTimers
         Pix shotPix;
         public List<Zone> Zones;          // working copy, saved by the caller on OK
         bool discard;
+        Label status;
+        List<Rectangle> slots;            // every slot Tibia drew on this screenshot
+
+        List<Rectangle> Slots
+        {
+            get { if (slots == null) slots = GameDb.FindSlots(ShotPix); return slots; }
+        }
+
+        // the real slot under a hand-drawn box (or the box itself)
+        Rectangle SnapToSlot(Rectangle sr)
+        {
+            Rectangle best = sr;
+            int bestArea = 0;
+            foreach (Rectangle r in Slots)
+            {
+                Rectangle i = Rectangle.Intersect(r, sr);
+                int a = i.Width * i.Height;
+                if (a > bestArea && a * 2 >= r.Width * r.Height) { bestArea = a; best = r; }
+            }
+            return best;
+        }
+
+        // fills name / time / type / hotkey / multi action for a slot; returns a note for the dialog
+        string Describe(Zone z, Rectangle slot)
+        {
+            string note = "";
+            DbEntry db = GameDb.Identify(ShotPix, slot);
+            if (db != null)
+            {
+                z.Name = db.Name; z.Seconds = db.Shown; z.Kind = db.IsSpell ? "spell" : "item";
+                note += "Recognized: " + db.Name + (db.IsSpell ? "  (cooldown " + Zone.TimeText(db.Cooldown) + ")" : "") + "\n\n";
+            }
+            else
+            {
+                LearnedIcon known = IconStore.Recognize(ShotPix, slot);
+                if (known != null) { z.Name = known.Name; z.Seconds = known.Seconds; z.Kind = known.Kind; note += "Recognized: " + known.Name + "\n\n"; }
+            }
+            Keys hk, hm; string label;
+            if (HotkeyReader.Read(ShotPix, slot, out hk, out hm, out label)) { z.Key = hk; z.Mods = hm; note += "Hotkey read from the slot: " + label + "\n\n"; }
+            if (GameDb.IsMultiAction(ShotPix, slot))
+            {
+                z.Multi = true;
+                if (z.Name.Length > 0)
+                {
+                    Zone.MultiAction a = new Zone.MultiAction();
+                    a.Name = z.Name; a.Seconds = z.Seconds; a.IsSpell = z.IsSpell;
+                    z.Actions = Zone.JoinActions(new List<Zone.MultiAction> { a });
+                }
+                note += "This is a multi action: add the other actions in the same order as in Tibia.\n\n";
+            }
+            return note;
+        }
+
+        // finds every slot with a known spell / item (or a multi action) and adds it
+        void FindAll()
+        {
+            int missing = 0;
+            foreach (DbEntry e in GameDb.All) if (!GameDb.HasImage(e)) missing++;
+            if (missing > 20)
+            {
+                status.Text = "Downloading spell & item pictures from TibiaWiki (once)...";
+                UseWaitCursor = true;
+                System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    GameDb.DownloadImages((done, total) =>
+                    {
+                        if (done % 10 == 0 || done == total)
+                            try { BeginInvoke((Action)(() => status.Text = "Downloading spell & item pictures from TibiaWiki (once)...  " + done + " / " + total)); } catch { }
+                    });
+                    try { BeginInvoke((Action)(() => { UseWaitCursor = false; FindAllNow(); })); } catch { }
+                });
+                return;
+            }
+            FindAllNow();
+        }
+
+        void FindAllNow()
+        {
+            status.Text = "Looking at every slot...";
+            Cursor = Cursors.WaitCursor;
+            List<string> added = new List<string>();
+            try
+            {
+                foreach (Rectangle slot in Slots)
+                {
+                    bool taken = false;
+                    foreach (Zone ez in Zones)
+                        if (!ez.KeyOnly && ez.RectIn(ShotSize).IntersectsWith(slot)) { taken = true; break; }
+                    if (taken) continue;
+                    Zone z = new Zone();
+                    z.Name = "";
+                    Describe(z, slot);
+                    if (z.Name.Length == 0 && !z.Multi) continue; // empty or unknown slot
+                    if (z.Name.Length == 0) z.Name = "Multi action";
+                    z.X = slot.X; z.Y = slot.Y; z.W = slot.Width; z.H = slot.Height;
+                    z.RefW = shot.Width; z.RefH = shot.Height;
+                    z.AnchorRight = slot.X + slot.Width / 2 > shot.Width / 2;
+                    z.AnchorBottom = slot.Y + slot.Height / 2 > shot.Height / 2;
+                    using (Bitmap crop = shot.Clone(slot, PixelFormat.Format32bppArgb))
+                        z.Icon = IconStore.Remember(z.Name, z.Seconds, crop, z.Kind);
+                    Zones.Add(z);
+                    added.Add(z.Name + (z.Key != Keys.None ? "  [" + z.KeyName + "]" : "") + (z.Multi ? "  (multi action)" : ""));
+                }
+            }
+            finally { Cursor = Cursors.Default; }
+            canvas.Invalidate();
+            status.Text = "Found " + added.Count + " slot(s). Click a box to check / edit it, right-click to delete.";
+            MessageBox.Show(this, added.Count == 0 ? "No new slots with known spells or items found." :
+                "Added " + added.Count + " slot(s):\n\n" + string.Join("\n", added.ToArray()) +
+                "\n\nMulti actions: click them and add the other actions (Tibia's order).\nRight-click anything you don't want.",
+                "TibiaTimers", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
         readonly Canvas canvas;
         Point dragStart;
         Rectangle dragRect = Rectangle.Empty;
@@ -1848,8 +2137,8 @@ namespace TibiaTimers
 
             Button save = MakeButton("Save && close");
             save.Click += (s, e) => { DialogResult = DialogResult.OK; };
-            Button auto = MakeButton("Auto-detect known items");
-            auto.Click += (s, e) => AutoDetect(true);
+            Button auto = MakeButton("\u2728 Find all slots");
+            auto.Click += (s, e) => FindAll();
             Button hot = MakeButton("Read hotkeys");
             hot.Click += (s, e) => ReadHotkeys(true, true);
             Button cancel = MakeButton("Discard changes");
@@ -1859,7 +2148,8 @@ namespace TibiaTimers
             info.AutoSize = true;
             info.ForeColor = Color.Gainsboro;
             info.Margin = new Padding(14, 9, 3, 3);
-            info.Text = "Drag a box around a slot to add a timer.   Click a box to edit it, right-click to delete.   Hotkeys (F7, SF7...) are read automatically.";
+            info.Text = "Find all slots does everything automatically - or drag a box around one slot.   Click a box to edit, right-click to delete.";
+            status = info;
 
             bar.Controls.Add(save);
             bar.Controls.Add(auto);
@@ -1945,7 +2235,7 @@ namespace TibiaTimers
                 if (z.KeyOnly) continue;
                 Rectangle r = ToCanvas(z.RectIn(ShotSize));
                 g.DrawRectangle(ZonePen, r);
-                string label = z.Name + "  " + Zone.TimeText(z.Seconds) + (z.Key != Keys.None ? "  [" + z.KeyName + "]" : "");
+                string label = (z.Multi ? "[MA] " : "") + z.Name + "  " + Zone.TimeText(z.Seconds) + (z.Key != Keys.None ? "  [" + z.KeyName + "]" : "");
                 SizeF sz = g.MeasureString(label, LabelFont);
                 RectangleF lr = new RectangleF(r.X, r.Bottom + 3, sz.Width + 8, sz.Height + 2);
                 g.FillRectangle(Pill, lr);
@@ -2010,28 +2300,17 @@ namespace TibiaTimers
             z.AnchorRight = sr.X + sr.Width / 2 > shot.Width / 2;
             z.AnchorBottom = sr.Y + sr.Height / 2 > shot.Height / 2;
 
-            string note = null;
-            LearnedIcon known = null;
-            try { Cursor = Cursors.WaitCursor; known = IconStore.Recognize(ShotPix, sr); }
+            z.Name = "";
+            z.Seconds = 600;
+            string note;
+            Rectangle slot = SnapToSlot(sr);
+            try { Cursor = Cursors.WaitCursor; note = Describe(z, slot); }
             finally { Cursor = Cursors.Default; }
-            if (known != null)
+            if (slot != sr)
             {
-                z.Name = known.Name;
-                z.Seconds = known.Seconds;
-                z.Kind = known.Kind;
-                note = "Recognized: " + known.Name + "\n\n";
-            }
-            else
-            {
-                z.Name = "";
-                z.Seconds = 600;
-            }
-
-            Keys hk, hm; string label;
-            if (HotkeyReader.Read(ShotPix, sr, out hk, out hm, out label))
-            {
-                z.Key = hk; z.Mods = hm;
-                note = (note ?? "") + "Hotkey read from the slot: " + label + "\n\n";
+                // use the exact slot Tibia drew
+                sr = slot;
+                z.X = sr.X; z.Y = sr.Y; z.W = sr.Width; z.H = sr.Height;
             }
 
             using (Bitmap crop = shot.Clone(sr, PixelFormat.Format32bppArgb))
@@ -2433,6 +2712,7 @@ namespace TibiaTimers
             menu.Items.Add(hideItem);
             menu.Items.Add("Stop all running timers", null, (s, e) => StopAll());
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Check for updates", null, (s, e) => CheckForUpdates(true));
             menu.Items.Add("Exit", null, (s, e) => ExitApp());
             return menu;
         }
@@ -2563,12 +2843,105 @@ namespace TibiaTimers
                     (finished = finished ?? new List<string>()).Add(g.Key);
                     continue;
                 }
-                foreach (TimerWindow w in g.Windows) PlaceBox(w, client, show);
             }
             if (finished != null) foreach (string k in finished) running.Remove(k);
 
-            foreach (TimerWindow pv in previews)
-                if (!pv.IsDisposed) PlaceBox(pv, client, true);
+            // docked columns first (only the visible members, no gaps), then everything else
+            List<TimerWindow> wins = AllWindows();
+            HashSet<TimerWindow> placed = new HashSet<TimerWindow>();
+            if (!client.IsEmpty)
+                foreach (Dock d in settings.Docks)
+                {
+                    int cy = d.Y;
+                    foreach (string key in d.Members)
+                    {
+                        TimerWindow w = null;
+                        foreach (TimerWindow c in wins) if (c.Key == key) { w = c; break; }
+                        if (w == null) continue;
+                        placed.Add(w);
+                        w.Tick();
+                        if (!w.Busy && w.Height != d.H) w.ApplyHeight(d.H);
+                        w.Place(new Point(client.X + d.X, client.Y + cy), w.Preview || show);
+                        cy += w.Height + 2;
+                    }
+                }
+            foreach (TimerWindow w in wins)
+                if (!placed.Contains(w)) PlaceBox(w, client, w.Preview || show);
+        }
+
+        // ================= docking =================
+
+        Dock DockOf(TimerWindow w)
+        {
+            foreach (Dock d in settings.Docks) if (d.Members.Contains(w.Key)) return d;
+            return null;
+        }
+
+        Dock draggingDock;
+        int draggingOffset;
+
+        void OnDragStarted(TimerWindow w)
+        {
+            draggingDock = null;
+            Dock d = DockOf(w);
+            if (d == null) return;
+            if (IsDown(VK_SHIFT)) { Undock(w, false); return; } // Ctrl+Shift+drag = pull this one out
+            Rectangle client = TibiaWindow.ClientArea(tibiaHwnd);
+            draggingDock = d;
+            draggingOffset = client.IsEmpty ? 0 : w.Top - (client.Y + d.Y);
+        }
+
+        void OnMoved(TimerWindow w)
+        {
+            if (draggingDock == null) return;
+            Rectangle client = TibiaWindow.ClientArea(tibiaHwnd);
+            if (client.IsEmpty) return;
+            draggingDock.X = w.Left - client.X;
+            draggingDock.Y = w.Top - client.Y - draggingOffset; // the rest of the column follows
+        }
+
+        void Undock(TimerWindow w, bool save)
+        {
+            Dock d = DockOf(w);
+            if (d == null) return;
+            d.Members.Remove(w.Key);
+            if (d.Members.Count < 2) settings.Docks.Remove(d);
+            if (save) { StorePosition(w); settings.Save(); }
+        }
+
+        // dropped near another timer? snap into its column
+        bool TrySnap(TimerWindow w, Rectangle client)
+        {
+            TimerWindow best = null;
+            bool below = true;
+            int bestGap = 20;
+            foreach (TimerWindow o in AllWindows())
+            {
+                if (o == w || !o.Visible || o.IsDisposed) continue;
+                if (Math.Abs(o.Left - w.Left) > 30) continue;
+                int gb = Math.Abs(w.Top - o.Bottom), ga = Math.Abs(o.Top - w.Bottom);
+                if (gb < bestGap) { bestGap = gb; best = o; below = true; }
+                if (ga < bestGap) { bestGap = ga; best = o; below = false; }
+            }
+            if (best == null) return false;
+            Dock d = DockOf(best);
+            if (d == null)
+            {
+                d = new Dock();
+                d.X = best.Left - client.X; d.Y = best.Top - client.Y; d.H = best.Height;
+                d.Members.Add(best.Key);
+                settings.Docks.Add(d);
+            }
+            int i = d.Members.IndexOf(best.Key);
+            if (below) d.Members.Insert(i + 1, w.Key);
+            else
+            {
+                d.Members.Insert(i, w.Key);
+                if (i == 0) d.Y -= d.H + 2; // keep the old top where it was
+            }
+            w.ApplyHeight(d.H);
+            settings.Save();
+            return true;
         }
 
         void PlaceBox(TimerWindow w, Rectangle client, bool show)
@@ -2607,7 +2980,9 @@ namespace TibiaTimers
         {
             Rectangle s = SlotOnScreen(z, client);
             if (z.CustomPos) return new Point(s.X + z.OffX, s.Y + z.OffY);
-            int y = s.Y + (s.Height - box.Height) / 2;
+            int stack = z.Parent != null ? z.StackIndex * (box.Height + 2) : 0; // multi actions: below each other
+            if (z.CustomPos) return new Point(s.X + z.OffX, s.Y + z.OffY + stack);
+            int y = s.Y + (s.Height - box.Height) / 2 + stack;
             // beside the slot, on the side that points into the game area
             return z.AnchorRight ? new Point(s.X - box.Width - 4, y) : new Point(s.Right + 4, y);
         }
@@ -2623,9 +2998,15 @@ namespace TibiaTimers
             if (!settings.WikiImages && !userClicked) return;
             if (wikiBusy) return;
             List<string> names = new List<string>();
+            List<string> all = new List<string>();
             foreach (Zone z in settings.Zones)
             {
-                string n = (z.Name ?? "").Trim();
+                all.Add(z.Name);
+                foreach (Zone.MultiAction a in z.ActionList) all.Add(a.Name);
+            }
+            foreach (string raw in all)
+            {
+                string n = (raw ?? "").Trim();
                 if (n.Length == 0 || names.Contains(n)) continue;
                 if (File.Exists(Path.Combine(IconStore.Folder, Wiki.WikiFileFor(n)))) continue;
                 if (!userClicked && wikiTried.Contains(n.ToLowerInvariant())) continue;
@@ -2823,7 +3204,59 @@ namespace TibiaTimers
         }
 
         // same item name = same timer, no matter which slot you used
+        readonly CooldownTracker cooldowns = new CooldownTracker();
+        readonly Dictionary<string, Zone> actionZones = new Dictionary<string, Zone>();
+
+        // helper zone that shows one action of a multi action (stacked under the slot's timer spot)
+        Zone ActionZone(Zone multi, int i, Zone.MultiAction a)
+        {
+            string id = multi.Id + "#" + i;
+            Zone z;
+            if (!actionZones.TryGetValue(id, out z) || z.Name != a.Name || z.Seconds != a.Seconds || z.Parent != multi)
+            {
+                z = multi.Clone();
+                z.Id = id;
+                z.Name = a.Name; z.Seconds = a.Seconds; z.Kind = a.IsSpell ? "spell" : "item";
+                z.Multi = false; z.Actions = ""; z.OnClick = false; z.Key = Keys.None;
+                LearnedIcon li = IconStore.Find(a.Name);
+                z.Icon = li != null ? li.File : "";
+                z.Parent = multi; z.StackIndex = i;
+                actionZones[id] = z;
+            }
+            else
+            {
+                // keep position / size settings in sync with the slot
+                z.CustomPos = multi.CustomPos; z.OffX = multi.OffX; z.OffY = multi.OffY; z.BoxH = multi.BoxH;
+                z.X = multi.X; z.Y = multi.Y; z.W = multi.W; z.H = multi.H; z.RefW = multi.RefW; z.RefH = multi.RefH;
+                z.AnchorRight = multi.AnchorRight; z.AnchorBottom = multi.AnchorBottom;
+                z.Sound = multi.Sound; z.WarnSec = multi.WarnSec; z.WarnSound = multi.WarnSound; z.KeepAtZero = multi.KeepAtZero;
+            }
+            return z;
+        }
+
+        // a click / key on a slot
         void Trigger(Zone z)
+        {
+            if (z.Multi)
+            {
+                List<Zone.MultiAction> acts = z.ActionList;
+                for (int i = 0; i < acts.Count; i++)
+                {
+                    Zone.MultiAction a = acts[i];
+                    if (!cooldowns.Ready(a.Name, a.Seconds, a.IsSpell)) continue;
+                    cooldowns.Use(a.Name, a.Seconds, a.IsSpell);
+                    StartTimer(ActionZone(z, i, a));
+                    lastInput += "  (" + (i + 1) + ". " + a.Name + ")";
+                    return;
+                }
+                lastInput += "  (all on cooldown - nothing used)";
+                return;
+            }
+            cooldowns.Use(z.Name, z.Seconds, z.IsSpell);
+            StartTimer(z);
+        }
+
+        void StartTimer(Zone z)
         {
             Group g;
             if (running.TryGetValue(z.ItemKey, out g))
@@ -2844,6 +3277,8 @@ namespace TibiaTimers
         TimerWindow NewBox(Zone z, TimerState st, Extra ex, bool preview)
         {
             TimerWindow w = new TimerWindow(z, st, ex, preview);
+            w.DragStarted = OnDragStarted;
+            w.Moved = OnMoved;
             w.Dropped = OnDropped;
             w.Resized = OnResized;
             w.RightClicked = OnRightClicked;
@@ -2868,8 +3303,14 @@ namespace TibiaTimers
 
         void OnResized(TimerWindow w)
         {
+            Dock d = DockOf(w);
+            if (d != null) d.H = w.Height; // the whole column takes the new size
             if (w.Extra != null) w.Extra.H = w.Height;
-            else w.Zone.BoxH = w.Height;
+            else
+            {
+                w.Zone.BoxH = w.Height;
+                if (w.Zone.Parent != null) w.Zone.Parent.BoxH = w.Height;
+            }
             settings.Save();
         }
 
@@ -2890,6 +3331,7 @@ namespace TibiaTimers
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add("Duplicate this timer box", null, (s, e) => DuplicateBox(w));
             m.Items.Add("Remove this timer box", null, (s, e) => RemoveBox(w));
+            if (DockOf(w) != null) m.Items.Add("Undock", null, (s, e) => Undock(w, true));
             ToolStripMenuItem keep = new ToolStripMenuItem("Keep showing at 0:00 as a reminder");
             keep.Checked = KeepAtZero(w.Zone.ItemKey);
             keep.Click += (s, e) => SetKeepAtZero(w.Zone.ItemKey, !keep.Checked);
@@ -3101,18 +3543,29 @@ namespace TibiaTimers
         {
             Rectangle client = TibiaWindow.ClientArea(tibiaHwnd);
             if (client.IsEmpty) return;
+            if (draggingDock != null) { draggingDock = null; settings.Save(); return; } // moved a whole column
+            if (DockOf(w) == null && TrySnap(w, client)) { Toast.Popup("Docked. Ctrl+drag moves the column, Ctrl+Shift+drag pulls one out.", false); return; }
+            StorePosition(w);
+            settings.Save();
+        }
+
+        void StorePosition(TimerWindow w)
+        {
+            Rectangle client = TibiaWindow.ClientArea(tibiaHwnd);
+            if (client.IsEmpty) return;
             if (w.Extra != null)
             {
                 w.Extra.X = w.Left - client.X;
                 w.Extra.Y = w.Top - client.Y;
-                settings.Save();
                 return;
             }
-            Rectangle s = SlotOnScreen(w.Zone, client);
-            w.Zone.CustomPos = true;
-            w.Zone.OffX = w.Left - s.X;
-            w.Zone.OffY = w.Top - s.Y;
-            settings.Save();
+            Zone target = w.Zone.Parent ?? w.Zone; // multi actions move with their slot
+            Rectangle s = SlotOnScreen(target, client);
+            int stack = w.Zone.Parent != null ? w.Zone.StackIndex * (w.Height + 2) : 0;
+            target.CustomPos = true;
+            target.OffX = w.Left - s.X;
+            target.OffY = w.Top - s.Y - stack;
+            if (w.Zone != target) { w.Zone.CustomPos = true; w.Zone.OffX = target.OffX; w.Zone.OffY = target.OffY; }
         }
 
         void ResetPositions()
