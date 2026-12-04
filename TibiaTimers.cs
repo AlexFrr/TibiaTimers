@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.8.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.8.3.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.8.3",
+                "Fixed: 'Keep showing at 0:00 as a reminder' (Ctrl + right-click on a timer) did nothing for multi-action timers - it now works on every timer box and is remembered." },
             new string[] { "1.8.2",
                 "TibiaWiki pictures are now built into TibiaTimers: every spell, potion, rune and timed item has its clean picture without background - nothing to download, works right away.",
                 "Multi actions: the action timers now sit in a tidy column below each other (also after you moved them), without gaps, all the same size, each with its own picture.",
@@ -539,6 +541,7 @@ namespace TibiaTimers
         public bool ShowIcon = true, ShowName = false;
         public int BarColor = Color.FromArgb(232, 178, 54).ToArgb();
         public bool WikiImages = true;
+        public List<string> KeepKeys = new List<string>(); // timers (by name) that stay at 0:00, set by right-click
         public bool HideAll = false;
         public Keys HideKey = Keys.None, HideMods = Keys.None;
 
@@ -667,6 +670,7 @@ namespace TibiaTimers
                         else if (key == "ShowName") s.ShowName = val.Trim() == "1";
                         else if (key == "BarColor") { int n; if (int.TryParse(val.Trim(), out n)) s.BarColor = n; }
                         else if (key == "WikiImages") s.WikiImages = val.Trim() == "1";
+                        else if (key == "KeepKeys") { foreach (string k in val.Split('|')) if (k.Trim().Length > 0) s.KeepKeys.Add(k.Trim()); }
                         else if (key == "HideAll") s.HideAll = val.Trim() == "1";
                         else if (key == "HideKey") { int n; if (int.TryParse(val.Trim(), out n)) s.HideKey = (Keys)n; }
                         else if (key == "HideMods") { int n; if (int.TryParse(val.Trim(), out n)) s.HideMods = (Keys)n & Keys.Modifiers; }
@@ -700,6 +704,7 @@ namespace TibiaTimers
                 lines.Add("ShowName=" + (ShowName ? "1" : "0"));
                 lines.Add("BarColor=" + BarColor);
                 lines.Add("WikiImages=" + (WikiImages ? "1" : "0"));
+                lines.Add("KeepKeys=" + string.Join("|", KeepKeys.ToArray()));
                 lines.Add("HideAll=" + (HideAll ? "1" : "0"));
                 lines.Add("HideKey=" + (int)HideKey);
                 lines.Add("HideMods=" + (int)HideMods);
@@ -3068,7 +3073,13 @@ namespace TibiaTimers
 
         bool KeepAtZero(string key)
         {
-            foreach (Zone z in settings.Zones) if (z.ItemKey == key && z.KeepAtZero) return true;
+            if (settings.KeepKeys.Contains(key)) return true;
+            foreach (Zone z in settings.Zones)
+            {
+                if (z.ItemKey == key && z.KeepAtZero) return true;
+                if (z.Multi && z.KeepAtZero)
+                    foreach (Zone.MultiAction a in z.ActionList) if ((a.Name ?? "").Trim().ToLowerInvariant() == key) return true;
+            }
             return false;
         }
 
@@ -3493,6 +3504,14 @@ namespace TibiaTimers
         void SetKeepAtZero(string key, bool on)
         {
             foreach (Zone z in settings.Zones) if (z.ItemKey == key) z.KeepAtZero = on;
+            settings.KeepKeys.Remove(key);
+            if (on) settings.KeepKeys.Add(key);
+            else
+                foreach (Zone z in settings.Zones) // a multi slot that had it on for all its actions
+                    if (z.Multi && z.KeepAtZero)
+                        foreach (Zone.MultiAction a in z.ActionList)
+                            if ((a.Name ?? "").Trim().ToLowerInvariant() == key) z.KeepAtZero = false;
+            foreach (Zone hz in actionZones.Values) if (hz.ItemKey == key) hz.KeepAtZero = on;
             settings.Save();
             Toast.Popup(on ? "It stays at 0:00 until you use it again." : "It disappears a few seconds after reaching 0:00.", false);
         }
