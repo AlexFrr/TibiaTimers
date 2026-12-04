@@ -1,0 +1,1839 @@
+// TibiaTimers - automatic timers for your Tibia action-bar slots.
+//
+// Setup: open a Tibia screenshot, drag a box around a slot (e.g. Berserk Potion) and
+// give it a duration. In game: clicking that slot (or pressing a key you assign)
+// starts a countdown that sits next to the slot, click-through, and can be moved.
+//
+// TibiaTimers never reads from, injects into or sends anything to the Tibia client.
+// It only checks your own mouse button / key state (GetAsyncKeyState), asks Windows
+// where the Tibia window is, and reads screenshots Tibia itself saved.
+//
+// Written for the C# 5 compiler that ships with Windows (.NET Framework 4.x).
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Media;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using Microsoft.Win32;
+
+[assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
+[assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
+
+namespace TibiaTimers
+{
+    static class Program
+    {
+        [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+        [DllImport("shcore.dll")] static extern int SetProcessDpiAwareness(int value);
+
+        [STAThread]
+        static void Main()
+        {
+            try { SetProcessDpiAwareness(2); }
+            catch { try { SetProcessDPIAware(); } catch { } }
+
+            bool created;
+            using (Mutex m = new Mutex(true, "TibiaTimers_SingleInstance", out created))
+            {
+                if (!created)
+                {
+                    MessageBox.Show("TibiaTimers is already running (look in your tray).", "TibiaTimers");
+                    return;
+                }
+                Application.EnableVisualStyles();
+                Application.SetCompatibleTextRenderingDefault(false);
+                Application.Run(new App());
+            }
+        }
+
+        public static string VersionText
+        {
+            get
+            {
+                Version v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+                return v.Major + "." + v.Minor + "." + v.Build;
+            }
+        }
+    }
+
+    // ======================================================================
+    // A marked action-bar slot
+    // ======================================================================
+    class Zone
+    {
+        public string Id = Guid.NewGuid().ToString("N");
+        public string Name = "Timer";
+        public int Seconds = 600;
+        public int X, Y, W, H;            // in the setup screenshot (= Tibia's game area back then)
+        public int RefW, RefH;            // size of that screenshot
+        public bool AnchorRight, AnchorBottom; // stick to the nearest window edges if Tibia's size changes
+        public bool OnClick = true;
+        public Keys Key = Keys.None, Mods = Keys.None;
+        public bool Restart = true;       // clicking again restarts the timer
+        public bool CustomPos;            // timer was dragged somewhere
+        public int OffX, OffY;            // ...relative to the slot
+        public string Icon = "";          // file in the icons folder
+
+        public Rectangle RectIn(Size client)
+        {
+            int x = AnchorRight ? client.Width - (RefW - X) : X;
+            int y = AnchorBottom ? client.Height - (RefH - Y) : Y;
+            return new Rectangle(x, y, W, H);
+        }
+
+        public string KeyName
+        {
+            get { return Key == Keys.None ? "none" : new KeysConverter().ConvertToString(Key | Mods); }
+        }
+
+        public static string TimeText(int seconds)
+        {
+            if (seconds >= 3600) return (seconds / 3600) + ":" + ((seconds / 60) % 60).ToString("00") + ":" + (seconds % 60).ToString("00");
+            return (seconds / 60) + ":" + (seconds % 60).ToString("00");
+        }
+
+        public Zone Clone()
+        {
+            return (Zone)MemberwiseClone();
+        }
+
+        static string Clean(string s)
+        {
+            return (s ?? "").Replace("\t", " ").Replace("\r", " ").Replace("\n", " ").Trim();
+        }
+
+        public string Serialize()
+        {
+            return string.Join("\t", new string[] {
+                Id, Clean(Name), Seconds.ToString(), X.ToString(), Y.ToString(), W.ToString(), H.ToString(),
+                RefW.ToString(), RefH.ToString(), AnchorRight ? "1" : "0", AnchorBottom ? "1" : "0",
+                OnClick ? "1" : "0", ((int)Key).ToString(), ((int)Mods).ToString(), Restart ? "1" : "0",
+                CustomPos ? "1" : "0", OffX.ToString(), OffY.ToString(), Clean(Icon) });
+        }
+
+        public static Zone Parse(string line)
+        {
+            string[] f = line.Split('\t');
+            if (f.Length < 19) return null;
+            try
+            {
+                Zone z = new Zone();
+                z.Id = f[0]; z.Name = f[1]; z.Seconds = int.Parse(f[2]);
+                z.X = int.Parse(f[3]); z.Y = int.Parse(f[4]); z.W = int.Parse(f[5]); z.H = int.Parse(f[6]);
+                z.RefW = int.Parse(f[7]); z.RefH = int.Parse(f[8]);
+                z.AnchorRight = f[9] == "1"; z.AnchorBottom = f[10] == "1";
+                z.OnClick = f[11] == "1"; z.Key = (Keys)int.Parse(f[12]); z.Mods = (Keys)int.Parse(f[13]) & Keys.Modifiers;
+                z.Restart = f[14] == "1"; z.CustomPos = f[15] == "1";
+                z.OffX = int.Parse(f[16]); z.OffY = int.Parse(f[17]); z.Icon = f[18];
+                if (z.W < 2 || z.H < 2 || z.RefW < 10 || z.RefH < 10 || z.Seconds < 1) return null;
+                return z;
+            }
+            catch { return null; }
+        }
+    }
+
+    // ======================================================================
+    // Settings (%APPDATA%\TibiaTimers\settings.ini)
+    // ======================================================================
+    class Settings
+    {
+        public string Folder;
+        public bool Enabled = true;
+        public bool Sound = true;
+        public bool AlwaysShow = false;
+        public List<Zone> Zones = new List<Zone>();
+
+        public static string Dir
+        {
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TibiaTimers"); }
+        }
+        static string FilePath { get { return Path.Combine(Dir, "settings.ini"); } }
+
+        public static string DefaultFolder
+        {
+            get
+            {
+                return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    @"Tibia\packages\Tibia\screenshots");
+            }
+        }
+
+        public static Settings Load()
+        {
+            Settings s = new Settings();
+            s.Folder = DefaultFolder;
+            try
+            {
+                if (File.Exists(FilePath))
+                {
+                    foreach (string line in File.ReadAllLines(FilePath))
+                    {
+                        int i = line.IndexOf('=');
+                        if (i <= 0) continue;
+                        string key = line.Substring(0, i).Trim();
+                        string val = line.Substring(i + 1);
+                        if (key == "Folder" && val.Trim().Length > 0) s.Folder = val.Trim();
+                        else if (key == "Enabled") s.Enabled = val.Trim() == "1";
+                        else if (key == "Sound") s.Sound = val.Trim() == "1";
+                        else if (key == "AlwaysShow") s.AlwaysShow = val.Trim() == "1";
+                        else if (key == "Zone") { Zone z = Zone.Parse(val); if (z != null) s.Zones.Add(z); }
+                    }
+                }
+            }
+            catch { }
+            return s;
+        }
+
+        public void Save()
+        {
+            try
+            {
+                Directory.CreateDirectory(Dir);
+                List<string> lines = new List<string>();
+                lines.Add("Folder=" + Folder);
+                lines.Add("Enabled=" + (Enabled ? "1" : "0"));
+                lines.Add("Sound=" + (Sound ? "1" : "0"));
+                lines.Add("AlwaysShow=" + (AlwaysShow ? "1" : "0"));
+                foreach (Zone z in Zones) lines.Add("Zone=" + z.Serialize());
+                File.WriteAllLines(FilePath, lines.ToArray());
+            }
+            catch { }
+        }
+    }
+
+    // ======================================================================
+    // Known items: built-in durations + every icon you've labelled (learned)
+    // ======================================================================
+    class LearnedIcon
+    {
+        public string Name;
+        public int Seconds;
+        public string File;
+        Pix pix;
+
+        public Pix Pix
+        {
+            get
+            {
+                if (pix == null)
+                {
+                    Bitmap b = IconStore.LoadImage(File);
+                    if (b != null) { pix = Pix.From(b); b.Dispose(); }
+                }
+                return pix;
+            }
+        }
+    }
+
+    static class IconStore
+    {
+        // Durations are editable in the timer window - change them if Tibia changes them.
+        public static readonly string[][] Presets =
+        {
+            new string[] { "Berserk Potion", "600" },
+            new string[] { "Mastermind Potion", "600" },
+            new string[] { "Bullseye Potion", "600" },
+        };
+
+        public static List<LearnedIcon> All = new List<LearnedIcon>();
+
+        public static string Folder { get { return Path.Combine(Settings.Dir, "icons"); } }
+        static string IndexPath { get { return Path.Combine(Folder, "index.txt"); } }
+
+        public static void Load()
+        {
+            All.Clear();
+            try
+            {
+                if (!System.IO.File.Exists(IndexPath)) return;
+                foreach (string line in System.IO.File.ReadAllLines(IndexPath))
+                {
+                    string[] f = line.Split('\t');
+                    int sec;
+                    if (f.Length < 3 || !int.TryParse(f[1], out sec)) continue;
+                    LearnedIcon li = new LearnedIcon();
+                    li.Name = f[0]; li.Seconds = sec; li.File = f[2];
+                    All.Add(li);
+                }
+            }
+            catch { }
+        }
+
+        static void SaveIndex()
+        {
+            try
+            {
+                Directory.CreateDirectory(Folder);
+                List<string> lines = new List<string>();
+                foreach (LearnedIcon li in All) lines.Add(li.Name + "\t" + li.Seconds + "\t" + li.File);
+                System.IO.File.WriteAllLines(IndexPath, lines.ToArray());
+            }
+            catch { }
+        }
+
+        public static LearnedIcon Find(string name)
+        {
+            foreach (LearnedIcon li in All)
+                if (string.Equals(li.Name, name, StringComparison.OrdinalIgnoreCase)) return li;
+            return null;
+        }
+
+        // saves/updates the icon picture for this item name, returns the file name
+        public static string Remember(string name, int seconds, Bitmap crop)
+        {
+            try
+            {
+                Directory.CreateDirectory(Folder);
+                StringBuilder safe = new StringBuilder();
+                foreach (char c in name) safe.Append(char.IsLetterOrDigit(c) ? c : '_');
+                string file = safe.ToString() + ".png";
+                crop.Save(Path.Combine(Folder, file), ImageFormat.Png);
+
+                LearnedIcon li = Find(name);
+                if (li == null) { li = new LearnedIcon(); All.Add(li); }
+                li.Name = name; li.Seconds = seconds; li.File = file;
+                // forget the cached picture so the new one is used
+                int idx = All.IndexOf(li);
+                LearnedIcon fresh = new LearnedIcon();
+                fresh.Name = li.Name; fresh.Seconds = li.Seconds; fresh.File = li.File;
+                All[idx] = fresh;
+                SaveIndex();
+                return file;
+            }
+            catch { return ""; }
+        }
+
+        public static Bitmap LoadImage(string file)
+        {
+            if (string.IsNullOrEmpty(file)) return null;
+            try
+            {
+                string p = Path.Combine(Folder, file);
+                if (!System.IO.File.Exists(p)) return null;
+                using (FileStream fs = new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (Image tmp = Image.FromStream(fs))
+                    return new Bitmap(tmp);
+            }
+            catch { return null; }
+        }
+
+        // what item is in this area of the screenshot? (null = don't know)
+        public static LearnedIcon Recognize(Pix shot, Rectangle area)
+        {
+            LearnedIcon best = null;
+            float bestScore = Matcher.Threshold;
+            foreach (LearnedIcon li in All)
+            {
+                Pix t = li.Pix;
+                if (t == null) continue;
+                int x0 = Math.Max(0, area.X - t.W / 2), x1 = Math.Min(shot.W - t.W, area.Right - t.W / 2);
+                int y0 = Math.Max(0, area.Y - t.H / 2), y1 = Math.Min(shot.H - t.H, area.Bottom - t.H / 2);
+                for (int y = y0; y <= y1; y++)
+                    for (int x = x0; x <= x1; x++)
+                    {
+                        float s = Matcher.Score(shot, x, y, t, bestScore);
+                        if (s < bestScore) { bestScore = s; best = li; }
+                    }
+            }
+            return best;
+        }
+    }
+
+    // ======================================================================
+    // Pixels + icon matching (finds a learned icon in a screenshot)
+    // ======================================================================
+    class Pix
+    {
+        public int W, H;
+        public float[] R, G, B;
+
+        public static Pix From(Bitmap src)
+        {
+            Pix p = new Pix();
+            p.W = src.Width; p.H = src.Height;
+            int n = p.W * p.H;
+            p.R = new float[n]; p.G = new float[n]; p.B = new float[n];
+            BitmapData d = src.LockBits(new Rectangle(0, 0, p.W, p.H), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            try
+            {
+                int stride = d.Stride;
+                byte[] buf = new byte[stride * p.H];
+                Marshal.Copy(d.Scan0, buf, 0, buf.Length);
+                for (int y = 0; y < p.H; y++)
+                {
+                    int row = y * stride, o = y * p.W;
+                    for (int x = 0; x < p.W; x++)
+                    {
+                        int i = row + x * 4;
+                        p.B[o + x] = buf[i]; p.G[o + x] = buf[i + 1]; p.R[o + x] = buf[i + 2];
+                    }
+                }
+            }
+            finally { src.UnlockBits(d); }
+            return p;
+        }
+
+        public Pix Down(int f)
+        {
+            Pix p = new Pix();
+            p.W = W / f; p.H = H / f;
+            int n = p.W * p.H;
+            p.R = new float[n]; p.G = new float[n]; p.B = new float[n];
+            float inv = 1f / (f * f);
+            for (int y = 0; y < p.H; y++)
+                for (int x = 0; x < p.W; x++)
+                {
+                    float r = 0, g = 0, b = 0;
+                    for (int dy = 0; dy < f; dy++)
+                    {
+                        int o = (y * f + dy) * W + x * f;
+                        for (int dx = 0; dx < f; dx++) { r += R[o + dx]; g += G[o + dx]; b += B[o + dx]; }
+                    }
+                    int k = y * p.W + x;
+                    p.R[k] = r * inv; p.G[k] = g * inv; p.B[k] = b * inv;
+                }
+            return p;
+        }
+    }
+
+    static class Matcher
+    {
+        public const float Threshold = 16f; // average colour difference (0-255) to count as "same icon"
+
+        // ignore the bottom-right corner: that's where Tibia shows the item count (e.g. "168")
+        public static bool Ignore(int x, int y, int w, int h)
+        {
+            return x * 2 >= w && y * 20 >= h * 11;
+        }
+
+        // average colour difference of template t placed at (ox, oy); stops early once worse than 'limit'
+        public static float Score(Pix img, int ox, int oy, Pix t, float limit)
+        {
+            int count = 0;
+            for (int ty = 0; ty < t.H; ty++)
+                for (int tx = 0; tx < t.W; tx++)
+                    if (!Ignore(tx, ty, t.W, t.H)) count++;
+            if (count == 0) return float.MaxValue;
+
+            double maxSum = (double)limit * 3 * count;
+            double sum = 0;
+            for (int ty = 0; ty < t.H; ty++)
+            {
+                int io = (oy + ty) * img.W + ox, to = ty * t.W;
+                for (int tx = 0; tx < t.W; tx++)
+                {
+                    if (Ignore(tx, ty, t.W, t.H)) continue;
+                    int i = io + tx, j = to + tx;
+                    sum += Math.Abs(img.R[i] - t.R[j]) + Math.Abs(img.G[i] - t.G[j]) + Math.Abs(img.B[i] - t.B[j]);
+                }
+                if (sum > maxSum) return float.MaxValue;
+            }
+            return (float)(sum / (3.0 * count));
+        }
+
+        // every place the template appears in the image
+        public static List<Rectangle> FindAll(Pix img, Pix t)
+        {
+            List<Rectangle> found = new List<Rectangle>();
+            if (t.W < 6 || t.H < 6 || t.W > img.W || t.H > img.H) return found;
+
+            int f = Math.Min(t.W, t.H) >= 24 ? 4 : 2;
+            Pix ci = img.Down(f), ct = t.Down(f);
+            float coarseLimit = Threshold * 1.8f;
+
+            // 1) rough search on a smaller copy
+            List<KeyValuePair<float, Point>> cands = new List<KeyValuePair<float, Point>>();
+            for (int y = 0; y + ct.H <= ci.H; y++)
+                for (int x = 0; x + ct.W <= ci.W; x++)
+                {
+                    float s = Score(ci, x, y, ct, coarseLimit);
+                    if (s < coarseLimit) cands.Add(new KeyValuePair<float, Point>(s, new Point(x * f, y * f)));
+                }
+            cands.Sort((a, b) => a.Key.CompareTo(b.Key));
+            if (cands.Count > 600) cands.RemoveRange(600, cands.Count - 600);
+
+            // 2) exact position at full size
+            foreach (KeyValuePair<float, Point> c in cands)
+            {
+                Rectangle rough = new Rectangle(c.Value.X, c.Value.Y, t.W, t.H);
+                bool taken = false;
+                foreach (Rectangle r in found) if (r.IntersectsWith(rough)) { taken = true; break; }
+                if (taken) continue;
+
+                float best = Threshold;
+                Point bp = Point.Empty;
+                bool ok = false;
+                for (int y = c.Value.Y - f; y <= c.Value.Y + f; y++)
+                    for (int x = c.Value.X - f; x <= c.Value.X + f; x++)
+                    {
+                        if (x < 0 || y < 0 || x + t.W > img.W || y + t.H > img.H) continue;
+                        float s = Score(img, x, y, t, best);
+                        if (s < best) { best = s; bp = new Point(x, y); ok = true; }
+                    }
+                if (!ok) continue;
+                Rectangle hit = new Rectangle(bp.X, bp.Y, t.W, t.H);
+                foreach (Rectangle r in found) if (r.IntersectsWith(hit)) { taken = true; break; }
+                if (!taken) found.Add(hit);
+            }
+            return found;
+        }
+    }
+
+    // ======================================================================
+    // Where is Tibia? (only asks Windows about the window, never touches the client)
+    // ======================================================================
+    static class TibiaWindow
+    {
+        [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left, Top, Right, Bottom; }
+        [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint pid);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr hWnd, StringBuilder sb, int max);
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr hWnd, out RECT r);
+        [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr hWnd, ref POINT p);
+        [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hWnd);
+        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr hWnd);
+
+        static IntPtr cachedHwnd = IntPtr.Zero;
+        static bool cachedIsTibia;
+        static DateTime cachedAt;
+
+        public static IntPtr Foreground { get { return GetForegroundWindow(); } }
+
+        public static bool IsTibia(IntPtr h)
+        {
+            if (h == IntPtr.Zero) return false;
+            StringBuilder sb = new StringBuilder(256);
+            GetWindowText(h, sb, sb.Capacity);
+            if (!sb.ToString().StartsWith("Tibia", StringComparison.OrdinalIgnoreCase)) return false;
+
+            // process name check is slower, so remember it for a bit
+            if (h == cachedHwnd && (DateTime.UtcNow - cachedAt).TotalSeconds < 5) return cachedIsTibia;
+            bool result = false;
+            uint pid;
+            GetWindowThreadProcessId(h, out pid);
+            try
+            {
+                using (Process p = Process.GetProcessById((int)pid))
+                    result = p.ProcessName.Equals("client", StringComparison.OrdinalIgnoreCase);
+            }
+            catch { }
+            cachedHwnd = h; cachedIsTibia = result; cachedAt = DateTime.UtcNow;
+            return result;
+        }
+
+        // Tibia's game area on screen (Empty if gone or minimized)
+        public static Rectangle ClientArea(IntPtr h)
+        {
+            if (h == IntPtr.Zero || !IsWindow(h) || IsIconic(h)) return Rectangle.Empty;
+            RECT r;
+            if (!GetClientRect(h, out r)) return Rectangle.Empty;
+            POINT p = new POINT();
+            if (!ClientToScreen(h, ref p)) return Rectangle.Empty;
+            int w = r.Right - r.Left, ht = r.Bottom - r.Top;
+            if (w < 50 || ht < 50) return Rectangle.Empty;
+            return new Rectangle(p.X, p.Y, w, ht);
+        }
+    }
+
+    // ======================================================================
+    // The countdown box next to a slot. Click-through, never takes focus.
+    // In "move" mode it becomes draggable.
+    // ======================================================================
+    class TimerWindow : Form
+    {
+        [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int idx);
+        [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int idx, int val);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
+        const int GWL_EXSTYLE = -20;
+        const int WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOPMOST = 0x8;
+        const uint SWP_NOSIZE = 0x1, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
+
+        public Zone Zone;
+        public bool Preview;      // move mode placeholder
+        public bool Done;
+        public bool Dragging;
+        public Action<TimerWindow> Dropped;
+
+        DateTime endUtc, startUtc, doneUtc;
+        bool clickThrough = true;
+        readonly Bitmap icon;
+        readonly Font font;
+        int lastPainted = -1;
+        Point grab;
+
+        static readonly Color Gold = Color.FromArgb(232, 178, 54);
+        static readonly Color Orange = Color.FromArgb(240, 130, 40);
+        static readonly Color Red = Color.FromArgb(230, 70, 60);
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
+                if (clickThrough) cp.ExStyle |= WS_EX_TRANSPARENT;
+                return cp;
+            }
+        }
+
+        public TimerWindow(Zone zone, bool preview)
+        {
+            Zone = zone;
+            Preview = preview;
+            icon = IconStore.LoadImage(zone.Icon);
+
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            TopMost = true;
+            BackColor = Color.FromArgb(24, 24, 28);
+            Opacity = 0.93; // layered = smooth on top of the game
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+
+            // size follows the slot size, so it matches Tibia's UI scale
+            int h = Math.Max(24, Math.Min(90, zone.H));
+            font = new Font("Segoe UI", h * 0.42f, FontStyle.Bold, GraphicsUnit.Pixel);
+            int textW;
+            using (Bitmap b = new Bitmap(1, 1))
+            using (Graphics g = Graphics.FromImage(b))
+                textW = (int)Math.Ceiling(g.MeasureString(Zone.TimeText(Math.Max(zone.Seconds, 600)), font).Width);
+            Size = new Size(h + textW + 10, h);
+
+            Start(zone.Seconds);
+        }
+
+        public void Start(int seconds)
+        {
+            startUtc = DateTime.UtcNow;
+            endUtc = startUtc.AddSeconds(seconds);
+            Done = false;
+            lastPainted = -1;
+            Invalidate();
+        }
+
+        public int Remaining
+        {
+            get
+            {
+                if (Preview) return Zone.Seconds;
+                return Math.Max(0, (int)Math.Ceiling((endUtc - DateTime.UtcNow).TotalSeconds));
+            }
+        }
+
+        // true when it's finished and has shown "done" long enough
+        public bool Expired
+        {
+            get { return Done && (DateTime.UtcNow - doneUtc).TotalSeconds > 6; }
+        }
+
+        // returns true exactly once, when the countdown reaches 0
+        public bool Tick()
+        {
+            bool justDone = false;
+            if (!Preview && !Done && DateTime.UtcNow >= endUtc)
+            {
+                Done = true;
+                doneUtc = DateTime.UtcNow;
+                justDone = true;
+            }
+            int key = Done ? 100000 + (int)((DateTime.UtcNow - doneUtc).TotalMilliseconds / 400) : Remaining;
+            if (key != lastPainted) { lastPainted = key; Invalidate(); }
+            return justDone;
+        }
+
+        public void SetClickThrough(bool on)
+        {
+            clickThrough = on;
+            Cursor = on ? Cursors.Default : Cursors.SizeAll;
+            if (!IsHandleCreated) return;
+            int ex = GetWindowLong(Handle, GWL_EXSTYLE);
+            ex = on ? (ex | WS_EX_TRANSPARENT) : (ex & ~WS_EX_TRANSPARENT);
+            SetWindowLong(Handle, GWL_EXSTYLE, ex);
+        }
+
+        public void Place(Point p, bool visible)
+        {
+            if (Dragging) return;
+            if (!visible)
+            {
+                if (Visible) Hide();
+                return;
+            }
+            if (!Visible)
+            {
+                Location = p;
+                Show();
+            }
+            // keep it above Tibia and at the right spot, without taking focus
+            SetWindowPos(Handle, HWND_TOPMOST, p.X, p.Y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+            int w = ClientSize.Width, h = ClientSize.Height;
+
+            int rem = Remaining;
+            bool blinkOn = Done && ((int)((DateTime.UtcNow - doneUtc).TotalMilliseconds / 400) % 2 == 0);
+            Color accent = Done ? (blinkOn ? Red : Color.FromArgb(90, 30, 30)) : rem <= 30 ? Orange : Gold;
+            if (Preview) accent = Color.FromArgb(120, 190, 255);
+
+            g.Clear(BackColor);
+
+            // icon
+            int pad = 3;
+            Rectangle ir = new Rectangle(pad, pad, h - 2 * pad, h - 2 * pad);
+            if (icon != null)
+            {
+                g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+                g.DrawImage(icon, ir);
+                g.PixelOffsetMode = PixelOffsetMode.Default;
+            }
+            else
+            {
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(60, 60, 66))) g.FillRectangle(b, ir);
+            }
+
+            // time
+            string text = Done ? "0:00" : Zone.TimeText(rem);
+            using (SolidBrush tb = new SolidBrush(Done ? accent : Color.White))
+            {
+                SizeF sz = g.MeasureString(text, font);
+                g.DrawString(text, font, tb, h + 4, (h - sz.Height) / 2f);
+            }
+
+            // progress bar along the bottom
+            if (!Done && !Preview)
+            {
+                double total = (endUtc - startUtc).TotalSeconds;
+                double frac = total > 0 ? Math.Max(0, Math.Min(1, (endUtc - DateTime.UtcNow).TotalSeconds / total)) : 0;
+                using (SolidBrush pb = new SolidBrush(accent))
+                    g.FillRectangle(pb, h, h - 3, (int)((w - h) * frac), 3);
+            }
+
+            // frame
+            using (Pen p = new Pen(accent, 2f))
+                g.DrawRectangle(p, 1, 1, w - 2, h - 2);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (clickThrough || e.Button != MouseButtons.Left) return;
+            Dragging = true;
+            grab = new Point(Cursor.Position.X - Left, Cursor.Position.Y - Top);
+            Capture = true;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (!Dragging) return;
+            Point c = Cursor.Position;
+            Location = new Point(c.X - grab.X, c.Y - grab.Y);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (!Dragging) return;
+            Dragging = false;
+            Capture = false;
+            if (Dropped != null) Dropped(this);
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            if (icon != null) icon.Dispose();
+            font.Dispose();
+            base.OnFormClosed(e);
+        }
+    }
+
+    // ======================================================================
+    // Add / edit one slot
+    // ======================================================================
+    class ZoneDialog : Form
+    {
+        public bool DeleteRequested;
+        readonly Zone zone;
+        readonly ComboBox nameBox;
+        readonly NumericUpDown minBox, secBox;
+        readonly CheckBox clickBox, restartBox;
+        readonly Label keyLbl;
+        Keys key, mods;
+
+        public ZoneDialog(Zone z, Bitmap preview, bool isNew, string recognizedNote)
+        {
+            zone = z;
+            key = z.Key; mods = z.Mods;
+
+            Text = isNew ? "TibiaTimers - New timer" : "TibiaTimers - Edit timer";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false; MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            TopMost = true;
+            AutoScaleMode = AutoScaleMode.Dpi;
+            Font = new Font("Segoe UI", 9.5f);
+            AutoSize = true;
+            AutoSizeMode = AutoSizeMode.GrowAndShrink;
+
+            TableLayoutPanel t = new TableLayoutPanel();
+            t.ColumnCount = 2;
+            t.AutoSize = true;
+            t.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            t.Padding = new Padding(14);
+
+            // icon preview
+            PictureBox pic = new PictureBox();
+            pic.SizeMode = PictureBoxSizeMode.Zoom;
+            pic.Size = new Size(64, 64);
+            pic.BackColor = Color.FromArgb(30, 30, 34);
+            if (preview != null) pic.Image = preview;
+            pic.Margin = new Padding(3, 3, 12, 10);
+            t.Controls.Add(pic, 0, 0);
+
+            Label hint = new Label();
+            hint.AutoSize = true;
+            hint.MaximumSize = new Size(300, 0);
+            hint.Text = (recognizedNote ?? "") + "Pick an item or type any name, then set how long the timer runs.";
+            hint.Margin = new Padding(3, 3, 3, 10);
+            t.Controls.Add(hint, 1, 0);
+
+            // name
+            t.Controls.Add(MakeLabel("Item"), 0, 1);
+            nameBox = new ComboBox();
+            nameBox.DropDownStyle = ComboBoxStyle.DropDown;
+            nameBox.Width = 260;
+            List<string> names = new List<string>();
+            foreach (LearnedIcon li in IconStore.All) if (!names.Contains(li.Name)) names.Add(li.Name);
+            foreach (string[] p in IconStore.Presets) if (!names.Contains(p[0])) names.Add(p[0]);
+            nameBox.Items.AddRange(names.ToArray());
+            nameBox.Text = z.Name;
+            nameBox.SelectedIndexChanged += (s, e) => FillDuration(nameBox.Text);
+            nameBox.Leave += (s, e) => { if (isNew) FillDuration(nameBox.Text); };
+            t.Controls.Add(nameBox, 1, 1);
+
+            // duration
+            t.Controls.Add(MakeLabel("Duration"), 0, 2);
+            FlowLayoutPanel dur = new FlowLayoutPanel();
+            dur.AutoSize = true;
+            dur.WrapContents = false;
+            minBox = new NumericUpDown();
+            minBox.Minimum = 0; minBox.Maximum = 999; minBox.Width = 70;
+            minBox.Value = Math.Min(999, z.Seconds / 60);
+            secBox = new NumericUpDown();
+            secBox.Minimum = 0; secBox.Maximum = 59; secBox.Width = 60;
+            secBox.Value = z.Seconds % 60;
+            dur.Controls.Add(minBox);
+            dur.Controls.Add(MakeLabel("min"));
+            dur.Controls.Add(secBox);
+            dur.Controls.Add(MakeLabel("sec"));
+            t.Controls.Add(dur, 1, 2);
+
+            // triggers
+            t.Controls.Add(MakeLabel("Start when"), 0, 3);
+            clickBox = new CheckBox();
+            clickBox.AutoSize = true;
+            clickBox.Text = "I click this slot";
+            clickBox.Checked = z.OnClick;
+            t.Controls.Add(clickBox, 1, 3);
+
+            t.Controls.Add(new Label(), 0, 4);
+            FlowLayoutPanel keyRow = new FlowLayoutPanel();
+            keyRow.AutoSize = true;
+            keyRow.WrapContents = false;
+            keyLbl = MakeLabel("");
+            Button setKey = new Button();
+            setKey.Text = "Set key...";
+            setKey.AutoSize = true;
+            setKey.Click += (s, e) => PickKey();
+            Button clearKey = new Button();
+            clearKey.Text = "No key";
+            clearKey.AutoSize = true;
+            clearKey.Click += (s, e) => { key = Keys.None; mods = Keys.None; UpdateKeyLabel(); };
+            keyRow.Controls.Add(keyLbl);
+            keyRow.Controls.Add(setKey);
+            keyRow.Controls.Add(clearKey);
+            t.Controls.Add(keyRow, 1, 4);
+            UpdateKeyLabel();
+
+            restartBox = new CheckBox();
+            restartBox.AutoSize = true;
+            restartBox.Text = "Using it again restarts the timer";
+            restartBox.Checked = z.Restart;
+            restartBox.Margin = new Padding(3, 8, 3, 14);
+            t.Controls.Add(new Label(), 0, 5);
+            t.Controls.Add(restartBox, 1, 5);
+
+            // buttons
+            FlowLayoutPanel buttons = new FlowLayoutPanel();
+            buttons.FlowDirection = FlowDirection.RightToLeft;
+            buttons.AutoSize = true;
+            buttons.Dock = DockStyle.Fill;
+            Button cancel = new Button(); cancel.Text = "Cancel"; cancel.AutoSize = true; cancel.MinimumSize = new Size(90, 30);
+            cancel.DialogResult = DialogResult.Cancel;
+            Button ok = new Button(); ok.Text = "Save"; ok.AutoSize = true; ok.MinimumSize = new Size(90, 30);
+            ok.Click += (s, e) => { if (Apply()) { DialogResult = DialogResult.OK; } };
+            buttons.Controls.Add(cancel);
+            buttons.Controls.Add(ok);
+            if (!isNew)
+            {
+                Button del = new Button(); del.Text = "Delete"; del.AutoSize = true; del.MinimumSize = new Size(90, 30);
+                del.Click += (s, e) => { DeleteRequested = true; DialogResult = DialogResult.OK; };
+                buttons.Controls.Add(del);
+            }
+            t.Controls.Add(buttons, 0, 6);
+            t.SetColumnSpan(buttons, 2);
+
+            Controls.Add(t);
+            AcceptButton = ok;
+            CancelButton = cancel;
+        }
+
+        static Label MakeLabel(string text)
+        {
+            Label l = new Label();
+            l.AutoSize = true;
+            l.Text = text;
+            l.Margin = new Padding(3, 7, 6, 3);
+            return l;
+        }
+
+        void FillDuration(string name)
+        {
+            LearnedIcon li = IconStore.Find(name);
+            int sec = -1;
+            if (li != null) sec = li.Seconds;
+            else foreach (string[] p in IconStore.Presets)
+                    if (string.Equals(p[0], name, StringComparison.OrdinalIgnoreCase)) sec = int.Parse(p[1]);
+            if (sec <= 0) return;
+            minBox.Value = Math.Min(999, sec / 60);
+            secBox.Value = sec % 60;
+        }
+
+        void PickKey()
+        {
+            using (HotkeyForm f = new HotkeyForm(key == Keys.None ? "none" : new KeysConverter().ConvertToString(key | mods)))
+            {
+                if (f.ShowDialog(this) == DialogResult.OK)
+                {
+                    key = f.PickedKey;
+                    mods = f.PickedMods;
+                    UpdateKeyLabel();
+                }
+            }
+        }
+
+        void UpdateKeyLabel()
+        {
+            keyLbl.Text = "I press: " + (key == Keys.None ? "(no key)" : new KeysConverter().ConvertToString(key | mods));
+        }
+
+        bool Apply()
+        {
+            string name = nameBox.Text.Trim();
+            int secs = (int)minBox.Value * 60 + (int)secBox.Value;
+            if (name.Length == 0) { MessageBox.Show(this, "Give the timer a name.", "TibiaTimers"); return false; }
+            if (secs < 1) { MessageBox.Show(this, "Set a duration.", "TibiaTimers"); return false; }
+            if (!clickBox.Checked && key == Keys.None)
+            {
+                MessageBox.Show(this, "Pick at least one way to start it: clicking the slot, or a key.", "TibiaTimers");
+                return false;
+            }
+            zone.Name = name;
+            zone.Seconds = secs;
+            zone.OnClick = clickBox.Checked;
+            zone.Key = key;
+            zone.Mods = mods;
+            zone.Restart = restartBox.Checked;
+            return true;
+        }
+    }
+
+    // ======================================================================
+    // Setup: a Tibia screenshot where you draw boxes around your slots
+    // ======================================================================
+    class SetupForm : Form
+    {
+        readonly Bitmap shot;
+        Pix shotPix;
+        public List<Zone> Zones;          // working copy, saved by the caller on OK
+        readonly Canvas canvas;
+        Point dragStart;
+        Rectangle dragRect = Rectangle.Empty;
+        bool dragging;
+
+        static readonly Pen ZonePen = new Pen(Color.FromArgb(232, 178, 54), 2f);
+        static readonly Pen DragPen = new Pen(Color.FromArgb(120, 190, 255), 2f);
+        static readonly Font LabelFont = new Font("Segoe UI", 9f, FontStyle.Bold);
+        static readonly SolidBrush Pill = new SolidBrush(Color.FromArgb(210, 20, 20, 24));
+
+        class Canvas : Panel
+        {
+            public Canvas() { DoubleBuffered = true; ResizeRedraw = true; }
+        }
+
+        public SetupForm(Bitmap screenshot, List<Zone> zones, string fileName)
+        {
+            shot = screenshot;
+            Zones = new List<Zone>();
+            foreach (Zone z in zones) Zones.Add(z.Clone());
+
+            Text = "TibiaTimers - Set up timers  (" + fileName + ")";
+            WindowState = FormWindowState.Maximized;
+            StartPosition = FormStartPosition.CenterScreen;
+            Font = new Font("Segoe UI", 9.5f);
+            BackColor = Color.FromArgb(18, 18, 20);
+            KeyPreview = true;
+
+            FlowLayoutPanel bar = new FlowLayoutPanel();
+            bar.Dock = DockStyle.Top;
+            bar.AutoSize = true;
+            bar.Padding = new Padding(8, 6, 8, 6);
+            bar.BackColor = Color.FromArgb(34, 34, 38);
+
+            Button save = MakeButton("Save && close");
+            save.Click += (s, e) => { DialogResult = DialogResult.OK; };
+            Button auto = MakeButton("Auto-detect known items");
+            auto.Click += (s, e) => AutoDetect(true);
+            Button cancel = MakeButton("Cancel");
+            cancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; };
+
+            Label info = new Label();
+            info.AutoSize = true;
+            info.ForeColor = Color.Gainsboro;
+            info.Margin = new Padding(14, 9, 3, 3);
+            info.Text = "Drag a box around a slot to add a timer.   Click a box to edit it, right-click to delete.";
+
+            bar.Controls.Add(save);
+            bar.Controls.Add(auto);
+            bar.Controls.Add(cancel);
+            bar.Controls.Add(info);
+
+            canvas = new Canvas();
+            canvas.Dock = DockStyle.Fill;
+            canvas.BackColor = Color.Black;
+            canvas.Cursor = Cursors.Cross;
+            canvas.Paint += OnCanvasPaint;
+            canvas.MouseDown += OnCanvasDown;
+            canvas.MouseMove += OnCanvasMove;
+            canvas.MouseUp += OnCanvasUp;
+
+            Controls.Add(canvas);
+            Controls.Add(bar);
+
+            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) { DialogResult = DialogResult.Cancel; } };
+            Shown += (s, e) => { if (IconStore.All.Count > 0) AutoDetect(false); };
+        }
+
+        static Button MakeButton(string text)
+        {
+            Button b = new Button();
+            b.Text = text;
+            b.AutoSize = true;
+            b.MinimumSize = new Size(0, 30);
+            b.FlatStyle = FlatStyle.System;
+            b.Margin = new Padding(3);
+            return b;
+        }
+
+        Pix ShotPix
+        {
+            get { if (shotPix == null) shotPix = Pix.From(shot); return shotPix; }
+        }
+
+        // ---- screenshot <-> canvas coordinates ----
+        float ViewScale { get { return Math.Min((float)canvas.ClientSize.Width / shot.Width, (float)canvas.ClientSize.Height / shot.Height); } }
+        PointF Offset
+        {
+            get
+            {
+                float s = ViewScale;
+                return new PointF((canvas.ClientSize.Width - shot.Width * s) / 2f, (canvas.ClientSize.Height - shot.Height * s) / 2f);
+            }
+        }
+        Rectangle ToCanvas(Rectangle r)
+        {
+            float s = ViewScale; PointF o = Offset;
+            return new Rectangle((int)(o.X + r.X * s), (int)(o.Y + r.Y * s), (int)Math.Ceiling(r.Width * s), (int)Math.Ceiling(r.Height * s));
+        }
+        Point ToShot(Point p)
+        {
+            float s = ViewScale; PointF o = Offset;
+            return new Point((int)Math.Round((p.X - o.X) / s), (int)Math.Round((p.Y - o.Y) / s));
+        }
+        Size ShotSize { get { return new Size(shot.Width, shot.Height); } }
+
+        Zone HitTest(Point canvasPt)
+        {
+            for (int i = Zones.Count - 1; i >= 0; i--)
+                if (ToCanvas(Zones[i].RectIn(ShotSize)).Contains(canvasPt)) return Zones[i];
+            return null;
+        }
+
+        void OnCanvasPaint(object sender, PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.InterpolationMode = ViewScale >= 1f ? InterpolationMode.NearestNeighbor : InterpolationMode.HighQualityBilinear;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            float s = ViewScale; PointF o = Offset;
+            g.DrawImage(shot, o.X, o.Y, shot.Width * s, shot.Height * s);
+            g.PixelOffsetMode = PixelOffsetMode.Default;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+
+            foreach (Zone z in Zones)
+            {
+                Rectangle r = ToCanvas(z.RectIn(ShotSize));
+                g.DrawRectangle(ZonePen, r);
+                string label = z.Name + "  " + Zone.TimeText(z.Seconds) + (z.Key != Keys.None ? "  [" + z.KeyName + "]" : "");
+                SizeF sz = g.MeasureString(label, LabelFont);
+                RectangleF lr = new RectangleF(r.X, r.Bottom + 3, sz.Width + 8, sz.Height + 2);
+                g.FillRectangle(Pill, lr);
+                g.DrawString(label, LabelFont, Brushes.White, lr.X + 4, lr.Y + 1);
+            }
+            if (dragging && dragRect.Width > 0 && dragRect.Height > 0)
+                g.DrawRectangle(DragPen, dragRect);
+        }
+
+        void OnCanvasDown(object sender, MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Right)
+            {
+                Zone z = HitTest(e.Location);
+                if (z != null && MessageBox.Show(this, "Delete the timer \"" + z.Name + "\"?", "TibiaTimers",
+                        MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    Zones.Remove(z);
+                    canvas.Invalidate();
+                }
+                return;
+            }
+            if (e.Button != MouseButtons.Left) return;
+            dragging = true;
+            dragStart = e.Location;
+            dragRect = Rectangle.Empty;
+        }
+
+        void OnCanvasMove(object sender, MouseEventArgs e)
+        {
+            if (!dragging) return;
+            dragRect = Rectangle.FromLTRB(Math.Min(dragStart.X, e.X), Math.Min(dragStart.Y, e.Y), Math.Max(dragStart.X, e.X), Math.Max(dragStart.Y, e.Y));
+            canvas.Invalidate();
+        }
+
+        void OnCanvasUp(object sender, MouseEventArgs e)
+        {
+            if (!dragging || e.Button != MouseButtons.Left) return;
+            dragging = false;
+            Rectangle r = dragRect;
+            dragRect = Rectangle.Empty;
+            canvas.Invalidate();
+
+            if (r.Width < 6 || r.Height < 6)
+            {
+                Zone hit = HitTest(e.Location);
+                if (hit != null) EditZone(hit);
+                return;
+            }
+
+            Point a = ToShot(r.Location), b = ToShot(new Point(r.Right, r.Bottom));
+            Rectangle sr = Rectangle.Intersect(Rectangle.FromLTRB(a.X, a.Y, b.X, b.Y), new Rectangle(Point.Empty, ShotSize));
+            if (sr.Width < 6 || sr.Height < 6) return;
+            NewZone(sr);
+        }
+
+        void NewZone(Rectangle sr)
+        {
+            Zone z = new Zone();
+            z.X = sr.X; z.Y = sr.Y; z.W = sr.Width; z.H = sr.Height;
+            z.RefW = shot.Width; z.RefH = shot.Height;
+            z.AnchorRight = sr.X + sr.Width / 2 > shot.Width / 2;
+            z.AnchorBottom = sr.Y + sr.Height / 2 > shot.Height / 2;
+
+            string note = null;
+            LearnedIcon known = null;
+            try { Cursor = Cursors.WaitCursor; known = IconStore.Recognize(ShotPix, sr); }
+            finally { Cursor = Cursors.Default; }
+            if (known != null)
+            {
+                z.Name = known.Name;
+                z.Seconds = known.Seconds;
+                note = "Recognized: " + known.Name + "\n\n";
+            }
+            else
+            {
+                z.Name = "";
+                z.Seconds = 600;
+            }
+
+            using (Bitmap crop = shot.Clone(sr, PixelFormat.Format32bppArgb))
+            using (ZoneDialog d = new ZoneDialog(z, crop, true, note))
+            {
+                if (d.ShowDialog(this) != DialogResult.OK) return;
+                z.Icon = IconStore.Remember(z.Name, z.Seconds, crop);
+                Zones.Add(z);
+            }
+            canvas.Invalidate();
+        }
+
+        void EditZone(Zone z)
+        {
+            Rectangle sr = Rectangle.Intersect(z.RectIn(ShotSize), new Rectangle(Point.Empty, ShotSize));
+            Bitmap crop = sr.Width > 1 && sr.Height > 1 ? shot.Clone(sr, PixelFormat.Format32bppArgb) : null;
+            try
+            {
+                Zone copy = z.Clone();
+                using (ZoneDialog d = new ZoneDialog(copy, crop, false, null))
+                {
+                    if (d.ShowDialog(this) != DialogResult.OK) return;
+                    if (d.DeleteRequested) { Zones.Remove(z); canvas.Invalidate(); return; }
+                    bool renamed = !string.Equals(copy.Name, z.Name, StringComparison.OrdinalIgnoreCase);
+                    int i = Zones.IndexOf(z);
+                    Zones[i] = copy;
+                    if ((renamed || string.IsNullOrEmpty(copy.Icon)) && crop != null)
+                        copy.Icon = IconStore.Remember(copy.Name, copy.Seconds, crop);
+                    else
+                    {
+                        LearnedIcon li = IconStore.Find(copy.Name);
+                        if (li != null) li.Seconds = copy.Seconds;
+                    }
+                }
+            }
+            finally { if (crop != null) crop.Dispose(); }
+            canvas.Invalidate();
+        }
+
+        // look for every item TibiaTimers already knows in this screenshot
+        void AutoDetect(bool userClicked)
+        {
+            if (IconStore.All.Count == 0)
+            {
+                if (userClicked)
+                    MessageBox.Show(this, "TibiaTimers doesn't know any items yet.\n\nMark a slot once and name it - after that it finds that item by itself on new screenshots.",
+                        "TibiaTimers", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            List<string> added = new List<string>();
+            Cursor = Cursors.WaitCursor;
+            try
+            {
+                foreach (LearnedIcon li in IconStore.All)
+                {
+                    Pix t = li.Pix;
+                    if (t == null) continue;
+                    foreach (Rectangle hit in Matcher.FindAll(ShotPix, t))
+                    {
+                        bool overlaps = false;
+                        foreach (Zone ez in Zones)
+                            if (ez.RectIn(ShotSize).IntersectsWith(hit)) { overlaps = true; break; }
+                        if (overlaps) continue;
+
+                        Zone z = new Zone();
+                        z.Name = li.Name; z.Seconds = li.Seconds; z.Icon = li.File;
+                        z.X = hit.X; z.Y = hit.Y; z.W = hit.Width; z.H = hit.Height;
+                        z.RefW = shot.Width; z.RefH = shot.Height;
+                        z.AnchorRight = hit.X + hit.Width / 2 > shot.Width / 2;
+                        z.AnchorBottom = hit.Y + hit.Height / 2 > shot.Height / 2;
+                        Zones.Add(z);
+                        added.Add(li.Name);
+                    }
+                }
+            }
+            finally { Cursor = Cursors.Default; }
+            canvas.Invalidate();
+
+            if (added.Count > 0)
+                MessageBox.Show(this, "Found and added " + added.Count + " slot(s):\n\n" + string.Join("\n", added.ToArray()),
+                    "TibiaTimers", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            else if (userClicked)
+                MessageBox.Show(this, "No new known items found on this screenshot.", "TibiaTimers",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+    }
+
+    // ======================================================================
+    // Tray app
+    // ======================================================================
+    class App : ApplicationContext
+    {
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
+        [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr handle);
+        const int VK_LBUTTON = 0x01, VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12;
+        const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+        const string AppName = "TibiaTimers";
+        static readonly string[] ImageExts = { ".png", ".jpg", ".jpeg", ".bmp" };
+
+        NotifyIcon tray;
+        Control invoker;
+        Settings settings;
+        System.Windows.Forms.Timer tick;
+        ToolStripMenuItem enabledItem, moveItem, soundItem, alwaysItem, autostartItem;
+
+        readonly Dictionary<string, TimerWindow> running = new Dictionary<string, TimerWindow>();
+        readonly List<TimerWindow> previews = new List<TimerWindow>();
+        readonly Dictionary<string, bool> keyWas = new Dictionary<string, bool>();
+        bool mouseWas;
+        bool moveMode;
+        bool setupOpen;
+        IntPtr tibiaHwnd = IntPtr.Zero;
+
+        public App()
+        {
+            settings = Settings.Load();
+            IconStore.Load();
+
+            invoker = new Control();
+            IntPtr forceHandle = invoker.Handle;
+
+            tray = new NotifyIcon();
+            tray.Icon = MakeIcon();
+            tray.Text = "TibiaTimers";
+            tray.ContextMenuStrip = BuildMenu();
+            tray.Visible = true;
+            tray.DoubleClick += (s, e) => OpenSetup();
+
+            if (autostartItem.Checked) SetAutostart(true);
+
+            tick = new System.Windows.Forms.Timer();
+            tick.Interval = 15;
+            tick.Tick += OnTick;
+            tick.Start();
+
+            if (settings.Zones.Count == 0)
+                Toast.Popup("TibiaTimers is running.\nTake a screenshot in Tibia, then double-click the tray icon to set up your timers.", false);
+            else
+                Toast.Popup("TibiaTimers is running (" + settings.Zones.Count + " timer" + (settings.Zones.Count == 1 ? "" : "s") + ").", false);
+        }
+
+        ContextMenuStrip BuildMenu()
+        {
+            ContextMenuStrip menu = new ContextMenuStrip();
+
+            ToolStripMenuItem title = new ToolStripMenuItem("TibiaTimers v" + Program.VersionText);
+            title.Enabled = false;
+            title.Font = new Font(title.Font, FontStyle.Bold);
+            menu.Items.Add(title);
+            menu.Items.Add(new ToolStripSeparator());
+
+            enabledItem = new ToolStripMenuItem("Enabled");
+            enabledItem.CheckOnClick = true;
+            enabledItem.Checked = settings.Enabled;
+            enabledItem.CheckedChanged += (s, e) => { settings.Enabled = enabledItem.Checked; settings.Save(); };
+            menu.Items.Add(enabledItem);
+
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Set up timers (latest screenshot)...", null, (s, e) => OpenSetup());
+            menu.Items.Add("Set up timers (pick screenshot)...", null, (s, e) => OpenSetupPick());
+            moveItem = new ToolStripMenuItem("Move timers", null, (s, e) => ToggleMove());
+            menu.Items.Add(moveItem);
+            menu.Items.Add("Reset timer positions", null, (s, e) => ResetPositions());
+            menu.Items.Add("Stop all running timers", null, (s, e) => StopAll());
+
+            menu.Items.Add(new ToolStripSeparator());
+            soundItem = new ToolStripMenuItem("Sound when a timer ends");
+            soundItem.CheckOnClick = true;
+            soundItem.Checked = settings.Sound;
+            soundItem.CheckedChanged += (s, e) => { settings.Sound = soundItem.Checked; settings.Save(); };
+            menu.Items.Add(soundItem);
+
+            alwaysItem = new ToolStripMenuItem("Show timers even when Tibia isn't focused");
+            alwaysItem.CheckOnClick = true;
+            alwaysItem.Checked = settings.AlwaysShow;
+            alwaysItem.CheckedChanged += (s, e) => { settings.AlwaysShow = alwaysItem.Checked; settings.Save(); };
+            menu.Items.Add(alwaysItem);
+
+            autostartItem = new ToolStripMenuItem("Start with Windows");
+            autostartItem.CheckOnClick = true;
+            autostartItem.Checked = IsAutostartOn();
+            autostartItem.CheckedChanged += (s, e) => SetAutostart(autostartItem.Checked);
+            menu.Items.Add(autostartItem);
+
+            menu.Items.Add("Change screenshot folder...", null, (s, e) => ChooseFolder());
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Exit", null, (s, e) => ExitApp());
+            return menu;
+        }
+
+        // ================= main loop =================
+
+        static bool IsDown(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+
+        static bool ModsMatch(Keys m)
+        {
+            return IsDown(VK_CONTROL) == ((m & Keys.Control) != 0)
+                && IsDown(VK_SHIFT) == ((m & Keys.Shift) != 0)
+                && IsDown(VK_MENU) == ((m & Keys.Alt) != 0);
+        }
+
+        void OnTick(object sender, EventArgs e)
+        {
+            IntPtr fg = TibiaWindow.Foreground;
+            bool tibiaFg = TibiaWindow.IsTibia(fg);
+            if (tibiaFg) tibiaHwnd = fg;
+            Rectangle client = TibiaWindow.ClientArea(tibiaHwnd);
+            if (client.IsEmpty && !tibiaFg) tibiaHwnd = IntPtr.Zero;
+
+            bool armed = settings.Enabled && tibiaFg && !moveMode && !setupOpen && !client.IsEmpty;
+
+            // --- mouse click on a slot ---
+            bool mouse = IsDown(VK_LBUTTON);
+            if (armed && mouse && !mouseWas)
+            {
+                Point p = Cursor.Position;
+                if (client.Contains(p))
+                {
+                    Point cp = new Point(p.X - client.X, p.Y - client.Y);
+                    foreach (Zone z in settings.Zones)
+                        if (z.OnClick && z.RectIn(client.Size).Contains(cp)) Trigger(z);
+                }
+            }
+            mouseWas = mouse;
+
+            // --- keys ---
+            foreach (Zone z in settings.Zones)
+            {
+                if (z.Key == Keys.None) continue;
+                bool down = IsDown((int)z.Key);
+                bool was;
+                keyWas.TryGetValue(z.Id, out was);
+                if (armed && down && !was && ModsMatch(z.Mods)) Trigger(z);
+                keyWas[z.Id] = down;
+            }
+
+            // --- timer boxes ---
+            bool show = !client.IsEmpty && (tibiaFg || settings.AlwaysShow || moveMode);
+            List<string> finished = null;
+            foreach (KeyValuePair<string, TimerWindow> kv in running)
+            {
+                TimerWindow w = kv.Value;
+                if (w.IsDisposed) { (finished = finished ?? new List<string>()).Add(kv.Key); continue; }
+                if (w.Tick() && settings.Sound) { try { SystemSounds.Exclamation.Play(); } catch { } }
+                if (w.Expired && !moveMode) { w.Close(); (finished = finished ?? new List<string>()).Add(kv.Key); continue; }
+                if (!client.IsEmpty) w.Place(TimerPos(w.Zone, client, w.Size), show);
+                else w.Place(Point.Empty, false);
+            }
+            if (finished != null) foreach (string id in finished) running.Remove(id);
+
+            foreach (TimerWindow pv in previews)
+            {
+                if (pv.IsDisposed) continue;
+                pv.Tick();
+                if (!client.IsEmpty) pv.Place(TimerPos(pv.Zone, client, pv.Size), true);
+                else pv.Place(Point.Empty, false);
+            }
+        }
+
+        // slot on screen + where its timer box goes
+        static Rectangle SlotOnScreen(Zone z, Rectangle client)
+        {
+            Rectangle r = z.RectIn(client.Size);
+            r.Offset(client.Location);
+            return r;
+        }
+
+        static Point TimerPos(Zone z, Rectangle client, Size box)
+        {
+            Rectangle s = SlotOnScreen(z, client);
+            if (z.CustomPos) return new Point(s.X + z.OffX, s.Y + z.OffY);
+            int y = s.Y + (s.Height - box.Height) / 2;
+            // beside the slot, on the side that points into the game area
+            return z.AnchorRight ? new Point(s.X - box.Width - 4, y) : new Point(s.Right + 4, y);
+        }
+
+        void Trigger(Zone z)
+        {
+            TimerWindow w;
+            if (running.TryGetValue(z.Id, out w) && !w.IsDisposed)
+            {
+                if (!w.Done && !z.Restart) return; // still running and set to ignore
+                w.Start(z.Seconds);
+                return;
+            }
+            w = new TimerWindow(z, false);
+            running[z.Id] = w;
+        }
+
+        void StopAll()
+        {
+            foreach (TimerWindow w in running.Values) if (!w.IsDisposed) w.Close();
+            running.Clear();
+        }
+
+        // ================= setup =================
+
+        void OpenSetup()
+        {
+            string f = NewestImage(settings.Folder);
+            if (f == null)
+            {
+                MessageBox.Show("No Tibia screenshot found in:\n" + settings.Folder +
+                    "\n\nTake a screenshot in Tibia first (Tibia's own screenshot hotkey), or pick one in the next window.",
+                    "TibiaTimers", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                OpenSetupPick();
+                return;
+            }
+            OpenSetupFile(f);
+        }
+
+        void OpenSetupPick()
+        {
+            using (OpenFileDialog dlg = new OpenFileDialog())
+            {
+                dlg.Title = "Pick a Tibia screenshot that shows your action bars";
+                dlg.Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp";
+                if (Directory.Exists(settings.Folder)) dlg.InitialDirectory = settings.Folder;
+                if (dlg.ShowDialog() == DialogResult.OK) OpenSetupFile(dlg.FileName);
+            }
+        }
+
+        void OpenSetupFile(string path)
+        {
+            if (setupOpen) return;
+            Bitmap shot;
+            try
+            {
+                using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (Image tmp = Image.FromStream(fs))
+                    shot = new Bitmap(tmp);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Couldn't open that screenshot: " + ex.Message, "TibiaTimers");
+                return;
+            }
+
+            if (moveMode) ToggleMove();
+            setupOpen = true;
+            try
+            {
+                using (SetupForm f = new SetupForm(shot, settings.Zones, Path.GetFileName(path)))
+                {
+                    if (f.ShowDialog() == DialogResult.OK)
+                    {
+                        settings.Zones = f.Zones;
+                        settings.Save();
+                        // timers that are running keep going, deleted ones stop
+                        List<string> gone = new List<string>();
+                        foreach (KeyValuePair<string, TimerWindow> kv in running)
+                        {
+                            Zone nz = null;
+                            foreach (Zone z in settings.Zones) if (z.Id == kv.Key) nz = z;
+                            if (nz == null) { if (!kv.Value.IsDisposed) kv.Value.Close(); gone.Add(kv.Key); }
+                            else kv.Value.Zone = nz;
+                        }
+                        foreach (string id in gone) running.Remove(id);
+                        Toast.Popup(settings.Zones.Count + " timer" + (settings.Zones.Count == 1 ? "" : "s") +
+                            " ready. Use the slots in Tibia to start them.", false);
+                    }
+                }
+            }
+            finally
+            {
+                setupOpen = false;
+                shot.Dispose();
+            }
+        }
+
+        static string NewestImage(string folder)
+        {
+            try
+            {
+                DirectoryInfo dir = new DirectoryInfo(folder);
+                if (!dir.Exists) return null;
+                string newest = null;
+                DateTime best = DateTime.MinValue;
+                foreach (FileInfo fi in dir.EnumerateFiles("*", SearchOption.AllDirectories))
+                {
+                    if (Array.IndexOf(ImageExts, fi.Extension.ToLowerInvariant()) < 0) continue;
+                    DateTime t = fi.LastWriteTimeUtc;
+                    if (t >= best) { best = t; newest = fi.FullName; }
+                }
+                return newest;
+            }
+            catch { return null; }
+        }
+
+        // ================= moving timer boxes =================
+
+        void ToggleMove()
+        {
+            if (!moveMode)
+            {
+                if (settings.Zones.Count == 0)
+                {
+                    Toast.Popup("Set up some timers first (double-click the tray icon).", true);
+                    return;
+                }
+                if (TibiaWindow.ClientArea(tibiaHwnd).IsEmpty)
+                {
+                    Toast.Popup("Click into Tibia once so TibiaTimers knows where it is, then try again.", true);
+                    return;
+                }
+                moveMode = true;
+                moveItem.Checked = true;
+                moveItem.Text = "Move timers  (click again when done)";
+                foreach (Zone z in settings.Zones)
+                {
+                    TimerWindow w;
+                    if (running.TryGetValue(z.Id, out w) && !w.IsDisposed) { w.SetClickThrough(false); w.Dropped = OnDropped; continue; }
+                    TimerWindow pv = new TimerWindow(z, true);
+                    pv.SetClickThrough(false);
+                    pv.Dropped = OnDropped;
+                    previews.Add(pv);
+                }
+                Toast.Popup("Drag the timers where you want them.\nThen click 'Move timers' in the tray again.", false);
+            }
+            else
+            {
+                moveMode = false;
+                moveItem.Checked = false;
+                moveItem.Text = "Move timers";
+                foreach (TimerWindow pv in previews) if (!pv.IsDisposed) pv.Close();
+                previews.Clear();
+                foreach (TimerWindow w in running.Values) if (!w.IsDisposed) { w.SetClickThrough(true); w.Dropped = null; }
+                settings.Save();
+                Toast.Popup("Timer positions saved.", false);
+            }
+        }
+
+        void OnDropped(TimerWindow w)
+        {
+            Rectangle client = TibiaWindow.ClientArea(tibiaHwnd);
+            if (client.IsEmpty) return;
+            Rectangle s = SlotOnScreen(w.Zone, client);
+            w.Zone.CustomPos = true;
+            w.Zone.OffX = w.Left - s.X;
+            w.Zone.OffY = w.Top - s.Y;
+            settings.Save();
+        }
+
+        void ResetPositions()
+        {
+            foreach (Zone z in settings.Zones) { z.CustomPos = false; z.OffX = 0; z.OffY = 0; }
+            settings.Save();
+            Toast.Popup("All timers are back next to their slots.", false);
+        }
+
+        // ================= misc =================
+
+        void ChooseFolder()
+        {
+            using (FolderBrowserDialog dlg = new FolderBrowserDialog())
+            {
+                dlg.Description = "Pick your Tibia screenshot folder";
+                if (Directory.Exists(settings.Folder)) dlg.SelectedPath = settings.Folder;
+                if (dlg.ShowDialog() == DialogResult.OK)
+                {
+                    settings.Folder = dlg.SelectedPath;
+                    settings.Save();
+                }
+            }
+        }
+
+        static bool IsAutostartOn()
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKeyPath, false))
+                    return k != null && k.GetValue(AppName) != null;
+            }
+            catch { return false; }
+        }
+
+        void SetAutostart(bool on)
+        {
+            try
+            {
+                using (RegistryKey k = Registry.CurrentUser.CreateSubKey(RunKeyPath))
+                {
+                    if (on) k.SetValue(AppName, "\"" + Application.ExecutablePath + "\"");
+                    else if (k.GetValue(AppName) != null) k.DeleteValue(AppName);
+                }
+            }
+            catch (Exception ex) { Toast.Popup("Couldn't change autostart: " + ex.Message, true); }
+        }
+
+        void ExitApp()
+        {
+            tick.Stop();
+            StopAll();
+            foreach (TimerWindow pv in previews) if (!pv.IsDisposed) pv.Close();
+            tray.Visible = false;
+            tray.Dispose();
+            ExitThread();
+        }
+
+        // little hourglass icon drawn in code
+        static Icon MakeIcon()
+        {
+            using (Bitmap bmp = new Bitmap(32, 32))
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.Clear(Color.Transparent);
+                using (SolidBrush frame = new SolidBrush(Color.FromArgb(232, 178, 54)))
+                {
+                    g.FillRectangle(frame, 6, 2, 20, 4);
+                    g.FillRectangle(frame, 6, 26, 20, 4);
+                }
+                using (SolidBrush glass = new SolidBrush(Color.FromArgb(110, 195, 255)))
+                {
+                    g.FillPolygon(glass, new Point[] { new Point(8, 6), new Point(24, 6), new Point(16, 16) });
+                    g.FillPolygon(glass, new Point[] { new Point(16, 16), new Point(24, 26), new Point(8, 26) });
+                }
+                using (SolidBrush sand = new SolidBrush(Color.FromArgb(240, 210, 120)))
+                    g.FillPolygon(sand, new Point[] { new Point(16, 19), new Point(22, 26), new Point(10, 26) });
+
+                IntPtr h = bmp.GetHicon();
+                Icon tmp = Icon.FromHandle(h);
+                Icon result = (Icon)tmp.Clone();
+                tmp.Dispose();
+                DestroyIcon(h);
+                return result;
+            }
+        }
+    }
+
+    // ======================================================================
+    // Small message box in the corner. Never takes focus away from Tibia and
+    // can't be hidden by Windows notification settings / Do Not Disturb.
+    // ======================================================================
+    class Toast : Form
+    {
+        const int WS_EX_TOPMOST = 0x8, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000;
+        static Toast current;
+        readonly System.Windows.Forms.Timer life;
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+                return cp;
+            }
+        }
+
+        // call on the UI thread
+        public static void Popup(string text, bool warning)
+        {
+            if (current != null && !current.IsDisposed) current.Close();
+            current = new Toast(text, warning);
+            current.Show();
+        }
+
+        Toast(string text, bool warning)
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            ShowInTaskbar = false;
+            BackColor = Color.FromArgb(28, 28, 32);
+            Opacity = 0.94;
+
+            Panel accent = new Panel();
+            accent.Dock = DockStyle.Left;
+            accent.Width = 5;
+            accent.BackColor = warning ? Color.FromArgb(230, 90, 70) : Color.FromArgb(232, 178, 54);
+            Controls.Add(accent);
+
+            Label l = new Label();
+            l.AutoSize = true;
+            l.MaximumSize = new Size(420, 0);
+            l.Font = new Font("Segoe UI", 10f);
+            l.ForeColor = Color.White;
+            l.Text = text;
+            l.Location = new Point(16, 10);
+            Controls.Add(l);
+
+            Size pref = l.GetPreferredSize(new Size(420, 0));
+            ClientSize = new Size(pref.Width + 32, pref.Height + 20);
+
+            Rectangle wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+            Location = new Point(wa.Right - Width - 16, wa.Bottom - Height - 16);
+
+            l.Click += (s, e) => Close();
+            Click += (s, e) => Close();
+
+            life = new System.Windows.Forms.Timer();
+            life.Interval = warning ? 5000 : 2200;
+            life.Tick += (s, e) => { life.Stop(); Close(); };
+            life.Start();
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            life.Stop();
+            life.Dispose();
+            base.OnFormClosed(e);
+        }
+    }
+
+    // ======================================================================
+    // "Press a key" window for choosing the hotkey
+    // ======================================================================
+    class HotkeyForm : Form
+    {
+        public Keys PickedKey = Keys.None;
+        public Keys PickedMods = Keys.None;
+
+        public HotkeyForm(string current)
+        {
+            Text = "TibiaTimers - Set key";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            TopMost = true;
+            AutoScaleMode = AutoScaleMode.Font;
+            ClientSize = new Size(400, 130);
+            KeyPreview = true;
+
+            Label hint = new Label();
+            hint.Dock = DockStyle.Fill;
+            hint.TextAlign = ContentAlignment.MiddleCenter;
+            hint.Font = new Font("Segoe UI", 10f);
+            hint.Text = "Now: " + current + "\n\nPress the key (or combo like Ctrl+F5) you use\nin Tibia for this slot.\n\nEsc = cancel";
+            Controls.Add(hint);
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            Keys key = keyData & Keys.KeyCode;
+            Keys mods = keyData & Keys.Modifiers;
+
+            if (key == Keys.Escape && mods == Keys.None)
+            {
+                DialogResult = DialogResult.Cancel;
+                return true;
+            }
+            if (key == Keys.ControlKey || key == Keys.ShiftKey || key == Keys.Menu ||
+                key == Keys.LWin || key == Keys.RWin || key == Keys.None)
+                return true;
+
+            PickedKey = key;
+            PickedMods = mods;
+            DialogResult = DialogResult.OK;
+            return true;
+        }
+    }
+
+}
