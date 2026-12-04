@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.3.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.3.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.3.1",
+                "New: tray > How to use - a short overview of every function." },
             new string[] { "1.3.0",
                 "Slots with the same item now share one timer: using Berserk Potion from any slot resets the Berserk timer that's already running.",
                 "Hold Ctrl and right-click a timer for more: duplicate it (an extra box you can put anywhere), remove a box, stop the timer, or keep it showing at 0:00 as a reminder until you use the item again.",
@@ -81,6 +83,45 @@ namespace TibiaTimers
         {
             return TextSince(new Version(0, 0));
         }
+    }
+
+    static class Help
+    {
+        public const string Text =
+            "SETUP\r\n" +
+            "  \u2022 Double-click the tray icon: opens your latest Tibia screenshot.\r\n" +
+            "  \u2022 Drag a box around a slot, pick name + duration + Item/Spell, Save.\r\n" +
+            "  \u2022 Click a box to edit it, right-click a box to delete it.\r\n" +
+            "  \u2022 Auto-detect known items: finds items you've named before.\r\n" +
+            "  \u2022 Use the slot with a Tibia hotkey? Set the same key on the slot,\r\n" +
+            "    otherwise only clicking the slot starts the timer.\r\n" +
+            "\r\n" +
+            "IN GAME\r\n" +
+            "  \u2022 Click a slot (or press its key): the timer starts next to it.\r\n" +
+            "  \u2022 Same item name = same timer: using it from any slot resets it.\r\n" +
+            "  \u2022 Orange = last 30 seconds. Red + sound = time's up.\r\n" +
+            "\r\n" +
+            "TIMER BOXES (hold the key, then use the mouse)\r\n" +
+            "  \u2022 Drag: hold Ctrl and drag a timer to move it.\r\n" +
+            "  \u2022 Resize: hold Alt and drag a timer (right/down = bigger).\r\n" +
+            "  \u2022 Ctrl + right-click a timer:\r\n" +
+            "      Duplicate - extra copy of that timer, put it anywhere.\r\n" +
+            "      Remove - delete that box (or hide the one next to the slot).\r\n" +
+            "      Keep showing - stays red at 0:00 until you use it again.\r\n" +
+            "      Stop - ends the timer now.\r\n" +
+            "  \u2022 Positions and sizes save automatically.\r\n" +
+            "\r\n" +
+            "TRAY MENU\r\n" +
+            "  \u2022 Profile: separate setups. A profile named exactly like your\r\n" +
+            "    character is picked automatically when you play it.\r\n" +
+            "  \u2022 Move timers: arrange timers that aren't running right now.\r\n" +
+            "  \u2022 Reset timer positions / Stop all running timers.\r\n" +
+            "  \u2022 Show item timers / Show spell timers.\r\n" +
+            "  \u2022 Only show timers of at least...: hide short timers.\r\n" +
+            "  \u2022 Show slot outlines: shows where TibiaTimers thinks your slots\r\n" +
+            "    are - they flash green when a click or key is noticed.\r\n" +
+            "  \u2022 Sound, show timers when Tibia isn't focused, Start with Windows.\r\n" +
+            "  \u2022 Check for updates / What's new (it also updates by itself).";
     }
 
     static class Program
@@ -1948,7 +1989,10 @@ namespace TibiaTimers
                 if (notes.Length > 0) new WhatsNewForm("TibiaTimers updated to v" + Updater.CurrentText + "!", notes).Show();
             }
             else if (settings.Zones.Count == 0)
+            {
+                ShowHelp();
                 Toast.Popup("TibiaTimers is running.\nTake a screenshot in Tibia, then double-click the tray icon to set up your timers.", false);
+            }
             else
                 Toast.Popup("TibiaTimers is running (" + settings.Zones.Count + " timer" + (settings.Zones.Count == 1 ? "" : "s") + ").", false);
         }
@@ -1962,6 +2006,7 @@ namespace TibiaTimers
             title.Font = new Font(title.Font, FontStyle.Bold);
             menu.Items.Add(title);
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("How to use (all functions)", null, (s, e) => ShowHelp());
 
             enabledItem = new ToolStripMenuItem("Enabled");
             enabledItem.CheckOnClick = true;
@@ -2190,6 +2235,13 @@ namespace TibiaTimers
             int y = s.Y + (s.Height - box.Height) / 2;
             // beside the slot, on the side that points into the game area
             return z.AnchorRight ? new Point(s.X - box.Width - 4, y) : new Point(s.Right + 4, y);
+        }
+
+        void ShowHelp()
+        {
+            WhatsNewForm f = new WhatsNewForm("TibiaTimers - How to use", Help.Text);
+            f.ClientSize = new Size(Math.Max(f.ClientSize.Width, 620), Math.Max(f.ClientSize.Height, 560));
+            f.Show();
         }
 
         // ================= profiles =================
