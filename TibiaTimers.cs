@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.9.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.9.3.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.9.3",
+                "More built-in pictures: spells whose TibiaWiki picture has an unusual file name are found too." },
             new string[] { "1.9.2",
                 "Fixed missing built-in pictures (e.g. Fierce Berserk / exori gran): TibiaWiki was briefly overloaded while they were collected. Now it retries and also finds pictures stored under other file names." },
             new string[] { "1.9.1",
