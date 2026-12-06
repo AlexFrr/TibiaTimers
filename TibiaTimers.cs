@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.9.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.9.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.9.2",
+                "Fixed missing built-in pictures (e.g. Fierce Berserk / exori gran): TibiaWiki was briefly overloaded while they were collected. Now it retries and also finds pictures stored under other file names." },
             new string[] { "1.9.1",
                 "Trackers now also work with slots you switched off: a switched-off slot shows no box of its own, but using it still counts for your tracked spells (and for multi-action cooldowns).",
                 "No more downloading pictures again and again: the built-in pictures count, and names TibiaWiki has no picture for are remembered." },

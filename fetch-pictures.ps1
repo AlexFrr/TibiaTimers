@@ -35,35 +35,62 @@ function Safe([string]$s) { (($s.ToCharArray() | ForEach-Object { if ([char]::Is
 
 $api = 'https://tibia.fandom.com/api.php?format=json&action=query&redirects=1&prop=imageinfo&iiprop=url&titles='
 $headers = @{ 'User-Agent' = 'TibiaTimers-build (github.com/AlexFrr/TibiaTimers)'; 'Accept' = 'image/gif,image/png;q=0.9,*/*;q=0.1' }
-$ok = 0; $miss = @()
-for ($i = 0; $i -lt $names.Count; $i += 40) {
-    # up to 40 files per API call
-    $chunk = $names[$i..([Math]::Min($i + 39, $names.Count - 1))]
-    $titles = ($chunk | ForEach-Object { 'File:' + ($_ -replace ' ', '_') + '.gif' }) -join '|'
-    try { $r = Invoke-RestMethod -Uri ($api + [Uri]::EscapeDataString($titles)) -Headers $headers }
-    catch { Write-Host "API error: $_"; continue }
-    $norm = @{}; $redir = @{}; $urls = @{}
-    foreach ($x in @($r.query.normalized)) { if ($x) { $norm[$x.from] = $x.to } }
-    foreach ($x in @($r.query.redirects)) { if ($x) { $redir[$x.from] = $x.to } }
-    foreach ($p in $r.query.pages.PSObject.Properties) {
-        $pg = $p.Value
-        if ($pg.imageinfo) { $urls[$pg.title] = $pg.imageinfo[0].url }
-    }
-    foreach ($n in $chunk) {
-        $t = 'File:' + ($n -replace ' ', '_') + '.gif'
-        if ($norm.ContainsKey($t)) { $t = $norm[$t] }
-        if ($redir.ContainsKey($t)) { $t = $redir[$t] }
-        $u = $urls[$t]
-        if (-not $u) { $miss += $n; continue }
-        if ($u -notmatch 'format=original') { $u += $(if ($u.Contains('?')) { '&' } else { '?' }) + 'format=original' }
-        $file = Join-Path $out ((Safe $n) + '.gif')
+function Get-Retry([string]$uri, [string]$outFile) {
+    # the wiki often answers 503 for a moment - try again a few times
+    for ($try = 1; $try -le 6; $try++) {
         try {
-            Invoke-WebRequest -Uri $u -Headers $headers -OutFile $file
-            $b = [IO.File]::ReadAllBytes($file)
-            if ($b.Length -lt 6 -or [Text.Encoding]::ASCII.GetString($b, 0, 3) -ne 'GIF') { Remove-Item $file; $miss += "$n (not a GIF)"; continue }
-            $ok++
-        } catch { $miss += "$n ($_)" }
+            if ($outFile) { Invoke-WebRequest -Uri $uri -Headers $headers -OutFile $outFile -UseBasicParsing; return $true }
+            else { return Invoke-RestMethod -Uri $uri -Headers $headers }
+        } catch { Start-Sleep -Seconds ([Math]::Min(20, 2 * $try)) }
     }
+    if ($outFile) { return $false } else { return $null }
+}
+
+function Test-Picture([string]$file) {
+    if (-not (Test-Path $file)) { return $false }
+    $b = [IO.File]::ReadAllBytes($file)
+    if ($b.Length -lt 8) { return $false }
+    $gif = [Text.Encoding]::ASCII.GetString($b, 0, 3) -eq 'GIF'
+    $png = $b[0] -eq 0x89 -and $b[1] -eq 0x50 -and $b[2] -eq 0x4E -and $b[3] -eq 0x47
+    return ($gif -or $png)
+}
+
+function Save-Url([string]$u, [string]$file) {
+    if ($u -notmatch 'format=original') { $u += $(if ($u.Contains('?')) { '&' } else { '?' }) + 'format=original' }
+    if ((Get-Retry $u $file) -and (Test-Picture $file)) { return $true }
+    if (Test-Path $file) { Remove-Item $file }
+    return $false
+}
+
+# direct file url for one title, "" if none
+function File-Url([string]$fileTitle) {
+    $r = Get-Retry ('https://tibia.fandom.com/api.php?format=json&action=query&redirects=1&prop=imageinfo&iiprop=url&titles=' + [Uri]::EscapeDataString($fileTitle)) $null
+    if (-not $r) { return '' }
+    foreach ($p in $r.query.pages.PSObject.Properties) { if ($p.Value.imageinfo) { return $p.Value.imageinfo[0].url } }
+    return ''
+}
+
+# the main picture of a wiki page (for names whose file isn't simply "<Name>.gif")
+function Page-Url([string]$page) {
+    $r = Get-Retry ('https://tibia.fandom.com/api.php?format=json&action=query&redirects=1&prop=pageimages&piprop=original&titles=' + [Uri]::EscapeDataString($page)) $null
+    if (-not $r) { return '' }
+    foreach ($p in $r.query.pages.PSObject.Properties) { if ($p.Value.original) { return $p.Value.original.source } }
+    return ''
+}
+
+$ok = 0; $miss = @()
+foreach ($n in $names) {
+    $file = Join-Path $out ((Safe $n) + '.gif')
+    $done = $false
+    foreach ($ft in @("File:$($n -replace ' ', '_').gif", "File:$($n -replace ' ', '_').png", "File:$($n -replace ' ', '_')_Icon.gif")) {
+        $u = File-Url $ft
+        if ($u -and (Save-Url $u $file)) { $done = $true; break }
+    }
+    if (-not $done) {
+        $u = Page-Url $n
+        if ($u -and (Save-Url $u $file)) { $done = $true }
+    }
+    if ($done) { $ok++ } else { $miss += $n }
 }
 Write-Host "Pictures: $ok downloaded"
 if ($miss.Count) { Write-Host ("Missing: " + ($miss -join ', ')) }
