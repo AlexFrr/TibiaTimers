@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.12.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.13.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.13.0",
+                "The draining colour no longer runs out underneath the picture - you can always see how much is left.",
+                "New in Appearance: picture shape - Square, Round (TibiaTimers' own round version with a ring in your bar colour) or Small." },
             new string[] { "1.12.1",
                 "Bar running out towards the right now mirrors the whole box: the picture sits on the right and the time on the left." },
             new string[] { "1.12.0",
@@ -577,6 +580,7 @@ namespace TibiaTimers
         public bool ShowIcon = true, ShowName = false;
         public int BarColor = Color.FromArgb(232, 178, 54).ToArgb();
         public bool DrainRight = false; // bar empties towards the right (default: towards the left)
+        public string IconShape = "square"; // square | round | small
         public bool WikiImages = true;
         public List<string> MuteKeys = new List<string>(); // timers (by name) that make no sound
         public Dictionary<string, int> CdOverride = new Dictionary<string, int>(); // your own cooldown times (by name)
@@ -714,6 +718,7 @@ namespace TibiaTimers
                         else if (key == "BarColor") { int n; if (int.TryParse(val.Trim(), out n)) s.BarColor = n; }
                         else if (key == "WikiImages") s.WikiImages = val.Trim() == "1";
                         else if (key == "DrainRight") s.DrainRight = val.Trim() == "1";
+                        else if (key == "IconShape") { string v = val.Trim(); s.IconShape = v == "round" || v == "small" ? v : "square"; }
                         else if (key == "KeepAll") s.KeepAll = val.Trim() == "1";
                         else if (key == "CdOverride")
                         {
@@ -759,6 +764,7 @@ namespace TibiaTimers
                 lines.Add("ShowName=" + (ShowName ? "1" : "0"));
                 lines.Add("BarColor=" + BarColor);
                 lines.Add("DrainRight=" + (DrainRight ? "1" : "0"));
+                lines.Add("IconShape=" + IconShape);
                 lines.Add("WikiImages=" + (WikiImages ? "1" : "0"));
                 lines.Add("KeepAll=" + (KeepAll ? "1" : "0"));
                 lines.Add("MuteKeys=" + string.Join("|", MuteKeys.ToArray()));
@@ -1635,13 +1641,6 @@ namespace TibiaTimers
             bool boxbar = Look.Style == "boxbar";
             g.Clear(boxbar ? Color.Black : Color.FromArgb(24, 24, 28));
             name = name ?? "";
-            // compact box with countdown bar: the colour drains from right to left towards black
-            if (boxbar && showProgress)
-                using (SolidBrush fb = new SolidBrush(Color.FromArgb(215, accent)))
-                {
-                    int bw = (int)Math.Round(w * frac);
-                    g.FillRectangle(fb, Look.DrainRight ? w - bw : 0, 0, bw, h);
-                }
 
             // draining to the right = everything mirrored: picture on the right, text next to it
             bool mirror = Look.DrainRight;
@@ -1649,9 +1648,45 @@ namespace TibiaTimers
             int right = w;        // right edge of the text area
             if (Look.ShowIcon)
             {
+                if (mirror) { x = 0; right = w - h - 2; }
+                else x = h + 2;
+            }
+            else if (mirror) { x = 0; right = w - 4; }
+
+            // compact box with countdown bar: the colour drains towards black - only beside the picture, never under it
+            if (boxbar && showProgress)
+                using (SolidBrush fb = new SolidBrush(Color.FromArgb(215, accent)))
+                {
+                    int l = mirror ? 0 : (Look.ShowIcon ? h : 0), r = mirror ? (Look.ShowIcon ? w - h : w) : w;
+                    int full = r - l, bw = (int)Math.Round(full * frac);
+                    g.FillRectangle(fb, mirror ? r - bw : l, 0, bw, h);
+                }
+
+            if (Look.ShowIcon)
+            {
                 int pad = 3, sz = h - 2 * pad;
+                if (Look.IconShape == "small") { int s2 = (int)(sz * 0.72); pad += (sz - s2) / 2; sz = s2; }
                 Rectangle ir = new Rectangle(mirror ? w - pad - sz : pad, pad, sz, sz);
-                if (icon != null)
+                if (Look.IconShape == "round")
+                {
+                    // own round version: the picture in a circle with a thin ring in the bar colour
+                    Rectangle cr = new Rectangle(ir.X + 1, ir.Y + 1, ir.Width - 2, ir.Height - 2);
+                    using (SolidBrush bg = new SolidBrush(Color.FromArgb(14, 14, 16))) g.FillEllipse(bg, cr);
+                    if (icon != null)
+                        using (GraphicsPath cp = new GraphicsPath())
+                        {
+                            cp.AddEllipse(cr);
+                            GraphicsState gs = g.Save();
+                            g.SetClip(cp);
+                            g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                            g.PixelOffsetMode = PixelOffsetMode.Half;
+                            int inset = Math.Max(1, cr.Width / 10); // zoom a little so the round crop shows the symbol, not the frame
+                            g.DrawImage(icon, new Rectangle(cr.X - inset, cr.Y - inset, cr.Width + 2 * inset, cr.Height + 2 * inset));
+                            g.Restore(gs);
+                        }
+                    using (Pen ring = new Pen(Color.FromArgb(200, accent), Math.Max(1.5f, h / 22f))) g.DrawEllipse(ring, cr);
+                }
+                else if (icon != null)
                 {
                     g.InterpolationMode = InterpolationMode.NearestNeighbor;
                     g.PixelOffsetMode = PixelOffsetMode.Half;
@@ -1659,10 +1694,7 @@ namespace TibiaTimers
                     g.PixelOffsetMode = PixelOffsetMode.Default;
                 }
                 else using (SolidBrush b = new SolidBrush(Color.FromArgb(60, 60, 66))) g.FillRectangle(b, ir);
-                if (mirror) { x = 0; right = w - h - 2; }
-                else x = h + 2;
             }
-            else if (mirror) { x = 0; right = w - 4; }
 
             using (SolidBrush tb = new SolidBrush(textColor))
             {
@@ -3454,6 +3486,7 @@ namespace TibiaTimers
             Look.BarColor = Color.FromArgb(settings.BarColor);
             Look.WikiImages = settings.WikiImages;
             Look.DrainRight = settings.DrainRight;
+            Look.IconShape = settings.IconShape;
             CurrentVolume = settings.Volume;
         }
 

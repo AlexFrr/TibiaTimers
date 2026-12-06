@@ -959,6 +959,17 @@ namespace TibiaTimers
                 prev.Disposed += (s, e) => { if (sample != null) sample.Dispose(); };
                 f.Controls.Add(prev);
 
+                f.Controls.Add(Section("Picture shape"));
+                FlowLayoutPanel shp = Row();
+                foreach (string[] o in new string[][] { new[] { "square", "Square" }, new[] { "round", "Round" }, new[] { "small", "Small" } })
+                {
+                    string val = o[0];
+                    FlatBtn sb = new FlatBtn(o[1], st.IconShape == val);
+                    sb.Click += (s, e) => { st.IconShape = val; LookChanged(prev); RefreshPage(); };
+                    shp.Controls.Add(sb);
+                }
+                f.Controls.Add(shp);
+
                 f.Controls.Add(Section("Bar runs out towards"));
                 FlowLayoutPanel dr = Row();
                 FlatBtn toLeft = new FlatBtn("\u25C0\u25C0  the left", !st.DrainRight);
