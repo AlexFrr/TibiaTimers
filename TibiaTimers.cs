@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.11.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.11.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.11.1",
+                "Docked timers are all the same size now - a spell with a long cooldown (e.g. 1:00:00) no longer makes its box wider than the rest.",
+                "Resizing a docked timer (Alt + drag) resizes the whole column live while you drag, not only after you let go." },
             new string[] { "1.11.0",
                 "Your own cooldown times: if an upgrade or equipment changes a cooldown, set it with the clock button in the Timers list or Ctrl + right-click a timer > 'Change cooldown time...'. It's used everywhere: slots, multi actions and trackers. Empty = back to normal.",
                 "Trackers have an on/off switch now, separate from 'always on screen' (the pin button). Switched off = no box at all until you switch it on." },
@@ -1468,7 +1471,7 @@ namespace TibiaTimers
         public readonly Extra Extra;   // null = the box next to the slot
         public readonly bool Preview;  // placeholder (move mode)
         public bool Dragging;
-        public Action<TimerWindow> Dropped, Resized, RightClicked, DragStarted, Moved;
+        public Action<TimerWindow> Dropped, Resized, RightClicked, DragStarted, Moved, Resizing;
 
         public string Key { get { return Extra != null ? "x:" + Extra.Id : "z:" + Zone.Id; } }
 
@@ -1709,6 +1712,7 @@ namespace TibiaTimers
             {
                 int delta = ((c.X - startPt.X) + (c.Y - startPt.Y)) / 2;
                 ApplyHeight(startH + delta);
+                if (Resizing != null) Resizing(this); // docked: the whole column follows live
                 return;
             }
             if (!Dragging) return;
@@ -3026,15 +3030,22 @@ namespace TibiaTimers
             if (!client.IsEmpty)
                 foreach (Dock d in settings.Docks)
                 {
-                    int cy = d.Y;
+                    // everyone in the column: same height, and the width of the widest one (e.g. "1:00:00")
+                    List<TimerWindow> col = new List<TimerWindow>();
                     foreach (string key in d.Members)
+                        foreach (TimerWindow c in wins) if (c.Key == key) { col.Add(c); break; }
+                    int maxW = 0;
+                    foreach (TimerWindow w in col)
                     {
-                        TimerWindow w = null;
-                        foreach (TimerWindow c in wins) if (c.Key == key) { w = c; break; }
-                        if (w == null) continue;
+                        if (!w.Busy && w.Height != d.H) w.ApplyHeight(d.H);
+                        maxW = Math.Max(maxW, TimerWindow.Measure(w.Height, w.Zone).Width);
+                    }
+                    int cy = d.Y;
+                    foreach (TimerWindow w in col)
+                    {
                         placed.Add(w);
                         w.Tick();
-                        if (!w.Busy && w.Height != d.H) w.ApplyHeight(d.H);
+                        if (w.Width != maxW) { w.Width = maxW; w.Invalidate(); }
                         w.Place(new Point(client.X + d.X, client.Y + cy), w.Preview || show);
                         cy += w.Height + 2;
                     }
@@ -3052,12 +3063,16 @@ namespace TibiaTimers
             {
                 l.Sort((a, b) => a.Zone.StackIndex.CompareTo(b.Zone.StackIndex));
                 int h = 0;
-                foreach (TimerWindow w in l) h = Math.Max(h, w.Height);
+                foreach (TimerWindow w in l) h = Math.Max(h, w.Busy ? 0 : w.Height);
+                foreach (TimerWindow w in l) if (w.Busy) h = w.Height; // the one being resized leads
                 for (int i = 0; i < l.Count; i++)
                 {
                     l[i].Zone.ShownIndex = i;
                     if (!l[i].Busy && l[i].Height != h) l[i].ApplyHeight(h); // same size in the column
                 }
+                int mw = 0;
+                foreach (TimerWindow w in l) mw = Math.Max(mw, TimerWindow.Measure(w.Height, w.Zone).Width);
+                foreach (TimerWindow w in l) if (w.Width != mw) { w.Width = mw; w.Invalidate(); }
             }
             foreach (TimerWindow w in wins)
                 if (!placed.Contains(w)) PlaceBox(w, client, w.Preview || show);
@@ -3632,6 +3647,7 @@ namespace TibiaTimers
             w.Moved = OnMoved;
             w.Dropped = OnDropped;
             w.Resized = OnResized;
+            w.Resizing = OnResizing;
             w.RightClicked = OnRightClicked;
             if (preview || moveMode) w.SetClickThrough(false);
             return w;
@@ -3653,6 +3669,13 @@ namespace TibiaTimers
                 foreach (TimerWindow c in g.Copies) if (c.Extra == ex) has = true;
                 if (!has) g.Copies.Add(NewBox(g.Zone, g.State, ex, false));
             }
+        }
+
+        void OnResizing(TimerWindow w)
+        {
+            Dock d = DockOf(w);
+            if (d != null) d.H = w.Height; // others in the column take it on the next tick (saved on release)
+            if (w.Zone.Parent != null) w.Zone.Parent.BoxH = w.Height; // multi-action column too
         }
 
         void OnResized(TimerWindow w)
