@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.9.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.9.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.9.1",
+                "Trackers now also work with slots you switched off: a switched-off slot shows no box of its own, but using it still counts for your tracked spells (and for multi-action cooldowns).",
+                "No more downloading pictures again and again: the built-in pictures count, and names TibiaWiki has no picture for are remembered." },
             new string[] { "1.9.0",
                 "New: track a spell or item. Timers page > 'Track a spell / item', type e.g. 'exori gran ico'. A box stays on screen showing its cooldown, and 0:00 when it's ready.",
                 "It counts down whenever you use that spell/item through any slot, hotkey or multi action you set up - also when it was the 2nd or 3rd action of a multi action.",
@@ -2879,8 +2882,8 @@ namespace TibiaTimers
                         if (z.OnClick && z.RectIn(client.Size).Contains(cp))
                         {
                             FlashOutline(z);
-                            lastInput = "click on " + z.Name + (z.Disabled ? " (switched off)" : Wanted(z) ? "" : " (hidden by filter)");
-                            if (Wanted(z)) Trigger(z);
+                            lastInput = "click on " + z.Name + (z.Disabled ? " (switched off - only trackers)" : Wanted(z) ? "" : " (hidden by filter)");
+                            Trigger(z); // a switched-off / filtered slot shows no box, but still feeds trackers and multi-action cooldowns
                         }
                 }
             }
@@ -2898,8 +2901,8 @@ namespace TibiaTimers
                     if (armed)
                     {
                         FlashOutline(z);
-                        lastInput = z.KeyName + " \u2192 " + z.Name + (z.Disabled ? " (switched off)" : Wanted(z) ? "" : " (hidden by filter)");
-                        if (Wanted(z)) Trigger(z);
+                        lastInput = z.KeyName + " \u2192 " + z.Name + (z.Disabled ? " (switched off - only trackers)" : Wanted(z) ? "" : " (hidden by filter)");
+                        Trigger(z);
                     }
                     else if (!tibiaFg) lastInput = z.KeyName + " ignored - Tibia wasn't the active window";
                     else if (!settings.Enabled) lastInput = z.KeyName + " ignored - timers are off";
@@ -2953,16 +2956,17 @@ namespace TibiaTimers
                 if (!g.State.Done && !g.State.Paused)
                 {
                     int left = g.State.Remaining;
+                    bool seen = g.Windows.Count > 0; // silent groups (switched-off slot, no tracker) make no sound
                     if (!g.State.Warned && g.Zone.WarnSec > 0 && left <= g.Zone.WarnSec && left > 0)
                     {
                         g.State.Warned = true;
-                        if (settings.Sound) Sounds.Play(g.Zone.WarnSound, settings.Volume);
+                        if (settings.Sound && seen) Sounds.Play(g.Zone.WarnSound, settings.Volume);
                     }
                     if (now >= g.State.EndUtc)
                     {
                         g.State.Done = true;
                         g.State.DoneUtc = now;
-                        if (settings.Sound) Sounds.Play(g.Zone.Sound, settings.Volume);
+                        if (settings.Sound && seen) Sounds.Play(g.Zone.Sound, settings.Volume);
                     }
                 }
                 bool keep = KeepAtZero(g.Key);
@@ -3235,7 +3239,7 @@ namespace TibiaTimers
                 if (n.Length == 0 || names.Contains(n)) continue;
                 if (File.Exists(Path.Combine(IconStore.Folder, Wiki.WikiFileFor(n)))) continue;
                 using (Bitmap built = Wiki.CachedImage(n)) if (built != null) continue; // already built into the exe
-                if (!userClicked && wikiTried.Contains(n.ToLowerInvariant())) continue;
+                if (!userClicked && (wikiTried.Contains(n.ToLowerInvariant()) || Wiki.KnownMissing(n))) continue;
                 names.Add(n);
             }
             if (names.Count == 0)
@@ -3255,7 +3259,7 @@ namespace TibiaTimers
                     try
                     {
                         WikiInfo wi = Wiki.Lookup(n);
-                        if (wi != null && wi.ImageFile.Length > 0) ok++; else missing.Add(n);
+                        if (wi != null && wi.ImageFile.Length > 0) ok++; else { missing.Add(n); Wiki.MarkMissing(n); }
                     }
                     catch { missing.Add(n); }
                 }
@@ -3418,6 +3422,16 @@ namespace TibiaTimers
         }
 
         // type + minimum length filters from the tray menu
+        // does this slot / action show its own timer box? (trackers and copies show anyway)
+        bool OwnBox(Zone z)
+        {
+            if (z.HideBox) return false;
+            Zone top = z.Parent ?? z;
+            if (top.Disabled || top.HideBox) return false;
+            if (z.Parent != null) return (z.IsSpell ? settings.ShowSpells : settings.ShowItems) && z.Seconds >= settings.MinSeconds;
+            return Wanted(z);
+        }
+
         bool Wanted(Zone z)
         {
             if (z.Disabled) return false;
@@ -3490,6 +3504,7 @@ namespace TibiaTimers
             if (running.TryGetValue(z.ItemKey, out g))
             {
                 if (!g.State.Done && !z.Restart) return; // still running and set to ignore
+                if (!OwnBox(g.Zone) && OwnBox(z)) g.Zone = z;
                 g.State.Start(z.Seconds);
                 EnsureBoxes(g);
                 return;
@@ -3517,8 +3532,9 @@ namespace TibiaTimers
         // box next to the slot (unless hidden) + one per copy of this item
         void EnsureBoxes(Group g)
         {
-            if (!g.Zone.HideBox && (g.Main == null || g.Main.IsDisposed)) g.Main = NewBox(g.Zone, g.State, null, false);
-            if (g.Zone.HideBox && g.Main != null && !g.Main.IsDisposed) { g.Main.Close(); g.Main = null; }
+            bool own = OwnBox(g.Zone);
+            if (own && (g.Main == null || g.Main.IsDisposed)) g.Main = NewBox(g.Zone, g.State, null, false);
+            if (!own && g.Main != null && !g.Main.IsDisposed) { g.Main.Close(); g.Main = null; }
             g.Copies.RemoveAll(c => c.IsDisposed || !settings.Extras.Contains(c.Extra));
             foreach (Extra ex in settings.Extras)
             {

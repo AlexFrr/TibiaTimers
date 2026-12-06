@@ -71,6 +71,35 @@ namespace TibiaTimers
             catch { return null; }
         }
 
+        // names TibiaWiki has no picture for (icons\\wiki_missing.txt) - not asked again on every start
+        static HashSet<string> missing;
+        static string MissingFile { get { return Path.Combine(IconStore.Folder, "wiki_missing.txt"); } }
+
+        public static bool KnownMissing(string name)
+        {
+            lock (typeof(Wiki))
+            {
+                if (missing == null)
+                {
+                    missing = new HashSet<string>();
+                    try { if (File.Exists(MissingFile)) foreach (string l in File.ReadAllLines(MissingFile)) if (l.Trim().Length > 0) missing.Add(l.Trim()); }
+                    catch { }
+                }
+                return missing.Contains((name ?? "").Trim().ToLowerInvariant());
+            }
+        }
+
+        public static void MarkMissing(string name)
+        {
+            string n = (name ?? "").Trim().ToLowerInvariant();
+            if (n.Length == 0 || KnownMissing(n)) return;
+            lock (typeof(Wiki))
+            {
+                missing.Add(n);
+                try { Directory.CreateDirectory(IconStore.Folder); File.AppendAllText(MissingFile, n + Environment.NewLine); } catch { }
+            }
+        }
+
         // a short log of failed downloads, so problems can be found (icons\wiki.log)
         public static void Log(string what)
         {

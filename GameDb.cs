@@ -86,7 +86,9 @@ namespace TibiaTimers
 
         public static bool HasImage(DbEntry e)
         {
-            return File.Exists(Path.Combine(IconStore.Folder, Wiki.WikiFileFor(e.Name)));
+            if (File.Exists(Path.Combine(IconStore.Folder, Wiki.WikiFileFor(e.Name)))) return true;
+            using (Bitmap b = Wiki.BuiltIn(e.Name)) if (b != null) return true; // built into the exe
+            return Wiki.KnownMissing(e.Name);                                  // the wiki has none - don't ask again
         }
 
         // downloads all missing pictures (background thread). progress(done, total)
@@ -98,6 +100,7 @@ namespace TibiaTimers
             for (int i = 0; i < todo.Count; i++)
             {
                 if (Wiki.SavePicture(todo[i].Name, todo[i].Name)) ok++;
+                else Wiki.MarkMissing(todo[i].Name);
                 if (progress != null) progress(i + 1, todo.Count);
             }
             templates = null;
@@ -117,7 +120,7 @@ namespace TibiaTimers
             List<Template> l = new List<Template>();
             foreach (DbEntry e in All)
             {
-                Bitmap b = IconStore.LoadImage(Wiki.WikiFileFor(e.Name));
+                Bitmap b = Wiki.CachedImage(e.Name); // built-in picture, or a downloaded one
                 if (b == null) continue;
                 try
                 {
