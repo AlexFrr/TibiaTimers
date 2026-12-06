@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.9.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.9.5.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.9.5",
+                "Salvation picture added; pictures are now kept with the source code, so they can't go missing again when TibiaWiki is slow." },
             new string[] { "1.9.4",
                 "Every spell and item in the list now has its TibiaWiki picture built in. Removed three spells from the list that don't exist in Tibia." },
             new string[] { "1.9.3",

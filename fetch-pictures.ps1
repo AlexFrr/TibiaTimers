@@ -78,9 +78,11 @@ function Page-Url([string]$page) {
     return ''
 }
 
-$ok = 0; $miss = @()
+$ok = 0; $miss = @(); $script:fetched = $false
 foreach ($n in $names) {
     $file = Join-Path $out ((Safe $n) + '.gif')
+    if (Test-Picture $file) { $ok++; continue } # already saved in the repo
+    $script:fetched = $true
     $done = $false
     foreach ($ft in @("File:$($n -replace ' ', '_').gif", "File:$($n -replace ' ', '_').png", "File:$($n -replace ' ', '_')_Icon.gif")) {
         $u = File-Url $ft
@@ -112,3 +114,12 @@ foreach ($n in $names) {
 }
 Write-Host "Pictures: $ok downloaded"
 if ($miss.Count) { Write-Host ("Missing: " + ($miss -join ', ')) }
+
+# keep newly downloaded pictures in the repo, so later builds don't depend on TibiaWiki being up
+if ($script:fetched -and $env:GITHUB_ACTIONS) {
+    git config user.name "github-actions"
+    git config user.email "github-actions@users.noreply.github.com"
+    git add pics
+    git diff --cached --quiet
+    if ($LASTEXITCODE -ne 0) { git commit -m "Save TibiaWiki pictures [skip ci]" -q; git push -q; Write-Host "Saved new pictures to the repo" }
+}
