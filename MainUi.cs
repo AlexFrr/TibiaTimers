@@ -209,7 +209,7 @@ namespace TibiaTimers
             }
             else if (Theme.IconFont.Length > 0)
                 using (Font f = new Font(Theme.IconFont, 14f))
-                    TextRenderer.DrawText(g, "", f, tile, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                    TextRenderer.DrawText(g, "\uE916", f, tile, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
 
             int tx = 70, right = TextRight();
             TextFormatFlags one = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter;
@@ -703,7 +703,7 @@ namespace TibiaTimers
             {
                 f.Controls.Add(Note("Take a screenshot in Tibia (End), then set up your slots on it. Clicking a slot or pressing its hotkey in Tibia starts its timer."));
                 FlowLayoutPanel r = Row();
-                FlatBtn setup = new FlatBtn("➕  Set up slots", true);
+                FlatBtn setup = new FlatBtn("\u2795  Set up slots", true);
                 setup.Click += (s, e) => app.OpenSetup();
                 FlatBtn pick = new FlatBtn("Pick a screenshot...", false);
                 pick.Click += (s, e) => app.OpenSetupPick();
@@ -726,12 +726,12 @@ namespace TibiaTimers
                 List<Extra> trackers = app.settings.Extras.FindAll(x => x.Track);
                 if (trackers.Count > 0)
                 {
-                    f.Controls.Add(Section("Tracked spells / items  ·  " + trackers.Count));
+                    f.Controls.Add(Section("Tracked spells / items  \u00B7  " + trackers.Count));
                     foreach (Extra tx in trackers) f.Controls.Add(TrackerRow(tx));
                 }
 
                 List<Zone> zones = app.settings.Zones;
-                f.Controls.Add(Section("Your slots  ·  " + zones.Count + "   (profile: " + app.settings.Active + ")"));
+                f.Controls.Add(Section("Your slots  \u00B7  " + zones.Count + "   (profile: " + app.settings.Active + ")"));
                 if (zones.Count == 0)
                 {
                     f.Controls.Add(Note("No timers yet. Press 'Set up slots' above."));
@@ -763,14 +763,14 @@ namespace TibiaTimers
             TimerCard.Btn SoundButton(TimerCard c, List<string> keys)
             {
                 bool muted = keys.Count > 0 && keys.TrueForAll(k => app.IsMuted(k));
-                TimerCard.Btn b = c.AddButton(muted ? "" : "", muted ? "x" : "\u266A", muted ? "Sound off - click to turn on" : "Sound on - click to turn off", null);
+                TimerCard.Btn b = c.AddButton(muted ? "\uE74F" : "\uE767", muted ? "x" : "\u266A", muted ? "Sound off - click to turn on" : "Sound on - click to turn off", null);
                 b.Active = !muted;
                 b.Click = () =>
                 {
                     bool now = !keys.TrueForAll(k => app.IsMuted(k));
                     foreach (string k in keys) app.SetMuted(k, now);
                     b.Active = !now;
-                    b.Glyph = now ? "" : "";
+                    b.Glyph = now ? "\uE74F" : "\uE767";
                     b.Fallback = now ? "x" : "\u266A";
                     b.Tip = now ? "Sound off - click to turn on" : "Sound on - click to turn off";
                     c.Invalidate();
@@ -778,12 +778,22 @@ namespace TibiaTimers
                 return b;
             }
 
+            // time chip: your own time marked "yours"
+            void TimeChip(TimerCard c, string name, int normal)
+            {
+                bool own = app.HasOwnTime(name);
+                c.AddChip(TimeShort(app.Secs(name, normal)) + (own ? "  \u2022 yours" : ""), own ? Theme.AccentHover : Theme.Accent, null);
+            }
+
             Control TrackerRow(Extra ex)
             {
                 TimerCard c = new TimerCard();
                 DbEntry de = GameDb.Find(ex.Name);
+                int normal = de != null ? de.Shown : 0;
                 c.Picture = Wiki.CachedImage(ex.Name);
                 c.Title = ex.Name;
+                c.Dim = ex.Off;
+                if (ex.Off) c.Tag = "OFF";
                 bool covered = false; // used by any slot / hotkey / multi action?
                 string k = Extra.Canon(ex.Name);
                 foreach (Zone z in app.settings.Zones)
@@ -791,20 +801,31 @@ namespace TibiaTimers
                     if (!z.Multi && Extra.Canon(z.Name) == k) covered = true;
                     if (z.Multi) foreach (Zone.MultiAction a in z.ActionList) if (Extra.Canon(a.Name) == k) covered = true;
                 }
-                c.AddChip(de != null ? TimeShort(de.Shown) : "unknown cooldown", Theme.Accent, null);
+                if (normal > 0 || app.HasOwnTime(ex.Name)) TimeChip(c, ex.Name, normal);
+                else c.AddChip("set a time (clock button)", Theme.Red, null);
                 if (de != null && de.Words.Length > 0) c.AddChip(de.Words, Theme.Text, null);
                 c.AddChip(ex.Always ? "always on screen" : "only on cooldown", Theme.Muted, null);
                 if (!covered) c.AddChip("not on any slot / hotkey - can't start", Theme.Red, null);
+
+                c.AddButton("\uE823", "T", "Change cooldown time (e.g. with an upgrade)", () => { app.AskOwnTime(ex.Name, normal, this); RefreshPage(); });
+                TimerCard.Btn pin = c.AddButton(ex.Always ? "\uE718" : "\uE77A", "P",
+                    ex.Always ? "Always on screen (0:00 when ready) - click: only while on cooldown" : "Only while on cooldown - click: always on screen", null);
+                pin.Active = ex.Always;
+                pin.Click = () => { ex.Always = !ex.Always; app.settings.Save(); RefreshPage(); };
                 SoundButton(c, new List<string> { k });
-                TimerCard.Btn del = c.AddButton("", "X", "Remove this tracker", () =>
+                TimerCard.Btn del = c.AddButton("\uE74D", "X", "Remove this tracker", () =>
                 {
                     app.settings.Extras.Remove(ex); app.settings.Save(); RefreshPage();
                 });
                 del.Danger = true;
                 c.HasSwitch = true;
-                c.SwitchOn = ex.Always;
-                c.SwitchTip = "Always on screen (0:00 when ready) / only while on cooldown";
-                c.Switched = v => { ex.Always = v; app.settings.Save(); RefreshPage(); };
+                c.SwitchOn = !ex.Off;
+                c.SwitchTip = "On / off. Off: no box at all until you switch it on again.";
+                c.Switched = v =>
+                {
+                    ex.Off = !v; app.settings.Save();
+                    c.Dim = ex.Off; c.Tag = ex.Off ? "OFF" : ""; c.Invalidate();
+                };
                 c.Disposed += (s, e) => { if (c.Picture != null) c.Picture.Dispose(); };
                 return c;
             }
@@ -835,14 +856,15 @@ namespace TibiaTimers
                     {
                         Bitmap ic = Wiki.CachedImage(acts[i].Name);
                         if (ic != null) pics.Add(ic);
-                        c.AddChip((i + 1) + ". " + acts[i].Name + "  " + TimeShort(acts[i].Seconds), Theme.Text, ic);
+                        bool own = app.HasOwnTime(acts[i].Name);
+                        c.AddChip((i + 1) + ". " + acts[i].Name + "  " + TimeShort(app.Secs(acts[i].Name, acts[i].Seconds)) + (own ? " \u2022" : ""), own ? Theme.AccentHover : Theme.Text, ic);
                         keys.Add(Extra.Canon(acts[i].Name));
                     }
                     if (acts.Count == 0) c.AddChip("no actions yet - press Edit", Theme.Red, null);
                 }
                 else
                 {
-                    c.AddChip(TimeShort(z.Seconds), Theme.Accent, null);
+                    TimeChip(c, z.ItemKey, z.Seconds);
                     if (key.Length > 0) c.AddChip(key, Theme.Text, null);
                     if (!z.KeyOnly && z.OnClick) c.AddChip("click", Theme.Text, null);
                     if (key.Length == 0 && !z.OnClick) c.AddChip("no trigger", Theme.Red, null);
@@ -852,10 +874,21 @@ namespace TibiaTimers
                     keys.Add(Extra.Canon(z.ItemKey));
                 }
 
+                c.AddButton("\uE823", "T", "Change cooldown time (e.g. with an upgrade)", () =>
+                {
+                    if (!z.Multi) { app.AskOwnTime(z.ItemKey, z.Seconds, this); RefreshPage(); return; }
+                    ContextMenuStrip cm = new ContextMenuStrip();
+                    foreach (Zone.MultiAction ma in z.ActionList)
+                    {
+                        Zone.MultiAction a = ma;
+                        cm.Items.Add(a.Name + "  (" + TimeShort(app.Secs(a.Name, a.Seconds)) + ")", null, (s, e) => { app.AskOwnTime(a.Name, a.Seconds, this); RefreshPage(); });
+                    }
+                    if (cm.Items.Count > 0) cm.Show(Cursor.Position);
+                });
                 SoundButton(c, keys);
-                c.AddButton("", ">", "Test: start this timer now", () => { app.Trigger(z); app.lastInput = "Test: " + c.Title; });
-                c.AddButton("", "E", "Edit", () => { app.EditZone(z, this); RefreshPage(); });
-                TimerCard.Btn del = c.AddButton("", "X", "Delete", () =>
+                c.AddButton("\uE768", ">", "Test: start this timer now", () => { app.Trigger(z); app.lastInput = "Test: " + c.Title; });
+                c.AddButton("\uE70F", "E", "Edit", () => { app.EditZone(z, this); RefreshPage(); });
+                TimerCard.Btn del = c.AddButton("\uE74D", "X", "Delete", () =>
                 {
                     if (MessageBox.Show(this, "Delete \"" + c.Title + "\"?", "TibiaTimers", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
                     app.settings.Zones.Remove(z);

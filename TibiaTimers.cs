@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.10.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.11.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.11.0",
+                "Your own cooldown times: if an upgrade or equipment changes a cooldown, set it with the clock button in the Timers list or Ctrl + right-click a timer > 'Change cooldown time...'. It's used everywhere: slots, multi actions and trackers. Empty = back to normal.",
+                "Trackers have an on/off switch now, separate from 'always on screen' (the pin button). Switched off = no box at all until you switch it on." },
             new string[] { "1.10.0",
                 "Sound on/off for each timer: Ctrl + right-click a timer box > 'Sound for this timer', or the speaker button in the Timers list.",
                 "Timers page redesigned: clean cards with the picture, name and small tags (time, hotkey like SF7, spell/item), icon buttons for sound / test / edit / delete and an on/off switch. Long text is cut neatly instead of running into the buttons; multi actions show each action with its picture." },
@@ -568,6 +571,7 @@ namespace TibiaTimers
         public int BarColor = Color.FromArgb(232, 178, 54).ToArgb();
         public bool WikiImages = true;
         public List<string> MuteKeys = new List<string>(); // timers (by name) that make no sound
+        public Dictionary<string, int> CdOverride = new Dictionary<string, int>(); // your own cooldown times (by name)
         public bool KeepAll = false;                       // every timer stays at 0:00 until used again
         public List<string> KeepKeys = new List<string>(); // timers (by name) that stay at 0:00, set by right-click
         public bool HideAll = false;
@@ -689,6 +693,7 @@ namespace TibiaTimers
                                 if (f.Length > 5 && f[5].Length > 0) ex.Id = f[5];
                                 if (f.Length > 6) ex.Track = f[6] == "1";
                                 if (f.Length > 7) ex.Always = f[7] == "1";
+                                if (f.Length > 8) ex.Off = f[8] == "1";
                                 s.ProfileExtras(f[0]).Add(ex);
                             }
                         }
@@ -701,6 +706,15 @@ namespace TibiaTimers
                         else if (key == "BarColor") { int n; if (int.TryParse(val.Trim(), out n)) s.BarColor = n; }
                         else if (key == "WikiImages") s.WikiImages = val.Trim() == "1";
                         else if (key == "KeepAll") s.KeepAll = val.Trim() == "1";
+                        else if (key == "CdOverride")
+                        {
+                            foreach (string part in val.Split('|'))
+                            {
+                                string[] kv = part.Split('~');
+                                int sec;
+                                if (kv.Length == 2 && kv[0].Trim().Length > 0 && int.TryParse(kv[1], out sec) && sec > 0) s.CdOverride[kv[0].Trim()] = sec;
+                            }
+                        }
                         else if (key == "MuteKeys") { foreach (string k in val.Split('|')) if (k.Trim().Length > 0) s.MuteKeys.Add(k.Trim()); }
                         else if (key == "KeepKeys") { foreach (string k in val.Split('|')) if (k.Trim().Length > 0) s.KeepKeys.Add(k.Trim()); }
                         else if (key == "HideAll") s.HideAll = val.Trim() == "1";
@@ -738,6 +752,9 @@ namespace TibiaTimers
                 lines.Add("WikiImages=" + (WikiImages ? "1" : "0"));
                 lines.Add("KeepAll=" + (KeepAll ? "1" : "0"));
                 lines.Add("MuteKeys=" + string.Join("|", MuteKeys.ToArray()));
+                List<string> ov = new List<string>();
+                foreach (KeyValuePair<string, int> kv in CdOverride) ov.Add(kv.Key.Replace("|", " ").Replace("~", " ") + "~" + kv.Value);
+                lines.Add("CdOverride=" + string.Join("|", ov.ToArray()));
                 lines.Add("KeepKeys=" + string.Join("|", KeepKeys.ToArray()));
                 lines.Add("HideAll=" + (HideAll ? "1" : "0"));
                 lines.Add("HideKey=" + (int)HideKey);
@@ -748,7 +765,7 @@ namespace TibiaTimers
                     lines.Add("Profile=" + pn);
                     foreach (Zone z in ProfileZones(pn)) lines.Add("PZone=" + pn + "\t" + z.Serialize());
                     foreach (Extra ex in ProfileExtras(pn))
-                        lines.Add("PExtra=" + pn + "\t" + CleanName(ex.Name) + "\t" + ex.X + "\t" + ex.Y + "\t" + ex.H + "\t" + ex.Id + "\t" + (ex.Track ? "1" : "0") + "\t" + (ex.Always ? "1" : "0"));
+                        lines.Add("PExtra=" + pn + "\t" + CleanName(ex.Name) + "\t" + ex.X + "\t" + ex.Y + "\t" + ex.H + "\t" + ex.Id + "\t" + (ex.Track ? "1" : "0") + "\t" + (ex.Always ? "1" : "0") + "\t" + (ex.Off ? "1" : "0"));
                     foreach (Dock d in ProfileDocks(pn))
                         if (d.Members.Count > 1)
                             lines.Add("PDock=" + pn + "\t" + d.Id + "\t" + d.X + "\t" + d.Y + "\t" + d.H + "\t" + string.Join(",", d.Members.ToArray()));
@@ -1424,6 +1441,7 @@ namespace TibiaTimers
         public int H;      // box height (0 = default)
         public bool Track;  // made with "Track a spell / item" (listed on the Timers page)
         public bool Always; // always on screen, shows 0:00 when the spell/item is ready
+        public bool Off;    // switched off: no box at all until switched on again
 
         // spell words / names in any case -> one key ("exori gran ico" and "Annihilation" are the same)
         public static string Canon(string name)
@@ -2675,6 +2693,13 @@ namespace TibiaTimers
             return Ask(title, text, value, null);
         }
 
+        // like Ask, but null when cancelled (so an empty answer can mean something)
+        public static string AskOrNull(string title, string text, string value)
+        {
+            using (InputForm f = new InputForm(title, text, value))
+                return f.ShowDialog() == DialogResult.OK ? f.box.Text : null;
+        }
+
         public static string Ask(string title, string text, string value, string[] suggestions)
         {
             using (InputForm f = new InputForm(title, text, value))
@@ -2808,6 +2833,7 @@ namespace TibiaTimers
             IconStore.Load();
 
             invoker = new Control();
+            CooldownTracker.OwnTime = n => Secs(n, 0);
             IntPtr forceHandle = invoker.Handle;
 
             tray = new NotifyIcon();
@@ -3155,7 +3181,7 @@ namespace TibiaTimers
             z.Id = "track:" + ex.Id;
             DbEntry e = GameDb.Find(ex.Name);
             z.Name = e != null ? e.Name : ex.Name.Trim();
-            z.Seconds = e != null ? e.Shown : 0;
+            z.Seconds = e != null ? e.Shown : 0; // (your own time is applied when it starts)
             if (e != null && e.IsSpell) z.Kind = "spell";
             z.KeyOnly = true; z.OnClick = false;
             return z;
@@ -3173,11 +3199,11 @@ namespace TibiaTimers
         {
             List<Extra> gone = new List<Extra>();
             foreach (Extra ex in idle.Keys)
-                if (!ex.Always || !settings.Extras.Contains(ex) || RunningFor(ex) || moveMode || idle[ex].IsDisposed) gone.Add(ex);
+                if (!ex.Always || ex.Off || !settings.Extras.Contains(ex) || RunningFor(ex) || moveMode || idle[ex].IsDisposed) gone.Add(ex);
             foreach (Extra ex in gone) CloseIdle(ex);
             if (moveMode) return;
             foreach (Extra ex in settings.Extras)
-                if (ex.Always && !idle.ContainsKey(ex) && !RunningFor(ex))
+                if (ex.Always && !ex.Off && !idle.ContainsKey(ex) && !RunningFor(ex))
                     idle[ex] = NewBox(TrackZone(ex), readyState, ex, false);
         }
 
@@ -3198,6 +3224,61 @@ namespace TibiaTimers
             settings.Save();
             Toast.Popup("Tracking " + ex.Name + (e != null ? " (" + Zone.TimeText(e.Shown) + ")" : "") +
                 ".\nIt starts when you use it with a slot, hotkey or multi action set up in TibiaTimers.\nHold Ctrl and drag the box where you want it.", false);
+        }
+
+        // your own cooldown time for a spell / item (e.g. with an upgrade), else the normal one
+        public int Secs(string name, int normal)
+        {
+            int v;
+            return settings.CdOverride.TryGetValue(Extra.Canon(name), out v) && v > 0 ? v : normal;
+        }
+
+        public bool HasOwnTime(string name)
+        {
+            return settings.CdOverride.ContainsKey(Extra.Canon(name));
+        }
+
+        // "30", "0:30", "1:05", "90s", "2m" -> seconds; 0 = invalid / empty
+        public static int ParseTime(string t)
+        {
+            t = (t ?? "").Trim().ToLowerInvariant().Replace(" ", "");
+            if (t.Length == 0) return 0;
+            int a, b;
+            string[] p = t.Split(':');
+            if (p.Length == 2 && int.TryParse(p[0], out a) && int.TryParse(p[1], out b)) return a * 60 + b;
+            if (t.EndsWith("m") && int.TryParse(t.TrimEnd('m'), out a)) return a * 60;
+            if (t.EndsWith("s") && int.TryParse(t.TrimEnd('s'), out a)) return a;
+            if (int.TryParse(t, out a)) return a;
+            return 0;
+        }
+
+        // asks for your own cooldown time; empty = back to normal
+        public void AskOwnTime(string name, int normal, IWin32Window owner)
+        {
+            string key = Extra.Canon(name);
+            DbEntry e = GameDb.Find(name);
+            string shown = e != null ? e.Name : name;
+            int cur = Secs(name, normal);
+            string ans = InputForm.AskOrNull("Cooldown time - " + shown,
+                "Your cooldown for " + shown + " (e.g. with an upgrade or equipment).\n" +
+                "Normal: " + Zone.TimeText(normal) + ".   Write e.g. 0:24, 24 or 2m.\nLeave empty to go back to normal.",
+                HasOwnTime(name) ? Zone.TimeText(cur) : "");
+            if (ans == null) return;
+            if (ans.Trim().Length == 0)
+            {
+                if (!settings.CdOverride.Remove(key)) return;
+                settings.Save();
+                Toast.Popup(shown + ": back to the normal " + Zone.TimeText(normal), false);
+            }
+            else
+            {
+                int sec = ParseTime(ans);
+                if (sec <= 0 || sec > 86400) { Toast.Popup("Couldn't read \"" + ans + "\" as a time.", true); return; }
+                settings.CdOverride[key] = sec;
+                settings.Save();
+                Toast.Popup(shown + ": " + Zone.TimeText(sec) + " from now on", false);
+            }
+            RefreshMain();
         }
 
         public bool IsMuted(string key)
@@ -3408,7 +3489,7 @@ namespace TibiaTimers
                 foreach (Zone z in settings.Zones) { Zone c = z.Clone(); c.Id = Guid.NewGuid().ToString("N"); list.Add(c); }
                 foreach (Extra ex in settings.Extras)
                 {
-                    Extra c = new Extra(); c.Name = ex.Name; c.X = ex.X; c.Y = ex.Y; c.H = ex.H; c.Track = ex.Track; c.Always = ex.Always;
+                    Extra c = new Extra(); c.Name = ex.Name; c.X = ex.X; c.Y = ex.Y; c.H = ex.H; c.Track = ex.Track; c.Always = ex.Always; c.Off = ex.Off;
                     settings.ProfileExtras(name).Add(c);
                 }
             }
@@ -3532,14 +3613,14 @@ namespace TibiaTimers
             {
                 if (!g.State.Done && !z.Restart) return; // still running and set to ignore
                 if (!OwnBox(g.Zone) && OwnBox(z)) g.Zone = z;
-                g.State.Start(z.Seconds);
+                g.State.Start(Secs(z.ItemKey, z.Seconds));
                 EnsureBoxes(g);
                 return;
             }
             g = new Group();
             g.Key = z.ItemKey;
             g.Zone = z;
-            g.State.Start(z.Seconds);
+            g.State.Start(Secs(z.ItemKey, z.Seconds));
             running[g.Key] = g;
             EnsureBoxes(g);
         }
@@ -3562,10 +3643,11 @@ namespace TibiaTimers
             bool own = OwnBox(g.Zone);
             if (own && (g.Main == null || g.Main.IsDisposed)) g.Main = NewBox(g.Zone, g.State, null, false);
             if (!own && g.Main != null && !g.Main.IsDisposed) { g.Main.Close(); g.Main = null; }
-            g.Copies.RemoveAll(c => c.IsDisposed || !settings.Extras.Contains(c.Extra));
+            foreach (TimerWindow c in g.Copies) if (!c.IsDisposed && c.Extra.Off) c.Close();
+            g.Copies.RemoveAll(c => c.IsDisposed || !settings.Extras.Contains(c.Extra) || c.Extra.Off);
             foreach (Extra ex in settings.Extras)
             {
-                if (Extra.Canon(ex.Name) != Extra.Canon(g.Key)) continue;
+                if (ex.Off || Extra.Canon(ex.Name) != Extra.Canon(g.Key)) continue;
                 CloseIdle(ex); // the tracker becomes the running timer
                 bool has = false;
                 foreach (TimerWindow c in g.Copies) if (c.Extra == ex) has = true;
@@ -3614,6 +3696,11 @@ namespace TibiaTimers
             keep.Checked = keepOn;
             m.Items.Add(keep);
             act[keep] = () => SetKeepAtZero(key, !keepOn);
+            ToolStripMenuItem own = new ToolStripMenuItem("Change cooldown time..." + (HasOwnTime(key) ? "  (yours: " + Zone.TimeText(Secs(key, 0)) + ")" : ""));
+            m.Items.Add(own);
+            DbEntry de0 = GameDb.Find(w.Zone.Name);
+            int normal0 = de0 != null ? de0.Shown : w.Zone.Seconds;
+            act[own] = () => AskOwnTime(key, normal0, null);
             bool muted = IsMuted(key);
             ToolStripMenuItem snd = new ToolStripMenuItem("Sound for this timer");
             snd.Checked = !muted;

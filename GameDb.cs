@@ -261,10 +261,19 @@ namespace TibiaTimers
         readonly Dictionary<string, DateTime> own = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         readonly Dictionary<string, DateTime> group = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
 
+        public static Func<string, int> OwnTime; // your own cooldown time (0 = none)
+
         public static void Info(string name, int shownSeconds, bool isSpell, out int cd, out string grp, out int grpCd)
         {
             DbEntry e = GameDb.Find(name);
-            if (e != null) { cd = Math.Max(1, e.Cooldown); grp = e.Group; grpCd = e.GroupCd; return; }
+            int own = OwnTime != null ? OwnTime(name) : 0;
+            if (e != null)
+            {
+                cd = Math.Max(1, e.IsSpell && own > 0 ? own : e.Cooldown);
+                grp = e.Group; grpCd = e.GroupCd;
+                return;
+            }
+            if (own > 0 && isSpell) { cd = own; grp = ""; grpCd = 0; return; }
             cd = isSpell ? Math.Max(1, shownSeconds) : 1; // unknown item: just the use delay
             grp = ""; grpCd = 0;
         }
