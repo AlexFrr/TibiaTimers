@@ -19,7 +19,7 @@ $extra = @(
   'Fireball Rune','Stalagmite Rune','Soulfire Rune','Energy Wall Rune','Fire Wall Rune','Poison Wall Rune',
   'Destroy Field Rune','Disintegrate Rune','Convince Creature Rune','Chameleon Rune','Animate Dead Rune',
   'Cure Poison Rune','Light Magic Missile Rune','Poison Bomb Rune','Energy Field Rune','Fire Field Rune',
-  'Holy Missile Rune','Avalanche','Sudden Death','Magic Wall','Mana Shield',
+  'Holy Missile Rune','Avalanche','Sudden Death','Magic Wall',
   'Stealth Ring','Might Ring','Energy Ring','Time Ring','Life Ring','Ring of Healing','Dwarven Ring','Sword Ring',
   'Club Ring','Axe Ring','Power Ring','Prismatic Ring','Ring of Blue Plasma','Ring of Green Plasma','Ring of Red Plasma',
   'Stone Skin Amulet','Amulet of Loss','Gill Necklace','Prismatic Necklace','Magma Amulet','Lightning Pendant',
@@ -98,10 +98,10 @@ foreach ($n in $names) {
             foreach ($hit in $r.query.search) {
                 $t = $hit.title
                 if ($t -notmatch '\.(gif|png)$') { continue }
-                $tl = $t.ToLowerInvariant()
-                $all = $true
-                foreach ($w in $words) { if (-not $tl.Contains($w)) { $all = $false } }
-                if (-not $all) { continue }
+                # only the same name (maybe with "Icon"/"Spell" added) - never a different thing that shares a word
+                $base = ($t -replace '^File:', '' -replace '\.(gif|png)$', '').ToLowerInvariant() -replace '_', ' '
+                $base = ($base -replace ' (icon|spell)$', '').Trim()
+                if ($base -ne $n.ToLowerInvariant()) { continue }
                 $u = File-Url $t
                 if ($u -and (Save-Url $u $file)) { $done = $true; Write-Host "  $n -> $t"; break }
             }
