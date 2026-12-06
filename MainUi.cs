@@ -487,8 +487,27 @@ namespace TibiaTimers
                 pick.Click += (s, e) => app.OpenSetupPick();
                 FlatBtn keyOnly = new FlatBtn("Add key-only timer", false);
                 keyOnly.Click += (s, e) => { app.AddKeyOnly(this); RefreshPage(); };
-                r.Controls.Add(setup); r.Controls.Add(pick); r.Controls.Add(keyOnly);
+                FlatBtn track = new FlatBtn("Track a spell / item", false);
+                track.Click += (s, e) =>
+                {
+                    string n = InputForm.Ask("Track a spell / item",
+                        "Name or spell words, e.g. \"exori gran ico\" or \"Bullseye Potion\".\n\n" +
+                        "A box stays on screen and shows the cooldown whenever you use it through a slot, hotkey or multi action you set up here. 0:00 = ready.",
+                        "", GameDb.Suggestions());
+                    if (n.Trim().Length == 0) return;
+                    app.AddTracker(n);
+                    RefreshPage();
+                };
+                r.Controls.Add(setup); r.Controls.Add(pick); r.Controls.Add(keyOnly); r.Controls.Add(track);
                 f.Controls.Add(r);
+
+                // trackers
+                List<Extra> trackers = app.settings.Extras.FindAll(x => x.Track);
+                if (trackers.Count > 0)
+                {
+                    f.Controls.Add(Section("Tracked spells / items  (" + trackers.Count + ")"));
+                    foreach (Extra tx in trackers) f.Controls.Add(TrackerRow(tx));
+                }
 
                 List<Zone> zones = app.settings.Zones;
                 f.Controls.Add(Section("Your timers  (" + zones.Count + ")" + "   -   profile: " + app.settings.Active));
@@ -498,6 +517,52 @@ namespace TibiaTimers
                     return;
                 }
                 foreach (Zone z in zones) f.Controls.Add(TimerRow(z));
+            }
+
+            Control TrackerRow(Extra ex)
+            {
+                Panel p = new Panel();
+                p.Size = new Size(660, 52);
+                p.BackColor = Theme.Card;
+                p.Margin = new Padding(0, 0, 0, 6);
+                Bitmap icon = Wiki.CachedImage(ex.Name);
+                DbEntry de = GameDb.Find(ex.Name);
+                bool covered = false; // is it used by any slot / hotkey / multi action?
+                string k = Extra.Canon(ex.Name);
+                foreach (Zone z in app.settings.Zones)
+                {
+                    if (z.Disabled) continue;
+                    if (!z.Multi && Extra.Canon(z.Name) == k) covered = true;
+                    if (z.Multi) foreach (Zone.MultiAction a in z.ActionList) if (Extra.Canon(a.Name) == k) covered = true;
+                }
+                p.Paint += (s, e) =>
+                {
+                    Graphics g = e.Graphics;
+                    g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    if (icon != null) g.DrawImage(icon, new Rectangle(12, 10, 32, 32));
+                    else using (SolidBrush b = new SolidBrush(Theme.Border)) g.FillRectangle(b, 12, 10, 32, 32);
+                    TextRenderer.DrawText(g, ex.Name, Theme.F(10.5f, FontStyle.Bold), new Point(56, 6), Theme.Text);
+                    string sub = (de != null ? "cooldown " + Zone.TimeText(de.Shown) : "unknown cooldown") + "   \u00B7   " +
+                                 (covered ? "used by your slots / hotkeys" : "not on any slot or hotkey yet - it can't start");
+                    TextRenderer.DrawText(g, sub, Theme.F(9f), new Point(56, 28), covered ? Theme.Muted : Theme.Accent);
+                    TextRenderer.DrawText(g, "always show", Theme.F(8.5f), new Point(p.Width - 140, 18), Theme.Muted);
+                };
+                p.Disposed += (s, e) => { if (icon != null) icon.Dispose(); };
+
+                FlatBtn del = new FlatBtn("Remove", false);
+                del.MinimumSize = new Size(0, 30);
+                del.Location = new Point(p.Width - 240, 11);
+                del.Click += (s, e) => { app.settings.Extras.Remove(ex); app.settings.Save(); RefreshPage(); };
+                p.Controls.Add(del);
+
+                Toggle on = new Toggle("", ex.Always, null);
+                on.Size = new Size(46, 34);
+                on.Location = new Point(p.Width - 52, 9);
+                on.BackColor = Theme.Card;
+                on.CheckedChanged += (s, e) => { ex.Always = on.Checked; app.settings.Save(); };
+                p.Controls.Add(on);
+                return p;
             }
 
             Control TimerRow(Zone z)

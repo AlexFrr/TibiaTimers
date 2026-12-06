@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.8.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.9.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,10 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.9.0",
+                "New: track a spell or item. Timers page > 'Track a spell / item', type e.g. 'exori gran ico'. A box stays on screen showing its cooldown, and 0:00 when it's ready.",
+                "It counts down whenever you use that spell/item through any slot, hotkey or multi action you set up - also when it was the 2nd or 3rd action of a multi action.",
+                "Ctrl + right-click a tracker: 'Always show' on/off (off = only while on cooldown), remove, duplicate. Ctrl + drag to move, it docks like the other timers." },
             new string[] { "1.8.5",
                 "New: on/off switch at the end of every timer in the Timers list. Switched-off timers are kept with all their settings but ignore clicks and keys until you switch them on again." },
             new string[] { "1.8.4",
@@ -668,6 +672,8 @@ namespace TibiaTimers
                                 Extra ex = new Extra();
                                 ex.Name = f[1]; ex.X = x; ex.Y = y; ex.H = h;
                                 if (f.Length > 5 && f[5].Length > 0) ex.Id = f[5];
+                                if (f.Length > 6) ex.Track = f[6] == "1";
+                                if (f.Length > 7) ex.Always = f[7] == "1";
                                 s.ProfileExtras(f[0]).Add(ex);
                             }
                         }
@@ -725,7 +731,7 @@ namespace TibiaTimers
                     lines.Add("Profile=" + pn);
                     foreach (Zone z in ProfileZones(pn)) lines.Add("PZone=" + pn + "\t" + z.Serialize());
                     foreach (Extra ex in ProfileExtras(pn))
-                        lines.Add("PExtra=" + pn + "\t" + CleanName(ex.Name) + "\t" + ex.X + "\t" + ex.Y + "\t" + ex.H + "\t" + ex.Id);
+                        lines.Add("PExtra=" + pn + "\t" + CleanName(ex.Name) + "\t" + ex.X + "\t" + ex.Y + "\t" + ex.H + "\t" + ex.Id + "\t" + (ex.Track ? "1" : "0") + "\t" + (ex.Always ? "1" : "0"));
                     foreach (Dock d in ProfileDocks(pn))
                         if (d.Members.Count > 1)
                             lines.Add("PDock=" + pn + "\t" + d.Id + "\t" + d.X + "\t" + d.Y + "\t" + d.H + "\t" + string.Join(",", d.Members.ToArray()));
@@ -1399,6 +1405,16 @@ namespace TibiaTimers
         public string Name;
         public int X, Y;   // relative to Tibia's game area
         public int H;      // box height (0 = default)
+        public bool Track;  // made with "Track a spell / item" (listed on the Timers page)
+        public bool Always; // always on screen, shows 0:00 when the spell/item is ready
+
+        // spell words / names in any case -> one key ("exori gran ico" and "Annihilation" are the same)
+        public static string Canon(string name)
+        {
+            string n = (name ?? "").Trim();
+            DbEntry e = n.Length > 0 ? GameDb.Find(n) : null;
+            return (e != null ? e.Name : n).ToLowerInvariant();
+        }
     }
 
     class TimerWindow : Form
@@ -2639,8 +2655,21 @@ namespace TibiaTimers
 
         public static string Ask(string title, string text, string value)
         {
+            return Ask(title, text, value, null);
+        }
+
+        public static string Ask(string title, string text, string value, string[] suggestions)
+        {
             using (InputForm f = new InputForm(title, text, value))
+            {
+                if (suggestions != null)
+                {
+                    f.box.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+                    f.box.AutoCompleteSource = AutoCompleteSource.CustomSource;
+                    f.box.AutoCompleteCustomSource.AddRange(suggestions);
+                }
                 return f.ShowDialog() == DialogResult.OK ? f.box.Text : "";
+            }
         }
 
         InputForm(string title, string text, string value)
@@ -2947,6 +2976,7 @@ namespace TibiaTimers
             if (finished != null) foreach (string k in finished) running.Remove(k);
 
             // docked columns first (only the visible members, no gaps), then everything else
+            UpdateIdle();
             List<TimerWindow> wins = AllWindows();
             HashSet<TimerWindow> placed = new HashSet<TimerWindow>();
             if (!client.IsEmpty)
@@ -3079,7 +3109,77 @@ namespace TibiaTimers
             List<TimerWindow> l = new List<TimerWindow>();
             foreach (Group g in running.Values) l.AddRange(g.Windows);
             foreach (TimerWindow pv in previews) if (!pv.IsDisposed) l.Add(pv);
+            foreach (TimerWindow iw in idle.Values) if (!iw.IsDisposed) l.Add(iw);
             return l;
+        }
+
+        // ---- trackers: boxes that are always on screen, 0:00 = ready ----
+        readonly Dictionary<Extra, TimerWindow> idle = new Dictionary<Extra, TimerWindow>();
+        static readonly TimerState readyState = MakeReady();
+
+        static TimerState MakeReady()
+        {
+            TimerState t = new TimerState();
+            t.Done = true;
+            t.DoneUtc = DateTime.UtcNow.AddDays(-1);
+            return t;
+        }
+
+        void CloseIdle(Extra ex)
+        {
+            TimerWindow w;
+            if (idle.TryGetValue(ex, out w)) { if (!w.IsDisposed) w.Close(); idle.Remove(ex); }
+        }
+
+        static Zone TrackZone(Extra ex)
+        {
+            Zone z = new Zone();
+            z.Id = "track:" + ex.Id;
+            DbEntry e = GameDb.Find(ex.Name);
+            z.Name = e != null ? e.Name : ex.Name.Trim();
+            z.Seconds = e != null ? e.Shown : 0;
+            if (e != null && e.IsSpell) z.Kind = "spell";
+            z.KeyOnly = true; z.OnClick = false;
+            return z;
+        }
+
+        bool RunningFor(Extra ex)
+        {
+            string k = Extra.Canon(ex.Name);
+            foreach (Group g in running.Values) if (Extra.Canon(g.Key) == k) return true;
+            return false;
+        }
+
+        // called every tick: trackers that aren't counting down show their "ready" box
+        void UpdateIdle()
+        {
+            List<Extra> gone = new List<Extra>();
+            foreach (Extra ex in idle.Keys)
+                if (!ex.Always || !settings.Extras.Contains(ex) || RunningFor(ex) || moveMode || idle[ex].IsDisposed) gone.Add(ex);
+            foreach (Extra ex in gone) CloseIdle(ex);
+            if (moveMode) return;
+            foreach (Extra ex in settings.Extras)
+                if (ex.Always && !idle.ContainsKey(ex) && !RunningFor(ex))
+                    idle[ex] = NewBox(TrackZone(ex), readyState, ex, false);
+        }
+
+        public void AddTracker(string name)
+        {
+            name = (name ?? "").Trim();
+            if (name.Length == 0) return;
+            DbEntry e = GameDb.Find(name);
+            Rectangle client = TibiaWindow.ClientArea(tibiaHwnd);
+            Size cs = client.IsEmpty ? new Size(1280, 720) : client.Size;
+            int n = 0;
+            foreach (Extra o in settings.Extras) if (o.Track) n++;
+            Extra ex = new Extra();
+            ex.Name = e != null ? e.Name : name;
+            ex.Track = true; ex.Always = true;
+            ex.X = cs.Width / 2 + 80; ex.Y = 60 + (n % 12) * 44;
+            settings.Extras.Add(ex);
+            settings.Save();
+            Toast.Popup("Tracking " + ex.Name + (e != null ? " (" + Zone.TimeText(e.Shown) + ")" : "") +
+                ".\nIt starts when you use it with a slot, hotkey or multi action set up in TibiaTimers.\nHold Ctrl and drag the box where you want it.", false);
         }
 
         bool KeepAtZero(string key)
@@ -3277,7 +3377,7 @@ namespace TibiaTimers
                 foreach (Zone z in settings.Zones) { Zone c = z.Clone(); c.Id = Guid.NewGuid().ToString("N"); list.Add(c); }
                 foreach (Extra ex in settings.Extras)
                 {
-                    Extra c = new Extra(); c.Name = ex.Name; c.X = ex.X; c.Y = ex.Y; c.H = ex.H;
+                    Extra c = new Extra(); c.Name = ex.Name; c.X = ex.X; c.Y = ex.Y; c.H = ex.H; c.Track = ex.Track; c.Always = ex.Always;
                     settings.ProfileExtras(name).Add(c);
                 }
             }
@@ -3422,7 +3522,8 @@ namespace TibiaTimers
             g.Copies.RemoveAll(c => c.IsDisposed || !settings.Extras.Contains(c.Extra));
             foreach (Extra ex in settings.Extras)
             {
-                if (ex.Name.Trim().ToLowerInvariant() != g.Key) continue;
+                if (Extra.Canon(ex.Name) != Extra.Canon(g.Key)) continue;
+                CloseIdle(ex); // the tracker becomes the running timer
                 bool has = false;
                 foreach (TimerWindow c in g.Copies) if (c.Extra == ex) has = true;
                 if (!has) g.Copies.Add(NewBox(g.Zone, g.State, ex, false));
@@ -3445,6 +3546,8 @@ namespace TibiaTimers
         void StopAll()
         {
             foreach (Group g in running.Values) g.CloseAll();
+            foreach (TimerWindow iw in idle.Values) if (!iw.IsDisposed) iw.Close();
+            idle.Clear();
             running.Clear();
         }
 
@@ -3468,6 +3571,15 @@ namespace TibiaTimers
             keep.Checked = keepOn;
             m.Items.Add(keep);
             act[keep] = () => SetKeepAtZero(key, !keepOn);
+            if (w.Extra != null)
+            {
+                Extra ex = w.Extra;
+                bool tr = ex.Always;
+                ToolStripMenuItem always = new ToolStripMenuItem("Always show (0:00 when ready)");
+                always.Checked = tr;
+                m.Items.Add(always);
+                act[always] = () => { ex.Always = !tr; settings.Save(); RefreshMain(); };
+            }
             add("Duplicate this timer box", () => DuplicateBox(w));
             add("Remove this timer box", () => RemoveBox(w));
             if (DockOf(w) != null) add("Undock", () => Undock(w, true));
@@ -3524,12 +3636,13 @@ namespace TibiaTimers
             {
                 settings.Extras.Remove(w.Extra);
                 settings.Save();
+                CloseIdle(w.Extra);
                 w.Close();
                 return;
             }
             // the box next to the slot
             bool hasCopies = false;
-            foreach (Extra ex in settings.Extras) if (ex.Name.Trim().ToLowerInvariant() == w.Zone.ItemKey) hasCopies = true;
+            foreach (Extra ex in settings.Extras) if (Extra.Canon(ex.Name) == Extra.Canon(w.Zone.ItemKey)) hasCopies = true;
             if (!hasCopies && MessageBox.Show("This is the only box for \"" + w.Zone.Name + "\".\n\nHide it? The timer still runs, you just won't see it.\n" +
                     "To get it back: set up timers, click the slot, tick 'Show the timer box next to this slot'.",
                     "TibiaTimers", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
