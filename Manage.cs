@@ -15,6 +15,7 @@ namespace TibiaTimers
         public static bool ShowName = false;
         public static Color BarColor = Color.FromArgb(232, 178, 54);
         public static bool WikiImages = true;
+        public static bool DrainRight = false;
     }
 
     // Combo with Windows sounds / no sound / your own file + Test button

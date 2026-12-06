@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.11.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.12.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.12.0",
+                "New in Appearance: choose which way the countdown bar runs out - towards the left (as before) or towards the right." },
             new string[] { "1.11.1",
                 "Docked timers are all the same size now - a spell with a long cooldown (e.g. 1:00:00) no longer makes its box wider than the rest.",
                 "Resizing a docked timer (Alt + drag) resizes the whole column live while you drag, not only after you let go." },
@@ -572,6 +574,7 @@ namespace TibiaTimers
         public int BoxOpacity = 93;
         public bool ShowIcon = true, ShowName = false;
         public int BarColor = Color.FromArgb(232, 178, 54).ToArgb();
+        public bool DrainRight = false; // bar empties towards the right (default: towards the left)
         public bool WikiImages = true;
         public List<string> MuteKeys = new List<string>(); // timers (by name) that make no sound
         public Dictionary<string, int> CdOverride = new Dictionary<string, int>(); // your own cooldown times (by name)
@@ -708,6 +711,7 @@ namespace TibiaTimers
                         else if (key == "ShowName") s.ShowName = val.Trim() == "1";
                         else if (key == "BarColor") { int n; if (int.TryParse(val.Trim(), out n)) s.BarColor = n; }
                         else if (key == "WikiImages") s.WikiImages = val.Trim() == "1";
+                        else if (key == "DrainRight") s.DrainRight = val.Trim() == "1";
                         else if (key == "KeepAll") s.KeepAll = val.Trim() == "1";
                         else if (key == "CdOverride")
                         {
@@ -752,6 +756,7 @@ namespace TibiaTimers
                 lines.Add("ShowIcon=" + (ShowIcon ? "1" : "0"));
                 lines.Add("ShowName=" + (ShowName ? "1" : "0"));
                 lines.Add("BarColor=" + BarColor);
+                lines.Add("DrainRight=" + (DrainRight ? "1" : "0"));
                 lines.Add("WikiImages=" + (WikiImages ? "1" : "0"));
                 lines.Add("KeepAll=" + (KeepAll ? "1" : "0"));
                 lines.Add("MuteKeys=" + string.Join("|", MuteKeys.ToArray()));
@@ -1631,7 +1636,10 @@ namespace TibiaTimers
             // compact box with countdown bar: the colour drains from right to left towards black
             if (boxbar && showProgress)
                 using (SolidBrush fb = new SolidBrush(Color.FromArgb(215, accent)))
-                    g.FillRectangle(fb, 0, 0, (int)Math.Round(w * frac), h);
+                {
+                    int bw = (int)Math.Round(w * frac);
+                    g.FillRectangle(fb, Look.DrainRight ? w - bw : 0, 0, bw, h);
+                }
 
             int x = 4;
             if (Look.ShowIcon)
@@ -1656,7 +1664,10 @@ namespace TibiaTimers
                 {
                     if (showProgress)
                         using (SolidBrush fb = new SolidBrush(Color.FromArgb(110, accent)))
-                            g.FillRectangle(fb, x, 2, (int)((w - x - 2) * frac), h - 4);
+                        {
+                            int full = w - x - 2, bw = (int)(full * frac);
+                            g.FillRectangle(fb, Look.DrainRight ? x + full - bw : x, 2, bw, h - 4);
+                        }
                     g.DrawString(name, font, Brushes.White, x + 4, (h - ts.Height) / 2f);
                     g.DrawString(time, font, tb, w - ts.Width - 6, (h - ts.Height) / 2f);
                 }
@@ -1673,7 +1684,10 @@ namespace TibiaTimers
                     g.DrawString(time, font, tb, x + 2, (h - ts.Height) / 2f);
                     if (showProgress && !boxbar)
                         using (SolidBrush pb = new SolidBrush(accent))
-                            g.FillRectangle(pb, x, h - 3, (int)((w - x) * frac), 3);
+                        {
+                            int full = w - x, bw = (int)(full * frac);
+                            g.FillRectangle(pb, Look.DrainRight ? x + full - bw : x, h - 3, bw, 3);
+                        }
                 }
             }
 
@@ -3407,6 +3421,7 @@ namespace TibiaTimers
             Look.ShowName = settings.ShowName;
             Look.BarColor = Color.FromArgb(settings.BarColor);
             Look.WikiImages = settings.WikiImages;
+            Look.DrainRight = settings.DrainRight;
             CurrentVolume = settings.Volume;
         }
 

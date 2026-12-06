@@ -959,6 +959,15 @@ namespace TibiaTimers
                 prev.Disposed += (s, e) => { if (sample != null) sample.Dispose(); };
                 f.Controls.Add(prev);
 
+                f.Controls.Add(Section("Bar runs out towards"));
+                FlowLayoutPanel dr = Row();
+                FlatBtn toLeft = new FlatBtn("\u25C0\u25C0  the left", !st.DrainRight);
+                toLeft.Click += (s, e) => { st.DrainRight = false; LookChanged(prev); RefreshPage(); };
+                FlatBtn toRight = new FlatBtn("the right  \u25B6\u25B6", st.DrainRight);
+                toRight.Click += (s, e) => { st.DrainRight = true; LookChanged(prev); RefreshPage(); };
+                dr.Controls.Add(toLeft); dr.Controls.Add(toRight);
+                f.Controls.Add(dr);
+
                 f.Controls.Add(Section("Bar colour"));
                 FlowLayoutPanel cr = Row();
                 Color[] swatches = { Color.FromArgb(232, 178, 54), Color.FromArgb(242, 140, 40), Color.FromArgb(230, 70, 60), Color.FromArgb(80, 200, 120),
