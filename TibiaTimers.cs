@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.9.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.10.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.10.0",
+                "Sound on/off for each timer: Ctrl + right-click a timer box > 'Sound for this timer', or the speaker button in the Timers list.",
+                "Timers page redesigned: clean cards with the picture, name and small tags (time, hotkey like SF7, spell/item), icon buttons for sound / test / edit / delete and an on/off switch. Long text is cut neatly instead of running into the buttons; multi actions show each action with its picture." },
             new string[] { "1.9.5",
                 "Salvation picture added; pictures are now kept with the source code, so they can't go missing again when TibiaWiki is slow." },
             new string[] { "1.9.4",
@@ -564,6 +567,7 @@ namespace TibiaTimers
         public bool ShowIcon = true, ShowName = false;
         public int BarColor = Color.FromArgb(232, 178, 54).ToArgb();
         public bool WikiImages = true;
+        public List<string> MuteKeys = new List<string>(); // timers (by name) that make no sound
         public bool KeepAll = false;                       // every timer stays at 0:00 until used again
         public List<string> KeepKeys = new List<string>(); // timers (by name) that stay at 0:00, set by right-click
         public bool HideAll = false;
@@ -697,6 +701,7 @@ namespace TibiaTimers
                         else if (key == "BarColor") { int n; if (int.TryParse(val.Trim(), out n)) s.BarColor = n; }
                         else if (key == "WikiImages") s.WikiImages = val.Trim() == "1";
                         else if (key == "KeepAll") s.KeepAll = val.Trim() == "1";
+                        else if (key == "MuteKeys") { foreach (string k in val.Split('|')) if (k.Trim().Length > 0) s.MuteKeys.Add(k.Trim()); }
                         else if (key == "KeepKeys") { foreach (string k in val.Split('|')) if (k.Trim().Length > 0) s.KeepKeys.Add(k.Trim()); }
                         else if (key == "HideAll") s.HideAll = val.Trim() == "1";
                         else if (key == "HideKey") { int n; if (int.TryParse(val.Trim(), out n)) s.HideKey = (Keys)n; }
@@ -732,6 +737,7 @@ namespace TibiaTimers
                 lines.Add("BarColor=" + BarColor);
                 lines.Add("WikiImages=" + (WikiImages ? "1" : "0"));
                 lines.Add("KeepAll=" + (KeepAll ? "1" : "0"));
+                lines.Add("MuteKeys=" + string.Join("|", MuteKeys.ToArray()));
                 lines.Add("KeepKeys=" + string.Join("|", KeepKeys.ToArray()));
                 lines.Add("HideAll=" + (HideAll ? "1" : "0"));
                 lines.Add("HideKey=" + (int)HideKey);
@@ -2964,7 +2970,7 @@ namespace TibiaTimers
                 if (!g.State.Done && !g.State.Paused)
                 {
                     int left = g.State.Remaining;
-                    bool seen = g.Windows.Count > 0; // silent groups (switched-off slot, no tracker) make no sound
+                    bool seen = g.Windows.Count > 0 && !IsMuted(g.Key); // no sound: muted, or nothing on screen (switched-off slot, no tracker)
                     if (!g.State.Warned && g.Zone.WarnSec > 0 && left <= g.Zone.WarnSec && left > 0)
                     {
                         g.State.Warned = true;
@@ -3192,6 +3198,19 @@ namespace TibiaTimers
             settings.Save();
             Toast.Popup("Tracking " + ex.Name + (e != null ? " (" + Zone.TimeText(e.Shown) + ")" : "") +
                 ".\nIt starts when you use it with a slot, hotkey or multi action set up in TibiaTimers.\nHold Ctrl and drag the box where you want it.", false);
+        }
+
+        public bool IsMuted(string key)
+        {
+            return settings.MuteKeys.Contains(Extra.Canon(key));
+        }
+
+        public void SetMuted(string key, bool muted)
+        {
+            string k = Extra.Canon(key);
+            settings.MuteKeys.Remove(k);
+            if (muted) settings.MuteKeys.Add(k);
+            settings.Save();
         }
 
         bool KeepAtZero(string key)
@@ -3595,6 +3614,11 @@ namespace TibiaTimers
             keep.Checked = keepOn;
             m.Items.Add(keep);
             act[keep] = () => SetKeepAtZero(key, !keepOn);
+            bool muted = IsMuted(key);
+            ToolStripMenuItem snd = new ToolStripMenuItem("Sound for this timer");
+            snd.Checked = !muted;
+            m.Items.Add(snd);
+            act[snd] = () => { SetMuted(key, !muted); Toast.Popup((muted ? "Sound on: " : "Sound off: ") + w.Zone.Name, false); RefreshMain(); };
             if (w.Extra != null)
             {
                 Extra ex = w.Extra;

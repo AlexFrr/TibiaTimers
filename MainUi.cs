@@ -111,6 +111,228 @@ namespace TibiaTimers
         }
     }
 
+    // one row on the Timers page: picture, name, little tags, icon buttons, on/off switch - all drawn by hand
+    class TimerCard : Control
+    {
+        public class Chip { public string Text; public Color Fore; public Bitmap Icon; }
+        public class Btn
+        {
+            public string Glyph, Fallback, Tip;
+            public Action Click;
+            public bool Active = true;   // e.g. sound on
+            public bool Danger;
+            public Rectangle Box;
+        }
+
+        public Bitmap Picture;
+        public string Title = "", Tag = "";
+        public readonly List<Chip> Chips = new List<Chip>();
+        public readonly List<Btn> Buttons = new List<Btn>();
+        public bool HasSwitch, SwitchOn = true;
+        public string SwitchTip = "On / off";
+        public Action<bool> Switched;
+        public bool Dim;
+
+        readonly ToolTip tip = new ToolTip();
+        Btn hot;
+        bool hotSwitch, hover;
+        Rectangle switchBox;
+
+        public TimerCard()
+        {
+            Size = new Size(690, 66);
+            Margin = new Padding(0, 0, 0, 8);
+            Cursor = Cursors.Default;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            tip.InitialDelay = 300;
+        }
+
+        public Btn AddButton(string glyph, string fallback, string tipText, Action click)
+        {
+            Btn b = new Btn(); b.Glyph = glyph; b.Fallback = fallback; b.Tip = tipText; b.Click = click;
+            Buttons.Add(b);
+            return b;
+        }
+
+        public void AddChip(string text, Color fore, Bitmap icon)
+        {
+            Chip c = new Chip(); c.Text = text; c.Fore = fore; c.Icon = icon;
+            Chips.Add(c);
+        }
+
+        void Layout2()
+        {
+            int x = Width - 14;
+            if (HasSwitch) { switchBox = new Rectangle(x - 44, (Height - 22) / 2, 44, 22); x -= 44 + 14; }
+            else switchBox = Rectangle.Empty;
+            for (int i = Buttons.Count - 1; i >= 0; i--)
+            {
+                Buttons[i].Box = new Rectangle(x - 34, (Height - 34) / 2, 34, 34);
+                x -= 34 + 4;
+            }
+        }
+
+        int TextRight()
+        {
+            Layout2();
+            int r = Width - 14;
+            if (Buttons.Count > 0) r = Buttons[0].Box.X;
+            else if (HasSwitch) r = switchBox.X;
+            return r - 12;
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Parent != null ? Parent.BackColor : Theme.Bg);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            Layout2();
+
+            // card
+            using (GraphicsPath p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 10))
+            {
+                using (SolidBrush b = new SolidBrush(hover ? Theme.CardHover : Theme.Card)) g.FillPath(b, p);
+                using (Pen pen = new Pen(Theme.Border)) g.DrawPath(pen, p);
+            }
+
+            // picture on a dark tile
+            Rectangle tile = new Rectangle(12, (Height - 44) / 2, 44, 44);
+            using (GraphicsPath tp = Theme.Round(tile, 8))
+            using (SolidBrush tb = new SolidBrush(Color.FromArgb(22, 22, 26))) g.FillPath(tb, tp);
+            if (Picture != null)
+            {
+                g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                g.PixelOffsetMode = PixelOffsetMode.Half;
+                int sz = Picture.Width <= 40 && Picture.Height <= 40 ? 32 : 40;
+                g.DrawImage(Picture, new Rectangle(tile.X + (44 - sz) / 2, tile.Y + (44 - sz) / 2, sz, sz));
+                g.PixelOffsetMode = PixelOffsetMode.Default;
+            }
+            else if (Theme.IconFont.Length > 0)
+                using (Font f = new Font(Theme.IconFont, 14f))
+                    TextRenderer.DrawText(g, "", f, tile, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+
+            int tx = 70, right = TextRight();
+            TextFormatFlags one = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.VerticalCenter;
+
+            // title + small tag (e.g. "OFF")
+            using (Font tf = Theme.F(10.5f, FontStyle.Bold))
+            {
+                int tagW = 0;
+                if (Tag.Length > 0) tagW = TextRenderer.MeasureText(Tag, Theme.F(7.5f, FontStyle.Bold)).Width + 14;
+                int maxTitle = Math.Max(40, right - tx - tagW);
+                Size ts = TextRenderer.MeasureText(g, Title, tf, new Size(maxTitle, 24), one);
+                int tw = Math.Min(maxTitle, ts.Width);
+                TextRenderer.DrawText(g, Title, tf, new Rectangle(tx, 8, tw, 24), Dim ? Theme.Muted : Theme.Text, one);
+                if (Tag.Length > 0)
+                {
+                    Rectangle tr = new Rectangle(tx + tw + 6, 12, tagW - 6, 17);
+                    using (GraphicsPath tp = Theme.Round(tr, 8))
+                    using (SolidBrush tb = new SolidBrush(Theme.Border)) g.FillPath(tb, tp);
+                    TextRenderer.DrawText(g, Tag, Theme.F(7.5f, FontStyle.Bold), tr, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                }
+            }
+
+            // chips
+            int cx = tx, cy = 36;
+            using (Font cf = Theme.F(8.5f))
+            {
+                for (int i = 0; i < Chips.Count; i++)
+                {
+                    Chip c = Chips[i];
+                    int iw = c.Icon != null ? 18 : 0;
+                    int w = TextRenderer.MeasureText(c.Text, cf).Width + 12 + iw;
+                    int left = Chips.Count - i - 1;
+                    int reserve = left > 0 ? 34 : 0;
+                    if (cx + w > right - reserve)
+                    {
+                        int room = right - cx;
+                        if (room > 60 && left == 0) w = room; // last one: cut with ...
+                        else
+                        {
+                            string more = "+" + (Chips.Count - i);
+                            Rectangle mr = new Rectangle(cx, cy, TextRenderer.MeasureText(more, cf).Width + 10, 20);
+                            TextRenderer.DrawText(g, more, cf, mr, Theme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                            break;
+                        }
+                    }
+                    Rectangle r = new Rectangle(cx, cy, w, 20);
+                    using (GraphicsPath cp = Theme.Round(r, 10))
+                    using (SolidBrush cb = new SolidBrush(Color.FromArgb(Dim ? 30 : 44, 44, 52))) g.FillPath(cb, cp);
+                    if (c.Icon != null)
+                    {
+                        g.InterpolationMode = InterpolationMode.NearestNeighbor;
+                        g.DrawImage(c.Icon, new Rectangle(r.X + 4, r.Y + 2, 16, 16));
+                    }
+                    TextRenderer.DrawText(g, c.Text, cf, new Rectangle(r.X + 6 + iw, r.Y, r.Width - 10 - iw, r.Height), Dim ? Theme.Muted : c.Fore, one);
+                    cx += w + 6;
+                }
+            }
+
+            // icon buttons
+            foreach (Btn b in Buttons)
+            {
+                bool h = b == hot;
+                if (h)
+                    using (GraphicsPath bp = Theme.Round(b.Box, 8))
+                    using (SolidBrush bb = new SolidBrush(b.Danger ? Color.FromArgb(70, 230, 85, 75) : Theme.Border)) g.FillPath(bb, bp);
+                Color fc = !b.Active ? Color.FromArgb(110, 110, 120) : h && b.Danger ? Theme.Red : Theme.Text;
+                if (Theme.IconFont.Length > 0)
+                    using (Font f = new Font(Theme.IconFont, 11f))
+                        TextRenderer.DrawText(g, b.Glyph, f, b.Box, fc, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                else
+                    TextRenderer.DrawText(g, b.Fallback, Theme.F(9f, FontStyle.Bold), b.Box, fc, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            }
+
+            // on/off switch
+            if (HasSwitch)
+            {
+                using (GraphicsPath sp = Theme.Round(switchBox, 11))
+                using (SolidBrush sb = new SolidBrush(SwitchOn ? Theme.Accent : Theme.Border)) g.FillPath(sb, sp);
+                int kx = SwitchOn ? switchBox.Right - 19 : switchBox.X + 3;
+                using (SolidBrush kb = new SolidBrush(Color.White)) g.FillEllipse(kb, kx, switchBox.Y + 3, 16, 16);
+            }
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            Btn now = null;
+            foreach (Btn b in Buttons) if (b.Box.Contains(e.Location)) now = b;
+            bool sw = HasSwitch && switchBox.Contains(e.Location);
+            if (now != hot || sw != hotSwitch)
+            {
+                hot = now; hotSwitch = sw;
+                Cursor = hot != null || sw ? Cursors.Hand : Cursors.Default;
+                tip.SetToolTip(this, hot != null ? hot.Tip : sw ? SwitchTip : null);
+                Invalidate();
+            }
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; hot = null; hotSwitch = false; Invalidate(); }
+
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            base.OnMouseClick(e);
+            if (e.Button != MouseButtons.Left) return;
+            if (HasSwitch && switchBox.Contains(e.Location))
+            {
+                SwitchOn = !SwitchOn;
+                Invalidate();
+                if (Switched != null) Switched(SwitchOn);
+                return;
+            }
+            foreach (Btn b in Buttons)
+                if (b.Box.Contains(e.Location) && b.Click != null) { b.Click(); return; }
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) tip.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
     // dark slider
     class Slider : Control
     {
@@ -479,20 +701,20 @@ namespace TibiaTimers
             // ---------- Timers ----------
             void BuildTimers(FlowLayoutPanel f)
             {
-                f.Controls.Add(Note("Take a screenshot in Tibia, then set up your slots on it. Clicking a slot or pressing its hotkey in Tibia starts the timer next to it."));
+                f.Controls.Add(Note("Take a screenshot in Tibia (End), then set up your slots on it. Clicking a slot or pressing its hotkey in Tibia starts its timer."));
                 FlowLayoutPanel r = Row();
-                FlatBtn setup = new FlatBtn("\u2795  Set up slots from latest screenshot", true);
+                FlatBtn setup = new FlatBtn("➕  Set up slots", true);
                 setup.Click += (s, e) => app.OpenSetup();
                 FlatBtn pick = new FlatBtn("Pick a screenshot...", false);
                 pick.Click += (s, e) => app.OpenSetupPick();
-                FlatBtn keyOnly = new FlatBtn("Add key-only timer", false);
+                FlatBtn keyOnly = new FlatBtn("Key-only timer", false);
                 keyOnly.Click += (s, e) => { app.AddKeyOnly(this); RefreshPage(); };
                 FlatBtn track = new FlatBtn("Track a spell / item", false);
                 track.Click += (s, e) =>
                 {
                     string n = InputForm.Ask("Track a spell / item",
                         "Name or spell words, e.g. \"exori gran ico\" or \"Bullseye Potion\".\n\n" +
-                        "A box stays on screen and shows the cooldown whenever you use it through a slot, hotkey or multi action you set up here. 0:00 = ready.",
+                        "A box stays on screen and shows the cooldown whenever you use it through a slot, hotkey or multi action set up here. 0:00 = ready.",
                         "", GameDb.Suggestions());
                     if (n.Trim().Length == 0) return;
                     app.AddTracker(n);
@@ -501,141 +723,165 @@ namespace TibiaTimers
                 r.Controls.Add(setup); r.Controls.Add(pick); r.Controls.Add(keyOnly); r.Controls.Add(track);
                 f.Controls.Add(r);
 
-                // trackers
                 List<Extra> trackers = app.settings.Extras.FindAll(x => x.Track);
                 if (trackers.Count > 0)
                 {
-                    f.Controls.Add(Section("Tracked spells / items  (" + trackers.Count + ")"));
+                    f.Controls.Add(Section("Tracked spells / items  ·  " + trackers.Count));
                     foreach (Extra tx in trackers) f.Controls.Add(TrackerRow(tx));
                 }
 
                 List<Zone> zones = app.settings.Zones;
-                f.Controls.Add(Section("Your timers  (" + zones.Count + ")" + "   -   profile: " + app.settings.Active));
+                f.Controls.Add(Section("Your slots  ·  " + zones.Count + "   (profile: " + app.settings.Active + ")"));
                 if (zones.Count == 0)
                 {
-                    f.Controls.Add(Note("No timers yet. Press 'Set up slots from latest screenshot' above."));
+                    f.Controls.Add(Note("No timers yet. Press 'Set up slots' above."));
                     return;
                 }
                 foreach (Zone z in zones) f.Controls.Add(TimerRow(z));
             }
 
+            static string TimeShort(int sec)
+            {
+                if (sec <= 0) return "?";
+                return Zone.TimeText(sec);
+            }
+
+            // the hotkey as Tibia shows it: F7, SF7 (Shift), CF7 (Ctrl), AF7 (Alt)
+            static string KeyShort(Zone z)
+            {
+                if (z.Key == Keys.None) return "";
+                string k = z.Key.ToString();
+                if (k.StartsWith("D") && k.Length == 2) k = k.Substring(1);
+                if (k == "Next") k = "PgDn"; else if (k == "Prior") k = "PgUp";
+                string m = "";
+                if ((z.Mods & Keys.Control) != 0) m += "C";
+                if ((z.Mods & Keys.Shift) != 0) m += "S";
+                if ((z.Mods & Keys.Alt) != 0) m += "A";
+                return m + k;
+            }
+
+            TimerCard.Btn SoundButton(TimerCard c, List<string> keys)
+            {
+                bool muted = keys.Count > 0 && keys.TrueForAll(k => app.IsMuted(k));
+                TimerCard.Btn b = c.AddButton(muted ? "" : "", muted ? "x" : "\u266A", muted ? "Sound off - click to turn on" : "Sound on - click to turn off", null);
+                b.Active = !muted;
+                b.Click = () =>
+                {
+                    bool now = !keys.TrueForAll(k => app.IsMuted(k));
+                    foreach (string k in keys) app.SetMuted(k, now);
+                    b.Active = !now;
+                    b.Glyph = now ? "" : "";
+                    b.Fallback = now ? "x" : "\u266A";
+                    b.Tip = now ? "Sound off - click to turn on" : "Sound on - click to turn off";
+                    c.Invalidate();
+                };
+                return b;
+            }
+
             Control TrackerRow(Extra ex)
             {
-                Panel p = new Panel();
-                p.Size = new Size(660, 52);
-                p.BackColor = Theme.Card;
-                p.Margin = new Padding(0, 0, 0, 6);
-                Bitmap icon = Wiki.CachedImage(ex.Name);
+                TimerCard c = new TimerCard();
                 DbEntry de = GameDb.Find(ex.Name);
-                bool covered = false; // is it used by any slot / hotkey / multi action?
+                c.Picture = Wiki.CachedImage(ex.Name);
+                c.Title = ex.Name;
+                bool covered = false; // used by any slot / hotkey / multi action?
                 string k = Extra.Canon(ex.Name);
                 foreach (Zone z in app.settings.Zones)
                 {
-                    if (z.Disabled) continue;
                     if (!z.Multi && Extra.Canon(z.Name) == k) covered = true;
                     if (z.Multi) foreach (Zone.MultiAction a in z.ActionList) if (Extra.Canon(a.Name) == k) covered = true;
                 }
-                p.Paint += (s, e) =>
+                c.AddChip(de != null ? TimeShort(de.Shown) : "unknown cooldown", Theme.Accent, null);
+                if (de != null && de.Words.Length > 0) c.AddChip(de.Words, Theme.Text, null);
+                c.AddChip(ex.Always ? "always on screen" : "only on cooldown", Theme.Muted, null);
+                if (!covered) c.AddChip("not on any slot / hotkey - can't start", Theme.Red, null);
+                SoundButton(c, new List<string> { k });
+                TimerCard.Btn del = c.AddButton("", "X", "Remove this tracker", () =>
                 {
-                    Graphics g = e.Graphics;
-                    g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                    g.PixelOffsetMode = PixelOffsetMode.Half;
-                    if (icon != null) g.DrawImage(icon, new Rectangle(12, 10, 32, 32));
-                    else using (SolidBrush b = new SolidBrush(Theme.Border)) g.FillRectangle(b, 12, 10, 32, 32);
-                    TextRenderer.DrawText(g, ex.Name, Theme.F(10.5f, FontStyle.Bold), new Point(56, 6), Theme.Text);
-                    string sub = (de != null ? "cooldown " + Zone.TimeText(de.Shown) : "unknown cooldown") + "   \u00B7   " +
-                                 (covered ? "used by your slots / hotkeys" : "not on any slot or hotkey yet - it can't start");
-                    TextRenderer.DrawText(g, sub, Theme.F(9f), new Point(56, 28), covered ? Theme.Muted : Theme.Accent);
-                    TextRenderer.DrawText(g, "always show", Theme.F(8.5f), new Point(p.Width - 140, 18), Theme.Muted);
-                };
-                p.Disposed += (s, e) => { if (icon != null) icon.Dispose(); };
-
-                FlatBtn del = new FlatBtn("Remove", false);
-                del.MinimumSize = new Size(0, 30);
-                del.Location = new Point(p.Width - 240, 11);
-                del.Click += (s, e) => { app.settings.Extras.Remove(ex); app.settings.Save(); RefreshPage(); };
-                p.Controls.Add(del);
-
-                Toggle on = new Toggle("", ex.Always, null);
-                on.Size = new Size(46, 34);
-                on.Location = new Point(p.Width - 52, 9);
-                on.BackColor = Theme.Card;
-                on.CheckedChanged += (s, e) => { ex.Always = on.Checked; app.settings.Save(); };
-                p.Controls.Add(on);
-                return p;
+                    app.settings.Extras.Remove(ex); app.settings.Save(); RefreshPage();
+                });
+                del.Danger = true;
+                c.HasSwitch = true;
+                c.SwitchOn = ex.Always;
+                c.SwitchTip = "Always on screen (0:00 when ready) / only while on cooldown";
+                c.Switched = v => { ex.Always = v; app.settings.Save(); RefreshPage(); };
+                c.Disposed += (s, e) => { if (c.Picture != null) c.Picture.Dispose(); };
+                return c;
             }
 
             Control TimerRow(Zone z)
             {
-                Panel p = new Panel();
-                p.Size = new Size(660, 62);
-                p.BackColor = Theme.Card;
-                p.Margin = new Padding(0, 0, 0, 6);
-                Bitmap icon = IconStore.DisplayImage(z);
-                p.Paint += (s, e) =>
-                {
-                    Graphics g = e.Graphics;
-                    g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                    g.PixelOffsetMode = PixelOffsetMode.Half;
-                    if (icon != null)
-                    {
-                        using (SolidBrush bb = new SolidBrush(Color.Black)) g.FillRectangle(bb, 12, 11, 40, 40);
-                        g.DrawImage(icon, new Rectangle(12, 11, 40, 40));
-                    }
-                    else using (SolidBrush b = new SolidBrush(Theme.Border)) g.FillRectangle(b, 12, 11, 40, 40);
-                    TextRenderer.DrawText(g, z.Name + (z.Disabled ? "   (off)" : ""), Theme.F(10.5f, FontStyle.Bold), new Point(64, 10), z.Disabled ? Theme.Muted : Theme.Text);
-                    if (z.Disabled) using (SolidBrush dim = new SolidBrush(Color.FromArgb(150, Theme.Card))) g.FillRectangle(dim, 12, 11, 40, 40);
-                    string by = z.KeyOnly ? "" : (z.OnClick ? "click" : "");
-                    if (z.Key != Keys.None) by += (by.Length > 0 ? " or " : "") + z.KeyName;
-                    string sub = Zone.TimeText(z.Seconds) + "   \u00B7   " + (by.Length > 0 ? by : "no trigger") + "   \u00B7   " +
-                                 (z.IsSpell ? "Spell" : "Item") + (z.KeyOnly ? "   \u00B7   key-only" : "") +
-                                 (z.WarnSec > 0 ? "   \u00B7   warns " + z.WarnSec + "s before" : "");
-                    if (z.Multi)
-                    {
-                        List<string> an = new List<string>();
-                        foreach (Zone.MultiAction ma in z.ActionList) an.Add(ma.Name + " " + Zone.TimeText(ma.Seconds));
-                        sub = "Multi action:  " + (an.Count > 0 ? string.Join("  \u2192  ", an.ToArray()) : "add actions (Edit)") + "   \u00B7   " + (by.Length > 0 ? by : "no trigger");
-                    }
-                    TextRenderer.DrawText(g, sub, Theme.F(9f), new Point(64, 34), Theme.Muted);
-                };
-                p.Disposed += (s, e) => { if (icon != null) icon.Dispose(); };
+                TimerCard c = new TimerCard();
+                c.Picture = z.Multi ? null : IconStore.DisplayImage(z);
+                c.Title = z.Name.Length > 0 ? z.Name : (z.Multi ? "Multi action" : "(no name)");
+                c.Dim = z.Disabled;
+                if (z.Disabled) c.Tag = "OFF";
 
-                FlowLayoutPanel b2 = new FlowLayoutPanel();
-                b2.FlowDirection = FlowDirection.RightToLeft;
-                b2.BackColor = Theme.Card;
-                b2.Size = new Size(260, 40);
-                b2.Location = new Point(p.Width - 322, 14);
+                string key = KeyShort(z);
+                List<string> keys = new List<string>();
+                List<Bitmap> pics = new List<Bitmap>();
+                if (z.Multi)
+                {
+                    List<Zone.MultiAction> acts = z.ActionList;
+                    if (acts.Count > 0)
+                    {
+                        Bitmap first = Wiki.CachedImage(acts[0].Name);
+                        c.Picture = first;
+                        if (z.Name.Length == 0) c.Title = "Multi action";
+                    }
+                    if (key.Length > 0) c.AddChip(key, Theme.Text, null);
+                    else if (z.OnClick) c.AddChip("click", Theme.Text, null);
+                    for (int i = 0; i < acts.Count; i++)
+                    {
+                        Bitmap ic = Wiki.CachedImage(acts[i].Name);
+                        if (ic != null) pics.Add(ic);
+                        c.AddChip((i + 1) + ". " + acts[i].Name + "  " + TimeShort(acts[i].Seconds), Theme.Text, ic);
+                        keys.Add(Extra.Canon(acts[i].Name));
+                    }
+                    if (acts.Count == 0) c.AddChip("no actions yet - press Edit", Theme.Red, null);
+                }
+                else
+                {
+                    c.AddChip(TimeShort(z.Seconds), Theme.Accent, null);
+                    if (key.Length > 0) c.AddChip(key, Theme.Text, null);
+                    if (!z.KeyOnly && z.OnClick) c.AddChip("click", Theme.Text, null);
+                    if (key.Length == 0 && !z.OnClick) c.AddChip("no trigger", Theme.Red, null);
+                    c.AddChip(z.IsSpell ? "Spell" : "Item", Theme.Muted, null);
+                    if (z.KeyOnly) c.AddChip("key only", Theme.Muted, null);
+                    if (z.WarnSec > 0) c.AddChip("warns " + z.WarnSec + "s before", Theme.Muted, null);
+                    keys.Add(Extra.Canon(z.ItemKey));
+                }
 
-                // on / off switch at the end
-                Toggle on = new Toggle("", !z.Disabled, null);
-                on.Size = new Size(46, 34);
-                on.Location = new Point(p.Width - 52, 16);
-                on.BackColor = Theme.Card;
-                on.CheckedChanged += (s, e) =>
+                SoundButton(c, keys);
+                c.AddButton("", ">", "Test: start this timer now", () => { app.Trigger(z); app.lastInput = "Test: " + c.Title; });
+                c.AddButton("", "E", "Edit", () => { app.EditZone(z, this); RefreshPage(); });
+                TimerCard.Btn del = c.AddButton("", "X", "Delete", () =>
                 {
-                    z.Disabled = !on.Checked;
-                    app.settings.Save();
-                    if (z.Disabled) app.StopGroup(z.ItemKey);
-                    p.Invalidate();
-                };
-                p.Controls.Add(on);
-                FlatBtn del = new FlatBtn("Delete", false);
-                del.Click += (s, e) =>
-                {
-                    if (MessageBox.Show(this, "Delete \"" + z.Name + "\"?", "TibiaTimers", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                    if (MessageBox.Show(this, "Delete \"" + c.Title + "\"?", "TibiaTimers", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
                     app.settings.Zones.Remove(z);
                     app.settings.Save();
                     app.RefreshBoxes();
                     RefreshPage();
+                });
+                del.Danger = true;
+                c.HasSwitch = true;
+                c.SwitchOn = !z.Disabled;
+                c.SwitchTip = "On / off. Off: no box of its own, but it still counts for your tracked spells.";
+                c.Switched = v =>
+                {
+                    z.Disabled = !v;
+                    app.settings.Save();
+                    if (z.Disabled) app.StopGroup(z.ItemKey);
+                    c.Dim = z.Disabled;
+                    c.Tag = z.Disabled ? "OFF" : "";
+                    c.Invalidate();
                 };
-                FlatBtn edit = new FlatBtn("Edit", false);
-                edit.Click += (s, e) => { app.EditZone(z, this); RefreshPage(); };
-                FlatBtn test = new FlatBtn("\u25B6 Test", false);
-                test.Click += (s, e) => { app.Trigger(z); app.lastInput = "Test: " + z.Name; };
-                foreach (FlatBtn b in new FlatBtn[] { del, edit, test }) { b.MinimumSize = new Size(0, 30); b.Margin = new Padding(6, 0, 0, 0); }
-                b2.Controls.Add(del); b2.Controls.Add(edit); b2.Controls.Add(test);
-                p.Controls.Add(b2);
-                return p;
+                c.Disposed += (s, e) =>
+                {
+                    if (c.Picture != null && !pics.Contains(c.Picture)) c.Picture.Dispose();
+                    foreach (Bitmap b in pics) b.Dispose();
+                };
+                return c;
             }
 
             // ---------- Appearance ----------
