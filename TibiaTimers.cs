@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.12.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.12.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.12.1",
+                "Bar running out towards the right now mirrors the whole box: the picture sits on the right and the time on the left." },
             new string[] { "1.12.0",
                 "New in Appearance: choose which way the countdown bar runs out - towards the left (as before) or towards the right." },
             new string[] { "1.11.1",
@@ -1641,11 +1643,14 @@ namespace TibiaTimers
                     g.FillRectangle(fb, Look.DrainRight ? w - bw : 0, 0, bw, h);
                 }
 
-            int x = 4;
+            // draining to the right = everything mirrored: picture on the right, text next to it
+            bool mirror = Look.DrainRight;
+            int x = 4;            // left edge of the text area
+            int right = w;        // right edge of the text area
             if (Look.ShowIcon)
             {
-                int pad = 3;
-                Rectangle ir = new Rectangle(pad, pad, h - 2 * pad, h - 2 * pad);
+                int pad = 3, sz = h - 2 * pad;
+                Rectangle ir = new Rectangle(mirror ? w - pad - sz : pad, pad, sz, sz);
                 if (icon != null)
                 {
                     g.InterpolationMode = InterpolationMode.NearestNeighbor;
@@ -1654,39 +1659,66 @@ namespace TibiaTimers
                     g.PixelOffsetMode = PixelOffsetMode.Default;
                 }
                 else using (SolidBrush b = new SolidBrush(Color.FromArgb(60, 60, 66))) g.FillRectangle(b, ir);
-                x = h + 2;
+                if (mirror) { x = 0; right = w - h - 2; }
+                else x = h + 2;
             }
+            else if (mirror) { x = 0; right = w - 4; }
 
             using (SolidBrush tb = new SolidBrush(textColor))
             {
                 SizeF ts = g.MeasureString(time, font);
+                float ty = (h - ts.Height) / 2f;
                 if (Look.Style == "bar")
                 {
                     if (showProgress)
                         using (SolidBrush fb = new SolidBrush(Color.FromArgb(110, accent)))
                         {
-                            int full = w - x - 2, bw = (int)(full * frac);
-                            g.FillRectangle(fb, Look.DrainRight ? x + full - bw : x, 2, bw, h - 4);
+                            int left = mirror ? 2 : x, full = (mirror ? right : w - 2) - left, bw = (int)(full * frac);
+                            g.FillRectangle(fb, mirror ? left + full - bw : left, 2, bw, h - 4);
                         }
-                    g.DrawString(name, font, Brushes.White, x + 4, (h - ts.Height) / 2f);
-                    g.DrawString(time, font, tb, w - ts.Width - 6, (h - ts.Height) / 2f);
+                    SizeF ns = g.MeasureString(name, font);
+                    if (mirror)
+                    {
+                        g.DrawString(name, font, Brushes.White, right - ns.Width - 4, ty);
+                        g.DrawString(time, font, tb, 6, ty);
+                    }
+                    else
+                    {
+                        g.DrawString(name, font, Brushes.White, x + 4, ty);
+                        g.DrawString(time, font, tb, w - ts.Width - 6, ty);
+                    }
                 }
                 else
                 {
+                    float nameX = 0, timeX;
+                    SizeF ns = Look.ShowName ? g.MeasureString(name, font) : SizeF.Empty;
+                    int barL, barR;
+                    if (!mirror)
+                    {
+                        if (Look.ShowName) { nameX = x + 2; x += (int)ns.Width + 8; }
+                        timeX = x + 2;
+                        barL = x; barR = w;
+                    }
+                    else
+                    {
+                        // right to left: [time][name][picture]
+                        float cx = right;
+                        if (Look.ShowName) { nameX = cx - ns.Width - 2; cx = nameX - 6; }
+                        timeX = cx - ts.Width - 2;
+                        barL = 0; barR = (int)Math.Ceiling(timeX + ts.Width + 4);
+                    }
                     if (Look.ShowName)
                     {
-                        SizeF ns = g.MeasureString(name, font);
-                        if (boxbar) g.DrawString(name, font, Brushes.Black, x + 3, (h - ns.Height) / 2f + 1);
-                        g.DrawString(name, font, Brushes.Gainsboro, x + 2, (h - ns.Height) / 2f);
-                        x += (int)ns.Width + 8;
+                        if (boxbar) g.DrawString(name, font, Brushes.Black, nameX + 1, (h - ns.Height) / 2f + 1);
+                        g.DrawString(name, font, Brushes.Gainsboro, nameX, (h - ns.Height) / 2f);
                     }
-                    if (boxbar) g.DrawString(time, font, Brushes.Black, x + 3, (h - ts.Height) / 2f + 1); // shadow, readable on any colour
-                    g.DrawString(time, font, tb, x + 2, (h - ts.Height) / 2f);
+                    if (boxbar) g.DrawString(time, font, Brushes.Black, timeX + 1, ty + 1); // shadow, readable on any colour
+                    g.DrawString(time, font, tb, timeX, ty);
                     if (showProgress && !boxbar)
                         using (SolidBrush pb = new SolidBrush(accent))
                         {
-                            int full = w - x, bw = (int)(full * frac);
-                            g.FillRectangle(pb, Look.DrainRight ? x + full - bw : x, h - 3, bw, 3);
+                            int full = barR - barL, bw = (int)(full * frac);
+                            g.FillRectangle(pb, mirror ? barL + full - bw : barL, h - 3, bw, 3);
                         }
                 }
             }
