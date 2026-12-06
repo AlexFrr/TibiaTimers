@@ -90,6 +90,24 @@ foreach ($n in $names) {
         $u = Page-Url $n
         if ($u -and (Save-Url $u $file)) { $done = $true }
     }
+    if (-not $done) {
+        # last try: search the wiki's files for the name and take the closest picture
+        $r = Get-Retry ('https://tibia.fandom.com/api.php?format=json&action=query&list=search&srnamespace=6&srlimit=10&srsearch=' + [Uri]::EscapeDataString($n)) $null
+        $words = ($n.ToLowerInvariant() -split '[^a-z0-9]+') | Where-Object { $_.Length -gt 0 }
+        if ($r) {
+            foreach ($hit in $r.query.search) {
+                $t = $hit.title
+                if ($t -notmatch '\.(gif|png)$') { continue }
+                $tl = $t.ToLowerInvariant()
+                $all = $true
+                foreach ($w in $words) { if (-not $tl.Contains($w)) { $all = $false } }
+                if (-not $all) { continue }
+                $u = File-Url $t
+                if ($u -and (Save-Url $u $file)) { $done = $true; Write-Host "  $n -> $t"; break }
+            }
+            if (-not $done) { Write-Host ("  " + $n + " search hits: " + (($r.query.search | ForEach-Object { $_.title }) -join ' | ')) }
+        }
+    }
     if ($done) { $ok++ } else { $miss += $n }
 }
 Write-Host "Pictures: $ok downloaded"
