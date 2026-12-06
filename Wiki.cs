@@ -1,6 +1,7 @@
 // TibiaWiki lookup: clean item/spell pictures (transparent background) and durations / cooldowns.
 // Runs on the user's PC, results are cached in the icons folder.
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Globalization;
