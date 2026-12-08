@@ -715,7 +715,7 @@ namespace TibiaTimers
                     string n = InputForm.Ask("Track a spell / item",
                         "Name or spell words, e.g. \"exori gran ico\" or \"Bullseye Potion\".\n\n" +
                         "A box stays on screen and shows the cooldown whenever you use it through a slot, hotkey or multi action set up here. 0:00 = ready.",
-                        "", GameDb.Suggestions());
+                        "", app.TrackSuggestions());
                     if (n.Trim().Length == 0) return;
                     app.AddTracker(n);
                     RefreshPage();
@@ -789,8 +789,13 @@ namespace TibiaTimers
             {
                 TimerCard c = new TimerCard();
                 DbEntry de = GameDb.Find(ex.Name);
-                int normal = de != null ? de.Shown : 0;
+                int normal = app.KnownTime(ex.Name);
                 c.Picture = Wiki.CachedImage(ex.Name);
+                if (c.Picture == null)
+                {
+                    Zone kz = app.KnownZone(ex.Name); // e.g. Rotworm Stew: the picture from your slot
+                    if (kz != null) c.Picture = IconStore.DisplayImage(kz);
+                }
                 c.Title = ex.Name;
                 c.Dim = ex.Off;
                 if (ex.Off) c.Tag = "OFF";

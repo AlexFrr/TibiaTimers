@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.13.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.13.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.13.1",
+                "Track a spell / item now knows everything on your slots and everything TibiaTimers has recognized (e.g. Rotworm Stew): it's suggested while typing and the tracker takes the time and picture from your slot." },
             new string[] { "1.13.0",
                 "The draining colour no longer runs out underneath the picture - you can always see how much is left.",
                 "New in Appearance: picture shape - Square, Round (TibiaTimers' own round version with a ring in your bar colour) or Small." },
@@ -3268,16 +3270,60 @@ namespace TibiaTimers
             if (idle.TryGetValue(ex, out w)) { if (!w.IsDisposed) w.Close(); idle.Remove(ex); }
         }
 
-        static Zone TrackZone(Extra ex)
+        Zone TrackZone(Extra ex)
         {
             Zone z = new Zone();
             z.Id = "track:" + ex.Id;
             DbEntry e = GameDb.Find(ex.Name);
-            z.Name = e != null ? e.Name : ex.Name.Trim();
-            z.Seconds = e != null ? e.Shown : 0; // (your own time is applied when it starts)
-            if (e != null && e.IsSpell) z.Kind = "spell";
+            Zone known = KnownZone(ex.Name); // one of your slots / multi actions with that name
+            z.Name = e != null ? e.Name : known != null ? known.Name : ex.Name.Trim();
+            z.Seconds = e != null ? e.Shown : known != null ? known.Seconds : 0; // (your own time is applied when it starts)
+            if (e != null ? e.IsSpell : known != null && known.IsSpell) z.Kind = "spell";
+            if (known != null) z.Icon = known.Icon; // its picture from your screenshot if TibiaWiki has none built in
             z.KeyOnly = true; z.OnClick = false;
             return z;
+        }
+
+        // a slot (or a multi action) of yours with this name - for things that aren't in the built-in list
+        public Zone KnownZone(string name)
+        {
+            string k = Extra.Canon(name);
+            foreach (Zone z in settings.Zones)
+                if (!z.Multi && Extra.Canon(z.Name) == k) return z;
+            foreach (Zone z in settings.Zones)
+                if (z.Multi)
+                    foreach (Zone.MultiAction a in z.ActionList)
+                        if (Extra.Canon(a.Name) == k)
+                        {
+                            Zone t = new Zone();
+                            t.Name = a.Name; t.Seconds = a.Seconds; t.Kind = a.IsSpell ? "spell" : "item";
+                            LearnedIcon li = IconStore.Find(a.Name);
+                            if (li != null) t.Icon = li.File;
+                            return t;
+                        }
+            return null;
+        }
+
+        // normal cooldown: built-in list, else your slot's time
+        public int KnownTime(string name)
+        {
+            DbEntry e = GameDb.Find(name);
+            if (e != null) return e.Shown;
+            Zone z = KnownZone(name);
+            return z != null ? z.Seconds : 0;
+        }
+
+        // names to suggest for trackers: everything built in + everything on your slots
+        public string[] TrackSuggestions()
+        {
+            List<string> l = new List<string>(GameDb.Suggestions());
+            foreach (Zone z in settings.Zones)
+            {
+                if (!z.Multi && z.Name.Trim().Length > 0 && !l.Contains(z.Name.Trim())) l.Add(z.Name.Trim());
+                if (z.Multi) foreach (Zone.MultiAction a in z.ActionList) if (a.Name.Trim().Length > 0 && !l.Contains(a.Name.Trim())) l.Add(a.Name.Trim());
+            }
+            foreach (LearnedIcon li in IconStore.All) if (li.Name.Trim().Length > 0 && !l.Contains(li.Name.Trim())) l.Add(li.Name.Trim()); // everything it ever recognized
+            return l.ToArray();
         }
 
         bool RunningFor(Extra ex)
@@ -3305,6 +3351,8 @@ namespace TibiaTimers
             name = (name ?? "").Trim();
             if (name.Length == 0) return;
             DbEntry e = GameDb.Find(name);
+            Zone known = e == null ? KnownZone(name) : null;
+            if (known != null) name = known.Name;
             Rectangle client = TibiaWindow.ClientArea(tibiaHwnd);
             Size cs = client.IsEmpty ? new Size(1280, 720) : client.Size;
             int n = 0;
@@ -3315,7 +3363,8 @@ namespace TibiaTimers
             ex.X = cs.Width / 2 + 80; ex.Y = 60 + (n % 12) * 44;
             settings.Extras.Add(ex);
             settings.Save();
-            Toast.Popup("Tracking " + ex.Name + (e != null ? " (" + Zone.TimeText(e.Shown) + ")" : "") +
+            int t0 = KnownTime(ex.Name);
+            Toast.Popup("Tracking " + ex.Name + (t0 > 0 ? " (" + Zone.TimeText(Secs(ex.Name, t0)) + ")" : " - set its time with the clock button") +
                 ".\nIt starts when you use it with a slot, hotkey or multi action set up in TibiaTimers.\nHold Ctrl and drag the box where you want it.", false);
         }
 
