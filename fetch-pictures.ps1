@@ -27,6 +27,10 @@ $extra = @(
   'Enchanted Theurgic Amulet','Collar of Blue Plasma','Collar of Green Plasma','Collar of Red Plasma',
   'Exercise Sword','Exercise Axe','Exercise Club','Exercise Bow','Exercise Rod','Exercise Wand',
   'Durable Exercise Sword','Lasting Exercise Sword','Dragon Ham','Brown Mushroom','Fire Mushroom','Ham','Meat',
+  'Rotworm Stew','Hydra Tongue Salad','Roasted Dragon Wings','Tropical Fried Terrorbird','Banana Chocolate Shake',
+  'Veggie Casserole','Filled Jalapeno Peppers','Blessed Steak','Northern Fishburger','Carrot Cake','Demonic Candy Ball',
+  'Sweet Mangonaise Elixir','Svargrond Salmon Filet','Delicatessen Salad','Chilli Con Carniphila','Consecrated Beef',
+  'Overcooked Noodles','Strawberry Cupcake','Blueberry Cupcake','Lemon Cupcake','Cream Cake','Ice Cream Cone',
   'Blessed Wooden Stake','Obsidian Knife','Rope','Shovel','Pick','Machete','Scythe'
 )
 foreach ($e in $extra) { if (-not $names.Contains($e)) { $names.Add($e) } }

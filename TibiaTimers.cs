@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.13.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.13.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.13.2",
+                "Built-in TibiaWiki pictures for Rotworm Stew and the other special dishes and cupcakes." },
             new string[] { "1.13.1",
                 "Track a spell / item now knows everything on your slots and everything TibiaTimers has recognized (e.g. Rotworm Stew): it's suggested while typing and the tracker takes the time and picture from your slot." },
             new string[] { "1.13.0",
