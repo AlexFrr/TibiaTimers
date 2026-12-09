@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.14.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.14.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,10 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.14.1",
+                "New characters now get a fresh, EMPTY profile to set up (not a copy of your timers - sorry about that).",
+                "Once after this update you're asked which characters should keep the copied timers; the others are emptied.",
+                "Profiles page: 'Empty current' button to clear a profile." },
             new string[] { "1.14.0",
                 "Profiles per character really work now: the first time you play a character it gets its own profile (a copy of the current one), and TibiaTimers switches to it whenever you play that character.",
                 "Pick another profile while playing a character and that character keeps using it - several characters can share one profile.",
@@ -609,6 +613,7 @@ namespace TibiaTimers
 
         public Dictionary<string, List<Dock>> DockProfiles = new Dictionary<string, List<Dock>>();
         public Dictionary<string, string> CharProfile = new Dictionary<string, string>(); // character (lower case) -> profile it uses
+        public bool CopiesFixed = false; // v1.14.0 copied the setup onto every new character - asked once which keep it
 
         // the profile this character uses: its link, else a profile with the same name
         public string ProfileForChar(string ch)
@@ -738,6 +743,7 @@ namespace TibiaTimers
                             }
                         }
                         else if (key == "AutoProfile") s.AutoProfile = val.Trim() == "1";
+                        else if (key == "CopiesFixed") s.CopiesFixed = val.Trim() == "1";
                         else if (key == "CharProfile")
                         {
                             int t = val.IndexOf('\t');
@@ -790,6 +796,7 @@ namespace TibiaTimers
                 lines.Add("ShowOutlines=" + (ShowOutlines ? "1" : "0"));
                 lines.Add("MinSeconds=" + MinSeconds);
                 lines.Add("AutoProfile=" + (AutoProfile ? "1" : "0"));
+                lines.Add("CopiesFixed=" + (CopiesFixed ? "1" : "0"));
                 foreach (KeyValuePair<string, string> kv in CharProfile) lines.Add("CharProfile=" + CleanName(kv.Key) + "\t" + CleanName(kv.Value));
                 lines.Add("Volume=" + Volume);
                 lines.Add("Style=" + Style);
@@ -2994,6 +3001,7 @@ namespace TibiaTimers
             updateTimer.Start();
 
             FetchWikiPictures(false); // fills in pictures for timers you already have
+            if (!settings.CopiesFixed) invoker.BeginInvoke((Action)FixCopiedProfiles);
             if (afterUpdate)
             {
                 string notes = ChangeLog.TextSince(updatedFrom);
@@ -3116,14 +3124,14 @@ namespace TibiaTimers
                         string pn = settings.ProfileForChar(ch);
                         if (pn == null)
                         {
-                            // first time on this character: its own profile, copied from the current one so it works right away
+                            // first time on this character: its own fresh, empty profile to set up
                             pn = Settings.CleanName(ch);
                             if (settings.ProfileNames.Contains(pn)) pn = pn + " (char)";
-                            CopyProfile(settings.Active, pn);
+                            settings.ProfileZones(pn);
                             settings.CharProfile[ch.ToLowerInvariant()] = pn;
                             settings.Save();
                             SwitchProfile(pn, false);
-                            Toast.Popup("New character " + ch + ": it has its own profile now (a copy of the one you had).\nChanges you make now only count for " + ch + ".", false);
+                            Toast.Popup("New character " + ch + ": fresh empty profile.\nSet up its slots in TibiaTimers > Timers > Set up slots.\n(Want another profile for it? Profiles > Use.)", false);
                         }
                         else if (pn != settings.Active) SwitchProfile(pn, false);
                     }
@@ -3703,6 +3711,75 @@ namespace TibiaTimers
             RefreshMain();
         }
 
+        static string Fingerprint(List<Zone> zones)
+        {
+            List<string> l = new List<string>();
+            foreach (Zone z in zones) l.Add(z.Name + "|" + z.Key + "|" + z.Mods + "|" + z.Seconds + "|" + z.Actions);
+            return string.Join("\n", l.ToArray());
+        }
+
+        // v1.14.0 gave every new character a copy of your setup - ask once which characters keep it, empty the rest
+        void FixCopiedProfiles()
+        {
+            List<string> chars = new List<string>();
+            foreach (KeyValuePair<string, string> kv in settings.CharProfile)
+            {
+                string pn = kv.Value;
+                if (!settings.ProfileNames.Contains(pn) || settings.ProfileZones(pn).Count == 0) continue;
+                if (pn == "Default" || settings.CharsOf(pn).Count > 1) continue; // never empty your original / a shared one
+                string fp = Fingerprint(settings.ProfileZones(pn));
+                foreach (string other in settings.ProfileNames)
+                    if (other != pn && Fingerprint(settings.ProfileZones(other)) == fp) { chars.Add(kv.Key); break; }
+            }
+            settings.CopiesFixed = true;
+            settings.Save();
+            if (chars.Count == 0) return;
+
+            Form f = new Form();
+            f.Text = "TibiaTimers - characters";
+            f.FormBorderStyle = FormBorderStyle.FixedDialog;
+            f.MaximizeBox = false; f.MinimizeBox = false;
+            f.StartPosition = FormStartPosition.CenterScreen;
+            f.TopMost = true;
+            f.BackColor = Color.FromArgb(18, 18, 21);
+            f.ForeColor = Color.White;
+            f.Font = new Font("Segoe UI", 10f);
+            f.ClientSize = new Size(440, 150 + chars.Count * 24);
+            Label l = new Label();
+            l.Text = "Sorry - the last version copied your timers onto every new character.\n\nTick the characters that should KEEP your timers.\nAll others get a fresh, empty profile to set up.";
+            l.Location = new Point(16, 12); l.Size = new Size(410, 84);
+            f.Controls.Add(l);
+            CheckedListBox list = new CheckedListBox();
+            list.CheckOnClick = true;
+            list.BorderStyle = BorderStyle.None;
+            list.BackColor = Color.FromArgb(30, 30, 35); list.ForeColor = Color.White;
+            list.Location = new Point(16, 100); list.Size = new Size(408, chars.Count * 24 + 4);
+            foreach (string c in chars) list.Items.Add(System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(c));
+            f.Controls.Add(list);
+            Button ok = new Button();
+            ok.Text = "OK"; ok.DialogResult = DialogResult.OK;
+            ok.FlatStyle = FlatStyle.Flat; ok.BackColor = Color.FromArgb(242, 140, 40); ok.ForeColor = Color.Black;
+            ok.Size = new Size(100, 32); ok.Location = new Point(324, f.ClientSize.Height - 44);
+            f.Controls.Add(ok);
+            f.AcceptButton = ok;
+            if (f.ShowDialog() != DialogResult.OK) { f.Dispose(); return; }
+            int cleared = 0;
+            for (int i = 0; i < chars.Count; i++)
+            {
+                if (list.GetItemChecked(i)) continue;
+                string pn = settings.CharProfile[chars[i]];
+                settings.ProfileZones(pn).Clear();
+                settings.ProfileExtras(pn).Clear();
+                settings.ProfileDocks(pn).Clear();
+                cleared++;
+            }
+            f.Dispose();
+            StopAll();
+            settings.Save();
+            RefreshMain();
+            if (cleared > 0) Toast.Popup(cleared + " character profile" + (cleared == 1 ? "" : "s") + " emptied - set them up when you play them.", false);
+        }
+
         // a full copy: slots, timer boxes / trackers, docks
         void CopyProfile(string from, string to)
         {
@@ -3941,7 +4018,7 @@ namespace TibiaTimers
             settings.Save();
         }
 
-        void StopAll()
+        public void StopAll()
         {
             foreach (Group g in running.Values) g.CloseAll();
             foreach (TimerWindow iw in idle.Values) if (!iw.IsDisposed) iw.Close();

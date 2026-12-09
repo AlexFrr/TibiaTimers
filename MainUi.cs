@@ -1138,7 +1138,7 @@ namespace TibiaTimers
             void BuildProfiles(FlowLayoutPanel f)
             {
                 Settings st = app.settings;
-                f.Controls.Add(Note("Each profile has its own slots, timers and positions. Every character gets its own profile the first time you play it; press 'Use' on another profile while playing a character and that character keeps using it."));
+                f.Controls.Add(Note("Each profile has its own slots, timers and positions. Every character gets its own empty profile the first time you play it; press 'Use' on another profile while playing a character and that character keeps using it."));
                 AddToggle(f, "Switch automatically by character", st.AutoProfile,
                     "Off: the profile only changes when you pick one here.", v => st.AutoProfile = v);
                 f.Controls.Add(Section("Profiles"));
@@ -1179,7 +1179,16 @@ namespace TibiaTimers
                 rn.Click += (s, e) => { app.RenameProfile(); RefreshPage(); };
                 FlatBtn dl = new FlatBtn("Delete current", false);
                 dl.Click += (s, e) => { app.DeleteProfile(); RefreshPage(); };
-                r.Controls.Add(nw); r.Controls.Add(cp); r.Controls.Add(rn); r.Controls.Add(dl);
+                FlatBtn em = new FlatBtn("Empty current", false);
+                em.Click += (s, e) =>
+                {
+                    if (MessageBox.Show(this, "Remove all timers, trackers and docks from \"" + st.Active + "\"?", "TibiaTimers", MessageBoxButtons.YesNo) != DialogResult.Yes) return;
+                    app.StopAll();
+                    st.Zones.Clear(); st.Extras.Clear(); st.Docks.Clear();
+                    st.Save();
+                    RefreshPage();
+                };
+                r.Controls.Add(nw); r.Controls.Add(cp); r.Controls.Add(rn); r.Controls.Add(em); r.Controls.Add(dl);
                 f.Controls.Add(r);
             }
 
