@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.13.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.14.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,10 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.14.0",
+                "Profiles per character really work now: the first time you play a character it gets its own profile (a copy of the current one), and TibiaTimers switches to it whenever you play that character.",
+                "Pick another profile while playing a character and that character keeps using it - several characters can share one profile.",
+                "The Profiles page shows which characters use which profile. Renaming / deleting a profile also takes its docks along." },
             new string[] { "1.13.3",
                 "Fixed: the see-through slider (Appearance > Visibility) now really works and changes the timers live while you drag it. It now goes down to 10%." },
             new string[] { "1.13.2",
@@ -604,6 +608,24 @@ namespace TibiaTimers
         public List<Extra> Extras { get { return ProfileExtras(Active); } }
 
         public Dictionary<string, List<Dock>> DockProfiles = new Dictionary<string, List<Dock>>();
+        public Dictionary<string, string> CharProfile = new Dictionary<string, string>(); // character (lower case) -> profile it uses
+
+        // the profile this character uses: its link, else a profile with the same name
+        public string ProfileForChar(string ch)
+        {
+            if (string.IsNullOrEmpty(ch)) return null;
+            string p;
+            if (CharProfile.TryGetValue(ch.ToLowerInvariant(), out p) && ProfileNames.Contains(p)) return p;
+            foreach (string n in ProfileNames) if (string.Equals(n, CleanName(ch), StringComparison.OrdinalIgnoreCase)) return n;
+            return null;
+        }
+
+        public List<string> CharsOf(string profile)
+        {
+            List<string> l = new List<string>();
+            foreach (KeyValuePair<string, string> kv in CharProfile) if (kv.Value == profile) l.Add(kv.Key);
+            return l;
+        }
         public List<Dock> Docks { get { return ProfileDocks(Active); } }
 
         public List<Dock> ProfileDocks(string name)
@@ -716,6 +738,11 @@ namespace TibiaTimers
                             }
                         }
                         else if (key == "AutoProfile") s.AutoProfile = val.Trim() == "1";
+                        else if (key == "CharProfile")
+                        {
+                            int t = val.IndexOf('\t');
+                            if (t > 0) s.CharProfile[val.Substring(0, t).Trim().ToLowerInvariant()] = val.Substring(t + 1).Trim();
+                        }
                         else if (key == "Volume") { int n; if (int.TryParse(val.Trim(), out n)) s.Volume = Math.Max(0, Math.Min(100, n)); }
                         else if (key == "Style") { string v = val.Trim(); s.Style = v == "bar" || v == "boxbar" ? v : "box"; }
                         else if (key == "BoxOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.BoxOpacity = Math.Max(10, Math.Min(100, n)); }
@@ -763,6 +790,7 @@ namespace TibiaTimers
                 lines.Add("ShowOutlines=" + (ShowOutlines ? "1" : "0"));
                 lines.Add("MinSeconds=" + MinSeconds);
                 lines.Add("AutoProfile=" + (AutoProfile ? "1" : "0"));
+                foreach (KeyValuePair<string, string> kv in CharProfile) lines.Add("CharProfile=" + CleanName(kv.Key) + "\t" + CleanName(kv.Value));
                 lines.Add("Volume=" + Volume);
                 lines.Add("Style=" + Style);
                 lines.Add("BoxOpacity=" + BoxOpacity);
@@ -3083,7 +3111,22 @@ namespace TibiaTimers
                 if (ch != lastCharacter)
                 {
                     lastCharacter = ch;
-                    if (ch != null && ch != settings.Active && settings.ProfileNames.Contains(ch)) SwitchProfile(ch);
+                    if (ch != null)
+                    {
+                        string pn = settings.ProfileForChar(ch);
+                        if (pn == null)
+                        {
+                            // first time on this character: its own profile, copied from the current one so it works right away
+                            pn = Settings.CleanName(ch);
+                            if (settings.ProfileNames.Contains(pn)) pn = pn + " (char)";
+                            CopyProfile(settings.Active, pn);
+                            settings.CharProfile[ch.ToLowerInvariant()] = pn;
+                            settings.Save();
+                            SwitchProfile(pn, false);
+                            Toast.Popup("New character " + ch + ": it has its own profile now (a copy of the one you had).\nChanges you make now only count for " + ch + ".", false);
+                        }
+                        else if (pn != settings.Active) SwitchProfile(pn, false);
+                    }
                 }
             }
 
@@ -3633,8 +3676,23 @@ namespace TibiaTimers
             profileMenu.DropDownItems.Add(auto);
         }
 
-        void SwitchProfile(string name)
+        void SwitchProfile(string name) { SwitchProfile(name, true); }
+
+        // byHand: picked by you - while playing a character (auto switching on), that character keeps using it
+        void SwitchProfile(string name, bool byHand)
         {
+            string ch = TibiaWindow.IsTibia(tibiaHwnd) ? TibiaWindow.Character(tibiaHwnd) : null;
+            if (byHand && settings.AutoProfile && ch != null)
+            {
+                string before;
+                settings.CharProfile.TryGetValue(ch.ToLowerInvariant(), out before);
+                if (before != name)
+                {
+                    settings.CharProfile[ch.ToLowerInvariant()] = name;
+                    settings.Save();
+                    if (name != settings.Active) Toast.Popup(ch + " uses the profile \"" + name + "\" from now on.", false);
+                }
+            }
             if (name == settings.Active) return;
             if (moveMode) ToggleMove();
             StopAll();
@@ -3645,6 +3703,45 @@ namespace TibiaTimers
             RefreshMain();
         }
 
+        // a full copy: slots, timer boxes / trackers, docks
+        void CopyProfile(string from, string to)
+        {
+            List<Zone> list = settings.ProfileZones(to);
+            Dictionary<string, string> ids = new Dictionary<string, string>();
+            foreach (Zone z in settings.ProfileZones(from))
+            {
+                Zone c = z.Clone(); c.Id = Guid.NewGuid().ToString("N");
+                ids[z.Id] = c.Id;
+                list.Add(c);
+            }
+            Dictionary<string, string> exIds = new Dictionary<string, string>();
+            foreach (Extra ex in settings.ProfileExtras(from))
+            {
+                Extra c = new Extra(); c.Name = ex.Name; c.X = ex.X; c.Y = ex.Y; c.H = ex.H; c.Track = ex.Track; c.Always = ex.Always; c.Off = ex.Off;
+                exIds[ex.Id] = c.Id;
+                settings.ProfileExtras(to).Add(c);
+            }
+            foreach (Dock d in settings.ProfileDocks(from))
+            {
+                Dock c = new Dock(); c.X = d.X; c.Y = d.Y; c.H = d.H;
+                foreach (string m in d.Members)
+                {
+                    // members are "z:<slot id>[#n]" or "x:<box id>" - point them at the copies
+                    string nm = m;
+                    if (m.StartsWith("z:"))
+                    {
+                        string rest = m.Substring(2), tail = "";
+                        int hash = rest.IndexOf('#');
+                        if (hash >= 0) { tail = rest.Substring(hash); rest = rest.Substring(0, hash); }
+                        string nid; if (ids.TryGetValue(rest, out nid)) nm = "z:" + nid + tail;
+                    }
+                    else if (m.StartsWith("x:")) { string nid; if (exIds.TryGetValue(m.Substring(2), out nid)) nm = "x:" + nid; }
+                    c.Members.Add(nm);
+                }
+                settings.ProfileDocks(to).Add(c);
+            }
+        }
+
         void NewProfile(bool copy)
         {
             string suggestion = lastCharacter ?? "";
@@ -3653,16 +3750,8 @@ namespace TibiaTimers
             name = Settings.CleanName(name);
             if (name.Length == 0) return;
             if (settings.ProfileNames.Contains(name)) { Toast.Popup("A profile called \"" + name + "\" already exists.", true); return; }
-            List<Zone> list = settings.ProfileZones(name);
-            if (copy)
-            {
-                foreach (Zone z in settings.Zones) { Zone c = z.Clone(); c.Id = Guid.NewGuid().ToString("N"); list.Add(c); }
-                foreach (Extra ex in settings.Extras)
-                {
-                    Extra c = new Extra(); c.Name = ex.Name; c.X = ex.X; c.Y = ex.Y; c.H = ex.H; c.Track = ex.Track; c.Always = ex.Always; c.Off = ex.Off;
-                    settings.ProfileExtras(name).Add(c);
-                }
-            }
+            if (copy) CopyProfile(settings.Active, name);
+            else settings.ProfileZones(name);
             SwitchProfile(name);
         }
 
@@ -3678,6 +3767,10 @@ namespace TibiaTimers
             List<Extra> extras = settings.ProfileExtras(old);
             settings.ExtraProfiles.Remove(old);
             settings.ExtraProfiles[name] = extras;
+            List<Dock> docks = settings.ProfileDocks(old);
+            settings.DockProfiles.Remove(old);
+            settings.DockProfiles[name] = docks;
+            foreach (string k in new List<string>(settings.CharProfile.Keys)) if (settings.CharProfile[k] == old) settings.CharProfile[k] = name;
             settings.ProfileNames[settings.ProfileNames.IndexOf(old)] = name;
             settings.Active = name;
             settings.Save();
@@ -3692,10 +3785,12 @@ namespace TibiaTimers
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
             int idx = settings.ProfileNames.IndexOf(old);
             string next = settings.ProfileNames[idx == 0 ? 1 : idx - 1];
-            SwitchProfile(next);
+            SwitchProfile(next, false);
             settings.ProfileNames.Remove(old);
             settings.Profiles.Remove(old);
             settings.ExtraProfiles.Remove(old);
+            settings.DockProfiles.Remove(old);
+            foreach (string k in new List<string>(settings.CharProfile.Keys)) if (settings.CharProfile[k] == old) settings.CharProfile.Remove(k);
             settings.Save();
         }
 

@@ -1138,9 +1138,9 @@ namespace TibiaTimers
             void BuildProfiles(FlowLayoutPanel f)
             {
                 Settings st = app.settings;
-                f.Controls.Add(Note("Each profile has its own slots, timers and positions - e.g. one per character."));
-                AddToggle(f, "Switch automatically by character name", st.AutoProfile,
-                    "A profile named exactly like the character you log in with is picked by itself.", v => st.AutoProfile = v);
+                f.Controls.Add(Note("Each profile has its own slots, timers and positions. Every character gets its own profile the first time you play it; press 'Use' on another profile while playing a character and that character keeps using it."));
+                AddToggle(f, "Switch automatically by character", st.AutoProfile,
+                    "Off: the profile only changes when you pick one here.", v => st.AutoProfile = v);
                 f.Controls.Add(Section("Profiles"));
                 foreach (string pn0 in st.ProfileNames)
                 {
@@ -1151,11 +1151,14 @@ namespace TibiaTimers
                     p.Margin = new Padding(0, 0, 0, 6);
                     bool active = pn == st.Active;
                     int count = st.ProfileZones(pn).Count;
+                    List<string> chars = st.CharsOf(pn);
+                    string who = chars.Count == 0 ? "" : "   \u00B7   used by " + string.Join(", ", chars.ConvertAll(c => System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(c)).ToArray());
                     p.Paint += (s, e) =>
                     {
                         if (active) using (SolidBrush a = new SolidBrush(Theme.Accent)) e.Graphics.FillRectangle(a, 0, 0, 4, p.Height);
                         TextRenderer.DrawText(e.Graphics, pn, Theme.F(10.5f, FontStyle.Bold), new Point(18, 8), active ? Theme.Accent : Theme.Text);
-                        TextRenderer.DrawText(e.Graphics, count + " timers" + (active ? "   \u00B7   active" : ""), Theme.F(9f), new Point(18, 28), Theme.Muted);
+                        TextRenderer.DrawText(e.Graphics, count + " timers" + (active ? "   \u00B7   active" : "") + who, Theme.F(9f),
+                            new Rectangle(18, 28, p.Width - 130, 18), Theme.Muted, TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
                     };
                     if (!active)
                     {
