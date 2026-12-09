@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.13.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.13.3.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.13.3",
+                "Fixed: the see-through slider (Appearance > Visibility) now really works and changes the timers live while you drag it. It now goes down to 10%." },
             new string[] { "1.13.2",
                 "Built-in TibiaWiki pictures for Rotworm Stew and the other special dishes and cupcakes." },
             new string[] { "1.13.1",
@@ -716,7 +718,7 @@ namespace TibiaTimers
                         else if (key == "AutoProfile") s.AutoProfile = val.Trim() == "1";
                         else if (key == "Volume") { int n; if (int.TryParse(val.Trim(), out n)) s.Volume = Math.Max(0, Math.Min(100, n)); }
                         else if (key == "Style") { string v = val.Trim(); s.Style = v == "bar" || v == "boxbar" ? v : "box"; }
-                        else if (key == "BoxOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.BoxOpacity = Math.Max(30, Math.Min(100, n)); }
+                        else if (key == "BoxOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.BoxOpacity = Math.Max(10, Math.Min(100, n)); }
                         else if (key == "ShowIcon") s.ShowIcon = val.Trim() == "1";
                         else if (key == "ShowName") s.ShowName = val.Trim() == "1";
                         else if (key == "BarColor") { int n; if (int.TryParse(val.Trim(), out n)) s.BarColor = n; }
@@ -1480,7 +1482,29 @@ namespace TibiaTimers
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
         static readonly IntPtr HWND_TOPMOST = new IntPtr(-1);
         const int GWL_EXSTYLE = -20;
-        const int WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOPMOST = 0x8;
+        const int WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOPMOST = 0x8, WS_EX_LAYERED = 0x80000;
+        [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
+        int appliedAlpha = -1;
+
+        // see-through level, set straight on the window (works together with click-through)
+        public void ApplyOpacity()
+        {
+            if (!IsHandleCreated) return;
+            int pct = Math.Max(10, Math.Min(100, Look.Opacity));
+            byte a = (byte)Math.Round(pct * 2.55);
+            if (a == appliedAlpha) return;
+            int ex = GetWindowLong(Handle, GWL_EXSTYLE);
+            if ((ex & WS_EX_LAYERED) == 0) SetWindowLong(Handle, GWL_EXSTYLE, ex | WS_EX_LAYERED);
+            SetLayeredWindowAttributes(Handle, 0, a, 0x2 /* LWA_ALPHA */);
+            appliedAlpha = a;
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            appliedAlpha = -1;
+            ApplyOpacity();
+        }
         const uint SWP_NOSIZE = 0x1, SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
 
         public Zone Zone;
@@ -1513,7 +1537,7 @@ namespace TibiaTimers
             get
             {
                 CreateParams cp = base.CreateParams;
-                cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST;
+                cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_LAYERED;
                 if (clickThrough) cp.ExStyle |= WS_EX_TRANSPARENT;
                 return cp;
             }
@@ -1532,7 +1556,6 @@ namespace TibiaTimers
             ShowInTaskbar = false;
             TopMost = true;
             BackColor = Color.FromArgb(24, 24, 28);
-            Opacity = Math.Max(30, Math.Min(100, Look.Opacity)) / 100.0; // layered = smooth on top of the game
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
 
             int h = extra != null && extra.H > 0 ? extra.H : zone.BoxH > 0 ? zone.BoxH : Math.Max(24, Math.Min(90, zone.H));
@@ -1584,6 +1607,7 @@ namespace TibiaTimers
         // repaint only when something visible changed
         public void Tick()
         {
+            ApplyOpacity(); // picks up slider changes right away
             double since = (DateTime.UtcNow - State.DoneUtc).TotalMilliseconds;
             int key = Done ? (since < 6000 ? 100000 + (int)(since / 400) : 99999) : Remaining * 2 + (State.Paused ? 1 : 0);
             if (Look.Style == "bar" && !Done && !Preview) key = key * 1000 + (int)(State.Fraction * 999); // smooth bar
@@ -1597,7 +1621,7 @@ namespace TibiaTimers
             if (!IsHandleCreated) return;
             int ex = GetWindowLong(Handle, GWL_EXSTYLE);
             ex = on ? (ex | WS_EX_TRANSPARENT) : (ex & ~WS_EX_TRANSPARENT);
-            SetWindowLong(Handle, GWL_EXSTYLE, ex);
+            SetWindowLong(Handle, GWL_EXSTYLE, ex | WS_EX_LAYERED);
         }
 
         public void Place(Point p, bool visible)
@@ -3528,7 +3552,7 @@ namespace TibiaTimers
 
         // ================= new windows =================
 
-        void ApplyLookSettings()
+        public void ApplyLookSettings()
         {
             Look.Style = settings.Style;
             Look.Opacity = settings.BoxOpacity;

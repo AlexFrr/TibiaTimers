@@ -1027,7 +1027,7 @@ namespace TibiaTimers
 
                 f.Controls.Add(Section("Visibility"));
                 Label vl = Note("Timers are " + st.BoxOpacity + "% visible");
-                Slider sl = new Slider(30, 100, st.BoxOpacity);
+                Slider sl = new Slider(10, 100, st.BoxOpacity);
                 sl.ValueChanged += (s, e) => { st.BoxOpacity = sl.Value; vl.Text = "Timers are " + sl.Value + "% visible"; app.settings.Save(); app.ApplyLookSettings(); prev.Invalidate(); };
                 sl.MouseUp += (s, e) => app.RefreshBoxes();
                 f.Controls.Add(sl);
