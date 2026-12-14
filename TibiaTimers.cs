@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.17.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.17.3.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.17.3",
+                "Booked spawns: 'Before' / 'After' line up with the spawn name and time, and 'last online' has its own line below." },
             new string[] { "1.17.2",
                 "Booked spawns: if looking up a player's level / vocation fails, it's tried again after 10 minutes." },
             new string[] { "1.17.1",
