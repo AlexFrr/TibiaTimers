@@ -1231,12 +1231,12 @@ namespace TibiaTimers
                 AddToggle(f, "Countdown with seconds (1:34:12 left)", st.BookCountdown, null, v => { st.BookCountdown = v; app.settings.Save(); });
                 AddToggle(f, "Creature pictures on the left", st.BookPic, "The spawn's creatures under each other, as many as fit next to the text (pictures come from TibiaWiki).",
                     v => { st.BookPic = v; app.settings.Save(); app.RefreshBookings(true); });
-                AddToggle(f, "Your exp in that spawn", st.BookExp, "From TibiaLoot's stats of the spawn. TibiaLoot adds a hunt's exp after the reservation is over.",
+                AddToggle(f, "Your exp in that spawn", st.BookExp, "Adds up the exp TibiaLoot counted for your reservations of that spawn. TibiaLoot adds a hunt's exp after the reservation is over.",
                     v => { st.BookExp = v; app.settings.Save(); app.RefreshBookings(true); RefreshPage(); });
                 if (st.BookExp)
                 {
                     FlowLayoutPanel er = Row();
-                    foreach (string[] o in new string[][] { new string[] { "24h", "Last 24 hours" }, new string[] { "7d", "Last 7 days" }, new string[] { "30d", "Last 30 days" } })
+                    foreach (string[] o in new string[][] { new string[] { "7d", "7 days" }, new string[] { "30d", "30 days" }, new string[] { "90d", "3 months" }, new string[] { "365d", "1 year" }, new string[] { "all", "All time" } })
                     {
                         string code = o[0];
                         FlatBtn eb = new FlatBtn(o[1], st.BookExpDays == code);

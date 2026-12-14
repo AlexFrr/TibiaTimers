@@ -183,7 +183,7 @@ class BookingsWindow : Form
     {
         if (!ShowExp || b.Exp < 0) return "";
         if (b.Exp == 0) return "Exp here: none yet (" + b.ExpDays + ")";
-        return "Exp here: " + Kk(b.Exp) + (b.ExpH > 0 ? "  \u00B7  " + Kk(b.ExpH) + "/h" : "") + "  (" + b.ExpDays + ")";
+        return "Exp here: " + Kk(b.Exp) + "  (" + b.ExpDays + ")";
     }
 
     public static string Kk(long n)

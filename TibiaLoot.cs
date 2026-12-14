@@ -184,6 +184,72 @@ static class TibiaLoot
     }
 
     // every reservation on the (filtered) board page
+    // ---- your own past reservations with the exp TibiaLoot worked out for each (character page, any date range) ----
+    public class Hunt
+    {
+        public string Spawn = "";
+        public DateTime Start;   // local time
+        public long Exp = -1;    // -1 = not known yet ("Pending" / "No data")
+        public string Key { get { return Spawn.ToLowerInvariant() + "|" + Start.Ticks; } }
+    }
+
+    static readonly Regex HuntWhen = new Regex(">\\s*(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\\s+(\\d{1,2})\\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:\\s+(\\d{4}))?\\s+(\\d{1,2}):(\\d{2})");
+    static readonly Regex HuntSpot = new Regex("/stats/spots/[^\"]*\"[^>]*>([^<]+)</a>");
+    static readonly Regex HuntExp = new Regex(">Experience</span>\\s*<span[^>]*>([^<]*)</span>");
+
+    // the page lists at most 20, so a range with 20 is split in halves until every reservation is seen
+    public static List<Hunt> Hunts(string character, DateTime fromDay, DateTime toDay)
+    {
+        Dictionary<string, Hunt> all = new Dictionary<string, Hunt>();
+        Collect(character, fromDay.Date, toDay.Date, all, 0);
+        List<Hunt> l = new List<Hunt>(all.Values);
+        l.Sort((a, b) => a.Start.CompareTo(b.Start));
+        return l;
+    }
+
+    static void Collect(string character, DateTime from, DateTime to, Dictionary<string, Hunt> into, int depth)
+    {
+        string url = "https://tibialoot.com/characters/" + Uri.EscapeDataString(character) + "/reservations?from=" + from.ToString("yyyy-MM-dd") + "&to=" + to.ToString("yyyy-MM-dd");
+        List<Hunt> rows = ParseHunts(Get(url), to);
+        if (rows.Count >= 20 && to > from && depth < 12)
+        {
+            DateTime mid = from.AddDays(Math.Floor((to - from).TotalDays / 2));
+            Collect(character, from, mid, into, depth + 1);
+            Collect(character, mid.AddDays(1), to, into, depth + 1);
+            return;
+        }
+        foreach (Hunt h in rows) into[h.Key] = h;
+    }
+
+    public static List<Hunt> ParseHunts(string html, DateTime toDay)
+    {
+        List<Hunt> l = new List<Hunt>();
+        int at = html.IndexOf("Latest reservations", StringComparison.Ordinal);
+        if (at < 0) return l;
+        string[] rows = html.Substring(at).Split(new string[] { "<tr class=\"grid" }, StringSplitOptions.None);
+        for (int i = 1; i < rows.Length; i++)
+        {
+            string r = rows[i];
+            Match w = HuntWhen.Match(r), sp = HuntSpot.Match(r), ex = HuntExp.Match(r);
+            if (!w.Success || !sp.Success) continue;
+            int day = int.Parse(w.Groups[2].Value), mon = Months.IndexOf(w.Groups[3].Value) / 3 + 1;
+            int year = w.Groups[4].Success ? int.Parse(w.Groups[4].Value) : toDay.Year;
+            DateTime d;
+            try { d = new DateTime(year, mon, day); } catch { continue; }
+            if (!w.Groups[4].Success && d > toDay.AddDays(1)) { try { d = new DateTime(year - 1, mon, day); } catch { continue; } }
+            Hunt h = new Hunt();
+            h.Spawn = Unesc(sp.Groups[1].Value).Trim();
+            h.Start = At(d, int.Parse(w.Groups[5].Value) * 60 + int.Parse(w.Groups[6].Value));
+            long v;
+            string e = ex.Success ? ex.Groups[1].Value.Replace(",", "").Replace(".", "").Trim() : "";
+            h.Exp = long.TryParse(e, out v) ? v : -1;
+            l.Add(h);
+        }
+        return l;
+    }
+
+    public static DateTime BerlinToday { get { return TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Berlin).Date; } }
+
     // your experience in one spawn on the board's stats page (TibiaLoot reads it after each reservation):
     // { experience, experience per hour, reservations }; all 0 if you didn't hunt there in that time; null if the page couldn't be read
     public static long[] SpotExp(string server, string slug, string character, string days)

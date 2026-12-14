@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.18.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.18.3.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.18.3",
+                "Booked spawns: exp in the spawn can now cover 7 days, 30 days, 3 months, 1 year or everything TibiaLoot has, and only shows your exp (no exp/h)." },
             new string[] { "1.18.2",
                 "Booked spawns: the line under \"After:\" shows level and vocation (\"650 Elite Knight\") when they're online, and level, vocation and last online time when they're not.",
                 "Booked spawns: cards are wide enough again - names and vocations aren't cut off any more." },
@@ -688,7 +690,7 @@ namespace TibiaTimers
         public bool BookPrev = false, BookNext = false; // also show who has the spawn before / after you
         public bool BookPic = false;              // creature pictures on the left of the card
         public bool BookExp = false;              // your exp in that spawn (TibiaLoot stats)
-        public string BookExpDays = "30d";        // 24h / 7d / 30d
+        public string BookExpDays = "30d";        // 7d / 30d / 90d / 365d / all
         public bool BookCountdown = false;        // h:mm:ss countdown instead of "1:34 h left"
         public bool BookFlash = true;             // blink the card at start / warning / end
         public string BookStartSound = "none", BookEndSound = "none", BookWarnSound = "none";
@@ -858,7 +860,7 @@ namespace TibiaTimers
                         else if (key == "BookPrev") s.BookPrev = val.Trim() == "1";
                         else if (key == "BookPic") s.BookPic = val.Trim() == "1";
                         else if (key == "BookExp") s.BookExp = val.Trim() == "1";
-                        else if (key == "BookExpDays") { string d = val.Trim(); if (d == "24h" || d == "7d" || d == "30d") s.BookExpDays = d; }
+                        else if (key == "BookExpDays") { string d = val.Trim(); if (d == "7d" || d == "30d" || d == "90d" || d == "365d" || d == "all") s.BookExpDays = d; }
                         else if (key == "BookScale") { float f; if (float.TryParse(val.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)) s.BookScale = Math.Max(0.6f, Math.Min(2.5f, f)); }
                         else if (key == "BookObsOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.BookObsOpacity = n <= 0 ? 0 : Math.Max(10, Math.Min(100, n)); }
                         else if (key == "BookOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.BookOpacity = n <= 0 ? 0 : Math.Max(10, Math.Min(100, n)); }
@@ -4753,26 +4755,60 @@ namespace TibiaTimers
         }
 
         // ---- your exp in the booked spawn (TibiaLoot's stats page of that spawn, read at most every 10 minutes) ----
-        readonly Dictionary<string, KeyValuePair<DateTime, long[]>> expCache = new Dictionary<string, KeyValuePair<DateTime, long[]>>();
+        // all your reservations TibiaLoot knows (read once, then only the last few days again every 10 minutes)
+        readonly Dictionary<string, Dictionary<string, TibiaLoot.Hunt>> huntsDone = new Dictionary<string, Dictionary<string, TibiaLoot.Hunt>>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, List<TibiaLoot.Hunt>> huntsRecent = new Dictionary<string, List<TibiaLoot.Hunt>>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, DateTime> huntsCut = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        readonly Dictionary<string, DateTime> huntsAt = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        readonly object huntsGate = new object();
 
-        static string DaysText(string d) { return d == "24h" ? "24 hours" : d == "7d" ? "7 days" : "30 days"; }
+        static string DaysText(string d)
+        {
+            return d == "7d" ? "7 days" : d == "90d" ? "3 months" : d == "365d" ? "1 year" : d == "all" ? "all time" : "30 days";
+        }
 
         void FillExp(List<BookingInfo> mine, string server, string ch, string days)
         {
+            List<TibiaLoot.Hunt> hunts = new List<TibiaLoot.Hunt>();
+            lock (huntsGate)
+            {
+                DateTime today = TibiaLoot.BerlinToday, cut = today.AddDays(-2);
+                DateTime at;
+                bool fresh = huntsAt.TryGetValue(ch, out at) && (DateTime.UtcNow - at).TotalMinutes < 10;
+                if (!fresh)
+                {
+                    try
+                    {
+                        Dictionary<string, TibiaLoot.Hunt> done;
+                        DateTime from;
+                        if (!huntsDone.TryGetValue(ch, out done)) { done = new Dictionary<string, TibiaLoot.Hunt>(); from = new DateTime(2025, 1, 1); }
+                        else from = huntsCut[ch];
+                        List<TibiaLoot.Hunt> recent = new List<TibiaLoot.Hunt>();
+                        foreach (TibiaLoot.Hunt h in TibiaLoot.Hunts(ch, from, today))
+                        {
+                            if (h.Start.Date < cut && h.Exp >= 0) done[h.Key] = h;   // over long ago: won't change any more
+                            else recent.Add(h);
+                        }
+                        huntsDone[ch] = done;
+                        huntsRecent[ch] = recent;
+                        huntsCut[ch] = cut;
+                        huntsAt[ch] = DateTime.UtcNow;
+                    }
+                    catch { if (!huntsDone.ContainsKey(ch)) return; }
+                }
+                Dictionary<string, TibiaLoot.Hunt> d0;
+                if (huntsDone.TryGetValue(ch, out d0)) hunts.AddRange(d0.Values);
+                List<TibiaLoot.Hunt> r0;
+                if (huntsRecent.TryGetValue(ch, out r0)) foreach (TibiaLoot.Hunt h in r0) if (d0 == null || !d0.ContainsKey(h.Key)) hunts.Add(h);
+            }
+            DateTime since = days == "7d" ? DateTime.Now.AddDays(-7) : days == "90d" ? DateTime.Now.AddDays(-90) : days == "365d" ? DateTime.Now.AddDays(-365) :
+                             days == "all" ? DateTime.MinValue : DateTime.Now.AddDays(-30);
             foreach (BookingInfo b in mine)
             {
-                if (string.IsNullOrEmpty(b.Slug)) continue;
-                string key = ch.ToLowerInvariant() + "|" + b.Slug + "|" + days;
-                KeyValuePair<DateTime, long[]> hit;
-                long[] v = null;
-                lock (expCache)
-                    if (expCache.TryGetValue(key, out hit) && (DateTime.UtcNow - hit.Key).TotalMinutes < 10) v = hit.Value;
-                if (v == null)
-                {
-                    try { v = TibiaLoot.SpotExp(server, b.Slug, ch, days); } catch { v = null; }
-                    if (v != null) lock (expCache) expCache[key] = new KeyValuePair<DateTime, long[]>(DateTime.UtcNow, v);
-                }
-                if (v != null) { b.Exp = v[0]; b.ExpH = v[1]; b.ExpDays = DaysText(days); }
+                long sum = 0;
+                foreach (TibiaLoot.Hunt h in hunts)
+                    if (h.Exp > 0 && h.Start >= since && string.Equals(h.Spawn, b.Spawn, StringComparison.OrdinalIgnoreCase)) sum += h.Exp;
+                b.Exp = sum; b.ExpH = -1; b.ExpDays = DaysText(days);
             }
         }
 

@@ -37,6 +37,23 @@ static class LootTest
         }
         catch (Exception ex) { Console.WriteLine("SKIP tibialoot exp (" + ex.Message + ")"); }
 
+        // all past reservations of a character (split into ranges of < 20)
+        try
+        {
+            System.Collections.Generic.List<TibiaLoot.Hunt> hs = TibiaLoot.Hunts("Last Goordito", new DateTime(2025, 1, 1), TibiaLoot.BerlinToday);
+            long all = 0, fort = 0, fort30 = 0;
+            foreach (TibiaLoot.Hunt h in hs)
+            {
+                if (h.Exp > 0) all += h.Exp;
+                if (h.Exp > 0 && h.Spawn == "Norcferatu Fortress") { fort += h.Exp; if (h.Start >= DateTime.Now.AddDays(-30)) fort30 += h.Exp; }
+            }
+            Console.WriteLine("hunts: " + hs.Count + "  first " + (hs.Count > 0 ? hs[0].Start.ToString("yyyy-MM-dd HH:mm") + " " + hs[0].Spawn : "-") +
+                              "  last " + (hs.Count > 0 ? hs[hs.Count - 1].Start.ToString("yyyy-MM-dd HH:mm") + " " + hs[hs.Count - 1].Spawn + " " + hs[hs.Count - 1].Exp : "-"));
+            Console.WriteLine("exp all " + all + "  Norcferatu Fortress all " + fort + " / 30 days " + fort30);
+            if (hs.Count < 21) { Console.WriteLine("FAIL hunts (expected more than one page)"); ok = false; }
+        }
+        catch (Exception ex) { Console.WriteLine("SKIP tibialoot hunts (" + ex.Message + ")"); }
+
         foreach (string sp in new string[] { "Norcferatu Fortress", "Norcferatu West", "Falcon Bastion -1", "Roshamuul Prison (Frazzlemaws)", "Asura Palace" })
             Console.WriteLine("creatures " + sp + ": " + string.Join(", ", HuntPlaces.Creatures(sp, null).ToArray()));
         if (HuntPlaces.Creatures("Norcferatu Fortress", null).Count == 0) { Console.WriteLine("FAIL huntplaces"); ok = false; }
