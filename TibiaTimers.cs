@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.19.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.19.3.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.19.3",
+                "Music: the card always keeps the same width, and long song titles continue on a second line." },
             new string[] { "1.19.2",
                 "Booked spawns: \"Before\" / \"After\" only count people right before / after you (within 60 minutes, adjustable).",
                 "Booked spawns: when nobody comes right after you, the card says \"Free after you until 08:15\" instead (can be switched off)." },

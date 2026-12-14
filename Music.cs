@@ -110,6 +110,14 @@ class MusicWindow : Form
         coverSize = titleH + 2 + artistH + 4 + timeH;
     }
 
+    int TextW { get { return (int)Math.Round(270 * Scale); } }
+
+    int TitleLines(NowPlaying.Info i)
+    {
+        Size sz = TextRenderer.MeasureText(i.Title, TitleFont, new Size(TextW, 9999), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak);
+        return sz.Height > titleH + titleH / 2 ? 2 : 1;
+    }
+
     public static string Clock(TimeSpan t)
     {
         if (t < TimeSpan.Zero) t = TimeSpan.Zero;
@@ -130,13 +138,9 @@ class MusicWindow : Form
         Fonts();
         NowPlaying.Info i = Song;
         if (i == null) return Size;
-        TextFormatFlags mf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
-        int tw = TextRenderer.MeasureText(i.Title, TitleFont, new Size(9999, 99), mf).Width;
-        int aw = TextRenderer.MeasureText(i.Artist, ArtistFont, new Size(9999, 99), mf).Width;
-        int textW = Math.Max(tw, aw);
-        int minW = (int)(170 * Scale), maxW = (int)(300 * Scale);
-        int w = pad + coverSize + pad + Math.Max(minW, Math.Min(maxW, textW)) + pad;
-        int h = pad + coverSize + pad;
+        // always the same width (most titles fit); a long title goes on to a second line
+        int w = pad + coverSize + pad + TextW + pad;
+        int h = pad + Math.Max(coverSize, TitleLines(i) * titleH + 2 + artistH + 4 + timeH) + pad;
         return new Size(w, h);
     }
 
@@ -199,7 +203,7 @@ class MusicWindow : Form
         NowPlaying.Info i = Song;
         if (i == null) return;
 
-        Rectangle cr = new Rectangle(pad, pad, coverSize, coverSize);
+        Rectangle cr = new Rectangle(pad, (h - coverSize) / 2, coverSize, coverSize);
         Bitmap cv = Cover(i);
         if (cv != null)
         {
@@ -216,9 +220,11 @@ class MusicWindow : Form
 
         int tx = cr.Right + pad, right = w - pad;
         TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-        int y = pad;
-        TextRenderer.DrawText(g, i.Title, TitleFont, new Rectangle(tx, y, Math.Max(10, right - tx), titleH), Color.White, f);
-        y += titleH + 2;
+        int lines = TitleLines(i);
+        int y = (h - (lines * titleH + 2 + artistH + 4 + timeH)) / 2;
+        TextRenderer.DrawText(g, i.Title, TitleFont, new Rectangle(tx, y, Math.Max(10, right - tx), lines * titleH), Color.White,
+            lines > 1 ? TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis : f);
+        y += lines * titleH + 2;
         TextRenderer.DrawText(g, i.Artist, ArtistFont, new Rectangle(tx, y, Math.Max(10, right - tx), artistH), Color.FromArgb(170, 170, 180), f);
         y += artistH + 4;
 
