@@ -1,0 +1,25 @@
+name: Media test
+on:
+  push:
+    branches: [main]
+    paths: ['tests/MediaTest.cs', 'tests/NowPlaying.cs', 'NowPlaying.cs', '.github/workflows/media-test.yml']
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile against Windows media controls
+        shell: pwsh
+        run: |
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          $winmd = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\UnionMetadata" -Recurse -Filter Windows.winmd | Sort-Object FullName | Select-Object -Last 1
+          Write-Host "winmd: $($winmd.FullName)"
+          $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
+          $fac = Get-ChildItem "${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework" -Directory | Sort-Object Name | Select-Object -Last 1
+          Write-Host "facades: $($fac.FullName)"
+          Get-ChildItem "$($fac.FullName)\Facades" -Filter "System.Runtime*.dll" | ForEach-Object { Write-Host $_.Name }
+          $src = if (Test-Path NowPlaying.cs) { "NowPlaying.cs" } else { "tests\NowPlaying.cs" }
+          & $csc /nologo /out:mediatest.exe "/r:$($winmd.FullName)" "/r:$fw\System.Runtime.WindowsRuntime.dll" "/r:$($fac.FullName)\Facades\System.Runtime.dll" "/r:$($fac.FullName)\Facades\System.Threading.Tasks.dll" "/r:$($fac.FullName)\Facades\System.IO.dll" $src tests\MediaTest.cs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./mediatest.exe
