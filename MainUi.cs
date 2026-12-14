@@ -1255,6 +1255,17 @@ namespace TibiaTimers
                         "4.   Keep the Browser source above the Tibia capture in the Sources list.\n\n" +
                         "Now it sits exactly on top of the game. To check it, press the button below: all your timers show as blue preview boxes - in OBS too." +
                         (!screenMode ? "" : "\nIf you resize the Tibia window later, nothing to do - the overlay covers your whole screen.")));
+                    f.Controls.Add(Section("See-through in OBS"));
+                    int curOp = st.ObsOpacity > 0 ? st.ObsOpacity : st.BoxOpacity;
+                    Label opl = new Label();
+                    opl.AutoSize = true; opl.ForeColor = Theme.Text; opl.Font = Theme.F(10f); opl.Margin = new Padding(0, 0, 0, 2);
+                    opl.Text = "Timers in OBS are " + curOp + "% visible" + (st.ObsOpacity > 0 ? "" : "  (same as on your screen)");
+                    f.Controls.Add(opl);
+                    Slider osl = new Slider(10, 100, curOp);
+                    osl.ValueChanged += (s, e) => { st.ObsOpacity = osl.Value; opl.Text = "Timers in OBS are " + osl.Value + "% visible"; app.settings.Save(); };
+                    f.Controls.Add(osl);
+                    f.Controls.Add(Note("OBS mixes see-through boxes a bit lighter than your screen - turn this up until it looks the same."));
+
                     f.Controls.Add(Note("Off by a few pixels? Nudge it (in pixels of your screen). About 30 px too low/high usually means you picked the wrong capture type above."));
                     FlowLayoutPanel nr = Row();
                     Label off = new Label();

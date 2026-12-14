@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.15.6.0")]
+[assembly: System.Reflection.AssemblyVersion("1.15.7.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.15.7",
+                "Bug fixes." },
             new string[] { "1.15.6",
                 "Bug fixes." },
             new string[] { "1.15.5",
@@ -637,6 +639,7 @@ namespace TibiaTimers
         public string OverlayArea = "tibia";     // tibia = only Tibia's game area (Game / Window Capture) | screen = the whole monitor (Display Capture)
         public bool OverlayAreaPicked = false;   // picked by hand on the OBS page
         public int OverlayDX = 0, OverlayDY = 0;   // nudge, in pixels
+        public int ObsOpacity = 0;                 // see-through level in OBS (0 = same as on screen)
         public bool CopiesFixed = false; // v1.14.0 copied the setup onto every new character - asked once which keep it
 
         // the profile this character uses: its link, else a profile with the same name
@@ -802,6 +805,7 @@ namespace TibiaTimers
                         else if (key == "BadgeX") { int n; if (int.TryParse(val.Trim(), out n)) s.BadgeX = n; }
                         else if (key == "BadgeY") { int n; if (int.TryParse(val.Trim(), out n)) s.BadgeY = n; }
                         else if (key == "OverlayOn") s.OverlayOn = val.Trim() == "1";
+                        else if (key == "ObsOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.ObsOpacity = n <= 0 ? 0 : Math.Max(10, Math.Min(100, n)); }
                         else if (key == "OverlayDX") { int n; if (int.TryParse(val.Trim(), out n)) s.OverlayDX = n; }
                         else if (key == "OverlayDY") { int n; if (int.TryParse(val.Trim(), out n)) s.OverlayDY = n; }
                         else if (key == "OverlayArea") s.OverlayArea = val.Trim() == "screen" ? "screen" : "tibia";
@@ -865,6 +869,7 @@ namespace TibiaTimers
                 lines.Add("OverlayOn=" + (OverlayOn ? "1" : "0"));
                 lines.Add("OverlayArea=" + (OverlayAreaPicked ? OverlayArea : "tibia"));
                 lines.Add("OverlayAreaPicked=" + (OverlayAreaPicked ? "1" : "0"));
+                lines.Add("ObsOpacity=" + ObsOpacity);
                 lines.Add("OverlayDX=" + OverlayDX);
                 lines.Add("OverlayDY=" + OverlayDY);
                 lines.Add("OverlayPort=" + OverlayPort);
@@ -4581,7 +4586,7 @@ namespace TibiaTimers
             sb.Append("{\"w\":").Append(c.Width).Append(",\"h\":").Append(c.Height).Append(",\"boxes\":[");
             HashSet<string> alive = new HashSet<string>();
             bool first = true;
-            int op = Math.Max(10, Math.Min(100, Look.Opacity));
+            int op = Math.Max(10, Math.Min(100, settings.ObsOpacity > 0 ? settings.ObsOpacity : Look.Opacity));
             foreach (TimerWindow w in AllWindows())
             {
                 if (w.IsDisposed || !w.Visible || w.Width <= 0 || w.Height <= 0) continue;
