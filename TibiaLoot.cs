@@ -16,6 +16,7 @@ static class TibiaLoot
     static readonly Regex Time = new Regex("(\\d{1,2}):(\\d{2})\\s*[\\u2013-]\\s*(\\d{1,2}):(\\d{2})");
     static readonly Regex Author = new Regex("data-author-link[^>]*>([^<]+)</a>");
     static readonly Regex Img = new Regex("src=\"(/spot-images/\\d+\\?[^\"]*)\"");
+    static readonly Regex SlugRx = new Regex("href=\"/servers/[^/\"]+/spots/([^\"/?#]+)\"");
     static readonly Regex Title = new Regex("<title>\\s*Reservations\\s*-\\s*([^<]+?)\\s*</title>");
     const string Months = "JanFebMarAprMayJunJulAugSepOctNovDec";
     public const string UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 TibiaTimers";
@@ -178,11 +179,41 @@ static class TibiaLoot
 
     public class Reservation
     {
-        public string Spawn = "", Who = "", Img = "";
+        public string Spawn = "", Who = "", Img = "", Slug = "";   // Slug: the spawn's page name ("norcferatu-fortress")
         public DateTime Start, End;   // local time
     }
 
     // every reservation on the (filtered) board page
+    // your experience in one spawn on the board's stats page (TibiaLoot reads it after each reservation):
+    // { experience, experience per hour, reservations }; all 0 if you didn't hunt there in that time; null if the page couldn't be read
+    public static long[] SpotExp(string server, string slug, string character, string days)
+    {
+        string html = Get("https://tibialoot.com/servers/" + server + "/stats/spots/" + slug + "?days=" + days);
+        return ParseSpotExp(html, character);
+    }
+
+    public static long[] ParseSpotExp(string html, string character)
+    {
+        if (html == null || html.IndexOf("Experience", StringComparison.Ordinal) < 0) return null;
+        foreach (Match m in Regex.Matches(html, "href=\"/characters/[^\"]*\"[^>]*>([^<]+)</a>"))
+        {
+            if (!string.Equals(Unesc(m.Groups[1].Value).Trim(), character.Trim(), StringComparison.OrdinalIgnoreCase)) continue;
+            int end = html.IndexOf("</tr>", m.Index, StringComparison.Ordinal);
+            if (end < 0) end = html.Length;
+            string row = html.Substring(m.Index, end - m.Index);
+            if (row.IndexOf(">Exp/h<", StringComparison.Ordinal) < 0) continue;   // the stats table row, not another link
+            return new long[] { Cell(row, "Experience"), Cell(row, "Exp/h"), Cell(row, "Reservations") };
+        }
+        return new long[] { 0, 0, 0 };
+    }
+
+    static long Cell(string row, string label)
+    {
+        Match c = Regex.Match(row, ">" + Regex.Escape(label) + "</span>\\s*<span[^>]*>([\\d,.]+)</span>");
+        long v;
+        return c.Success && long.TryParse(c.Groups[1].Value.Replace(",", "").Replace(".", ""), out v) ? v : 0;
+    }
+
     public static List<Reservation> Parse(string html)
     {
         List<Reservation> list = new List<Reservation>();
@@ -197,6 +228,8 @@ static class TibiaLoot
             string name = Unesc(nm.Groups[1].Value).Trim();
             Match im = Img.Match(spot);
             string img = im.Success ? Unesc(im.Groups[1].Value) : "";
+            Match sm = SlugRx.Match(spot);
+            string slug = sm.Success ? sm.Groups[1].Value : "";
             int sched = spot.IndexOf("data-schedule");
             if (sched < 0) continue;
             string s = spot.Substring(sched);
@@ -227,6 +260,7 @@ static class TibiaLoot
                 Reservation r = new Reservation();
                 r.Spawn = name;
                 r.Img = img;
+                r.Slug = slug;
                 r.Start = At(day, a1);
                 r.End = At(day, a2);
                 r.Who = string.Join("/", who.ToArray());

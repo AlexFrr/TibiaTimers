@@ -15,6 +15,10 @@ class BookingInfo
     public string Spawn = "", Who = "", ImageFile = "";
     public DateTime Start, End;   // local time
     public Neighbor Prev, Next;   // who has the spawn right before / after you (optional)
+    public string Slug = "";      // TibiaLoot's page name of the spawn
+    public List<string> Creatures = new List<string>();   // who lives there (for the pictures)
+    public long Exp = -1, ExpH = -1;   // your experience there from TibiaLoot (-1 = not known)
+    public string ExpDays = "";        // "30 days"
     public string Key { get { return Spawn + "|" + Start.Ticks; } }
 }
 
@@ -126,7 +130,8 @@ class BookingsWindow : Form
     Point grab;
     int appliedAlpha = -1;
     public int Version;   // changes whenever the cards look different
-    public bool ShowPrev, ShowNext, Countdown;
+    public bool ShowPrev, ShowNext, Countdown, ShowPic, ShowExp;
+    public Func<string, Bitmap> CreaturePic;   // creature name -> its picture (or null)
     public readonly Dictionary<string, DateTime> FlashUntil = new Dictionary<string, DateTime>(); // booking key -> blink until
 
     const int GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOPMOST = 0x8, WS_EX_LAYERED = 0x80000;
@@ -140,8 +145,10 @@ class BookingsWindow : Form
     float fontScale = -1f;
     Font TitleFont, LineFont, SmallFont, SmallBold;
     int titleH, lineH, smallH, pad, picSize, textX;
-    int CardH { get { Fonts(); return pad + titleH + 2 + lineH + pad; } }      // name + time; the picture sits bottom right
-    int PicCol { get { return 0; } }   // no picture on the card  // space kept free for it on the right
+    int CardH { get { Fonts(); return pad + titleH + 2 + lineH + pad; } }      // name + time
+    int PicCol { get { return 0; } }
+    int PicGap { get { return Math.Max(3, (int)Math.Round(4 * Scale)); } }
+    int TextX { get { Fonts(); return textX + (ShowPic ? picSize + PicGap + 2 : 0); } }   // pictures (optional) in a column on the left
     int LineH { get { Fonts(); return smallH + 2; } }
     int Gap { get { return Math.Max(3, (int)Math.Round(6 * Scale)); } }
 
@@ -159,7 +166,7 @@ class BookingsWindow : Form
         lineH = TextRenderer.MeasureText("Ag", LineFont, new Size(999, 999), nf).Height;
         smallH = TextRenderer.MeasureText("Ag", SmallFont, new Size(999, 999), nf).Height;
         pad = Math.Max(4, (int)Math.Round(7 * Scale));
-        picSize = Math.Max(16, titleH + 2);   // small, right after the spawn name
+        picSize = Math.Max(20, (int)Math.Round((titleH + 2 + lineH) * 0.62));   // creature pictures, as many under each other as the card is tall
         textX = pad + 3;
     }
 
@@ -169,7 +176,23 @@ class BookingsWindow : Form
     int startY;
 
     int Lines(Neighbor n) { return n == null ? 0 : 1 + (NoteOf(n).Length > 0 ? 1 : 0); }
-    int Extra(BookingInfo b) { return (ShowPrev ? Lines(b.Prev) : 0) + (ShowNext ? Lines(b.Next) : 0); }
+    int Extra(BookingInfo b) { return (ShowPrev ? Lines(b.Prev) : 0) + (ShowNext ? Lines(b.Next) : 0) + (ExpLine(b).Length > 0 ? 1 : 0); }
+
+    // "Exp here: 14.0kk  3.1kk/h  (30 days)"
+    string ExpLine(BookingInfo b)
+    {
+        if (!ShowExp || b.Exp < 0) return "";
+        if (b.Exp == 0) return "Exp here: none yet (" + b.ExpDays + ")";
+        return "Exp here: " + Kk(b.Exp) + (b.ExpH > 0 ? "  \u00B7  " + Kk(b.ExpH) + "/h" : "") + "  (" + b.ExpDays + ")";
+    }
+
+    public static string Kk(long n)
+    {
+        System.Globalization.CultureInfo ci = System.Globalization.CultureInfo.InvariantCulture;
+        if (n >= 1000000) return (n / 1000000.0).ToString(n >= 100000000 ? "0" : "0.0", ci) + "kk";
+        if (n >= 1000) return (n / 1000.0).ToString("0", ci) + "k";
+        return n.ToString(ci);
+    }
     static string NoteOf(Neighbor n) { return Presence.ShortNote(n.Who.Split('/')[0].Trim()); }
     int Height(BookingInfo b)
     {
@@ -312,7 +335,7 @@ class BookingsWindow : Form
         {
             string w, s; bool a;
             Lines(b, now, out w, out s, out a);
-            sb.Append(b.Spawn).Append('|').Append(w).Append('|').Append(s);
+            sb.Append(b.Spawn).Append('|').Append(w).Append('|').Append(s).Append('|').Append(ExpLine(b)).Append(ShowPic ? "P" + PicCount(b) : "");
             if (ShowPrev && b.Prev != null) { foreach (var piece in NeighborLine("Before", b.Prev)) sb.Append(piece.Key).Append(piece.Value.ToArgb()); sb.Append(NoteOf(b.Prev)); }
             if (ShowNext && b.Next != null) { foreach (var piece in NeighborLine("After", b.Next)) sb.Append(piece.Key).Append(piece.Value.ToArgb()); sb.Append(NoteOf(b.Next)); }
             sb.Append(FlashOn(b, now) ? "F" : "").Append('\n');
@@ -323,6 +346,8 @@ class BookingsWindow : Form
     public Size Needed(DateTime now)
     {
         Fonts();
+        int tx = TextX;
+        TextFormatFlags mf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix;
         int w = (int)(160 * Scale);
         using (Bitmap tmp = new Bitmap(1, 1))
         using (Graphics g = Graphics.FromImage(tmp))
@@ -330,27 +355,20 @@ class BookingsWindow : Form
             {
                 string when, status; bool active;
                 Lines(b, now, out when, out status, out active);
-                int picTop = int.MaxValue;   // picture now sits next to the name
-                int t = TextRenderer.MeasureText(g, b.Spawn, TitleFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
-                int l = TextRenderer.MeasureText(g, when + "  " + status, LineFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + 3;
-                int ty0 = pad;
-                w = Math.Max(w, textX + t + PicCol + pad);
-                w = Math.Max(w, textX + l + pad + (ty0 + titleH + 2 + lineH > picTop ? PicCol : 0));
-                int ly0 = CardH - 2;
+                int t = TextRenderer.MeasureText(g, b.Spawn, TitleFont, new Size(9999, 99), mf).Width;
+                int l = TextRenderer.MeasureText(g, when + "  " + status, LineFont, new Size(9999, 99), mf).Width + 3;
+                w = Math.Max(w, tx + Math.Max(t, l) + pad);
+                string xl = ExpLine(b);
+                if (xl.Length > 0) w = Math.Max(w, tx + TextRenderer.MeasureText(g, xl, SmallFont, new Size(9999, 99), mf).Width + pad);
                 foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
                 {
                     if (nb == null) continue;
                     int lw = 0;
                     foreach (var piece in NeighborLine(nb == b.Prev ? "Before" : "After", nb))
-                        lw += TextRenderer.MeasureText(g, piece.Key, SmallFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
-                    w = Math.Max(w, textX + lw + pad + (ly0 + LineH > picTop ? PicCol : 0));
-                    ly0 += LineH;
+                        lw += TextRenderer.MeasureText(g, piece.Key, SmallFont, new Size(9999, 99), mf).Width;
+                    w = Math.Max(w, tx + lw + pad);
                     string nt = NoteOf(nb);
-                    if (nt.Length > 0)
-                    {
-                        w = Math.Max(w, textX + TextRenderer.MeasureText(g, nt, SmallFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + pad + (ly0 + LineH > picTop ? PicCol : 0));
-                        ly0 += LineH;
-                    }
+                    if (nt.Length > 0) w = Math.Max(w, tx + TextRenderer.MeasureText(g, nt, SmallFont, new Size(9999, 99), mf).Width + pad);
                 }
             }
         int h = 0;
@@ -400,6 +418,7 @@ class BookingsWindow : Form
         g.Clear(Color.FromArgb(18, 18, 21));
         DateTime now = DateTime.Now;
         int y = 0, w = ClientSize.Width;
+        int tx = TextX;
         foreach (BookingInfo b in Items)
         {
             int ch = Height(b);
@@ -410,51 +429,45 @@ class BookingsWindow : Form
             Lines(b, now, out when, out status, out active);
             using (Pen p = new Pen(flash ? Color.FromArgb(235, 80, 60) : active ? Color.FromArgb(242, 140, 40) : Color.FromArgb(58, 58, 66), flash ? 2f : 1f)) g.DrawRectangle(p, card);
 
-            // picture
-            int cardH = CardH;
-            int picTop = int.MaxValue;
-            int full = w - pad, beside = full;
-            int tyTop = y + pad;
-            int nameW = TextRenderer.MeasureText(g, b.Spawn, TitleFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
-            nameW = Math.Min(nameW, Math.Max(10, full - PicCol - textX));
-            Rectangle pr = new Rectangle(textX + nameW + (PicCol - picSize), tyTop + (titleH - picSize) / 2, picSize, picSize);
-            Bitmap pic = null;   // cards show no picture
-            if (pic != null)
-            {
-                g.InterpolationMode = InterpolationMode.NearestNeighbor;
-                g.PixelOffsetMode = PixelOffsetMode.Half;
-                g.DrawImage(pic, pr);
-                g.PixelOffsetMode = PixelOffsetMode.Default;
-            }
+            // pictures on the left: the spawn's creatures under each other, as many as fit (else the spawn's own picture)
+            if (ShowPic) PaintPics(g, b, y, ch);
 
-            // name, then your time (and how long until / left)
+            int cardH = CardH;
+            int full = w - pad;
             TextFormatFlags f = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
             int ty = y + pad;
             TextFormatFlags tf = f | TextFormatFlags.NoPadding;
-            TextRenderer.DrawText(g, b.Spawn, TitleFont, new Rectangle(textX, ty, Math.Max(10, full - PicCol - textX), titleH), Color.White, tf);
+            TextRenderer.DrawText(g, b.Spawn, TitleFont, new Rectangle(tx, ty, Math.Max(10, full - tx), titleH), Color.White, tf);
             int ww = TextRenderer.MeasureText(g, when, LineFont, new Size(9999, 99), tf).Width;
             int sp = TextRenderer.MeasureText(g, "  ", LineFont, new Size(9999, 99), tf).Width;
-            int right = ty + titleH + 2 + lineH > picTop ? beside : full;
-            TextRenderer.DrawText(g, when, LineFont, new Rectangle(textX, ty + titleH + 2, Math.Max(10, right - textX), lineH), Color.FromArgb(170, 170, 180), tf);
-            TextRenderer.DrawText(g, status, LineFont, new Rectangle(textX + ww + sp, ty + titleH + 2, Math.Max(10, right - textX - ww - sp), lineH),
+            TextRenderer.DrawText(g, when, LineFont, new Rectangle(tx, ty + titleH + 2, Math.Max(10, full - tx), lineH), Color.FromArgb(170, 170, 180), tf);
+            TextRenderer.DrawText(g, status, LineFont, new Rectangle(tx + ww + sp, ty + titleH + 2, Math.Max(10, full - tx - ww - sp), lineH),
                 active ? Color.FromArgb(242, 160, 70) : Color.FromArgb(120, 190, 140), tf);
 
-            // before / after you
             int ly = y + cardH - 2;
+            int lh = LineH;
+            TextFormatFlags nf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+
+            // your exp in this spawn (TibiaLoot)
+            string xl = ExpLine(b);
+            if (xl.Length > 0)
+            {
+                TextRenderer.DrawText(g, xl, SmallFont, new Rectangle(tx, ly, Math.Max(0, full - tx), lh), Color.FromArgb(150, 175, 215), nf | TextFormatFlags.EndEllipsis);
+                ly += lh;
+            }
+
+            // before / after you
             foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
             {
                 if (nb == null) continue;
-                int lx = textX;
-                int lh = LineH;
-                right = ly + lh > picTop ? beside : full;
+                int lx = tx;
                 bool firstName = true;
                 foreach (var piece in NeighborLine(nb == b.Prev ? "Before" : "After", nb))
                 {
                     bool isName = piece.Value != Color.FromArgb(120, 120, 130) && piece.Value != Color.FromArgb(150, 150, 160) && firstName && !piece.Key.StartsWith(" (");
                     Font pf = isName ? SmallBold : SmallFont;
-                    TextFormatFlags nf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
                     Size sz = TextRenderer.MeasureText(g, piece.Key, pf, new Size(9999, 99), nf);
-                    if (lx + sz.Width > right) { TextRenderer.DrawText(g, piece.Key, pf, new Rectangle(lx, ly, Math.Max(0, right - lx), lh), piece.Value, nf | TextFormatFlags.EndEllipsis); break; }
+                    if (lx + sz.Width > full) { TextRenderer.DrawText(g, piece.Key, pf, new Rectangle(lx, ly, Math.Max(0, full - lx), lh), piece.Value, nf | TextFormatFlags.EndEllipsis); break; }
                     TextRenderer.DrawText(g, piece.Key, pf, new Point(lx, ly), piece.Value, nf);
                     lx += sz.Width;
                 }
@@ -463,15 +476,61 @@ class BookingsWindow : Form
                 if (note.Length > 0)
                 {
                     // "last online 18:20" on its own line, under "After:"
-                    int indent = 0;
-                    right = ly + lh > picTop ? beside : full;
-                    TextRenderer.DrawText(g, note, SmallFont, new Rectangle(textX + indent, ly, Math.Max(0, right - textX - indent), lh), Color.FromArgb(120, 120, 130),
-                        TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+                    TextRenderer.DrawText(g, note, SmallFont, new Rectangle(tx, ly, Math.Max(0, full - tx), lh), Color.FromArgb(120, 120, 130), nf | TextFormatFlags.EndEllipsis);
                     ly += lh;
                 }
             }
             y += ch + Gap;
         }
+    }
+
+    int PicCount(BookingInfo b)
+    {
+        int n = 0;
+        if (CreaturePic != null) foreach (string c in b.Creatures) if (CreaturePic(c) != null) n++;
+        return n * 2 + (Pic(b.ImageFile) != null ? 1 : 0);
+    }
+
+    void PaintPics(Graphics g, BookingInfo b, int y, int ch)
+    {
+        int x = pad + 1;
+        int top = y + pad, avail = ch - 2 * pad;
+        List<Bitmap> pics = new List<Bitmap>();
+        if (CreaturePic != null)
+            foreach (string c in b.Creatures)
+            {
+                Bitmap cp = CreaturePic(c);
+                if (cp != null) pics.Add(cp);
+            }
+        g.InterpolationMode = InterpolationMode.NearestNeighbor;
+        g.PixelOffsetMode = PixelOffsetMode.Half;
+        if (pics.Count == 0)
+        {
+            Bitmap sp = Pic(b.ImageFile);
+            if (sp != null)
+            {
+                int sz = Math.Min(picSize, avail);
+                g.DrawImage(sp, new Rectangle(x, top + (avail - sz) / 2, sz, sz));
+            }
+        }
+        else
+        {
+            int fit = Math.Max(1, (avail + PicGap) / (picSize + PicGap));
+            int n = Math.Min(fit, pics.Count);
+            int used = n * picSize + (n - 1) * PicGap;
+            int py = top + Math.Max(0, (avail - used) / 2);
+            for (int i = 0; i < n; i++)
+            {
+                Bitmap cp = pics[i];
+                // keep the creature's shape, bottom-aligned like in Tibia
+                float k = Math.Min((float)picSize / cp.Width, (float)picSize / cp.Height);
+                int dw = Math.Max(1, (int)(cp.Width * k)), dh = Math.Max(1, (int)(cp.Height * k));
+                g.InterpolationMode = k >= 1f ? InterpolationMode.NearestNeighbor : InterpolationMode.HighQualityBicubic;
+                g.DrawImage(cp, new Rectangle(x + (picSize - dw) / 2, py + (picSize - dh), dw, dh));
+                py += picSize + PicGap;
+            }
+        }
+        g.PixelOffsetMode = PixelOffsetMode.Default;
     }
 
     protected override void OnPaint(PaintEventArgs e)

@@ -1,0 +1,2346 @@
+[
+  {
+    "t": "Ancient Ruins Tomb",
+    "c": "Ankrahmun",
+    "m": ["Cave Rat", "Poison Spider", "Cobra", "Skeleton", "Larva", "Scorpion", "Ghoul", "Stalker", "Ghost", "Scarab", "Mummy", "Slime", "Bonelord", "Crypt Shambler", "Fire Elemental", "Vampire", "Gargoyle", "Demon Skeleton", "Bonebeast", "Banshee", "Lich", "Necromancer", "Vashresamun", "Magicthrower", "Shredderthrower"]
+  },
+  {
+    "t": "Ancient Temple",
+    "c": "Thais",
+    "m": ["Cave Rat", "Orc", "Orc Warrior", "Orc Shaman", "Orc Spearman", "Rat", "Snake", "Spider", "Troll", "Carrion Worm", "Cyclops", "Ghoul", "Poison Spider", "Rotworm", "Skeleton", "Slime", "Grorlam", "Bonelord", "Dragon", "Orc Berserker", "Fire Devil", "Deer", "Minotaur", "Minotaur Archer", "Minotaur Guard", "Minotaur Mage", "Demon Skeleton", "Giant Spider"]
+  },
+  {
+    "t": "Ankrahmun Library Tomb",
+    "c": "Ankrahmun",
+    "m": ["Cave Rat", "Snake", "Hyaena", "Poison Spider", "Cobra", "Skeleton", "Larva", "Scorpion", "Scarab", "Ghoul", "Mummy", "Ghost", "Crypt Shambler", "Vampire", "Demon Skeleton", "Necromancer", "Ancient Scarab", "Lich", "Plaguethrower", "Behemoth", "Ashmunrah"]
+  },
+  {
+    "t": "Ashta'daramai",
+    "c": "Ankrahmun",
+    "m": ["Blue Djinn", "Fire Elemental", "Marid", "Scarab", "Lion", "Stone Golem", "Larva"]
+  },
+  {
+    "t": "Banuta",
+    "c": "Port Hope",
+    "m": ["Butterfly (Purple)", "Butterfly (Red)", "Parrot", "Skunk", "Snake", "Bat", "Spider", "Bug", "Spit Nettle", "Poison Spider", "Wasp", "Cobra", "Centipede", "Tiger", "Sibang", "Kongra", "Tarantula", "Merlkin", "Carniphila", "Terror Bird", "Wyvern"]
+  },
+  {
+    "t": "Chor",
+    "c": "Port Hope",
+    "m": ["Poison Spider", "Bat", "Cobra", "Crocodile", "Larva", "Lizard Sentinel", "Lizard Templar", "Lizard Snakecharmer", "Scarab", "Spit Nettle", "Wyvern"]
+  },
+  {
+    "t": "Cyclopolis",
+    "c": "Edron",
+    "m": ["Cyclops", "Cyclops Drone", "Dwarf Soldier", "Dwarf Guard", "Wild Warrior", "Orc Leader", "Orc Berserker", "Minotaur Mage", "Minotaur Guard", "Minotaur Archer", "Elf Scout", "Elf Arcanist", "Scorpion", "Cyclops Smith", "Fire Elemental", "Dragon", "Dragon Lord", "Behemoth"]
+  },
+  {
+    "t": "Dark Cathedral",
+    "c": "Venore",
+    "m": ["Bat", "Poison Spider", "Centipede", "Skeleton", "Rotworm", "Scorpion", "Smuggler", "Wild Warrior", "Bandit", "Ghoul", "Dark Apprentice", "Assassin", "Ghost", "Tarantula", "Witch", "Dark Monk", "Hunter", "Mummy", "Slime", "Stone Golem", "Bonelord", "Dark Magician", "Monk (Creature)", "Demon Skeleton", "Rukor Zad", "Vampire", "Giant Spider"]
+  },
+  {
+    "t": "Dark Pyramid",
+    "c": "Darashia",
+    "m": ["Minotaur", "Minotaur Archer", "Minotaur Guard", "Minotaur Mage", "Mummy"]
+  },
+  {
+    "t": "Deeper Catacombs",
+    "c": "Darashia",
+    "m": ["Rat", "Cave Rat", "Skeleton", "Ghoul", "Crypt Shambler", "Koshei the Deathless"]
+  },
+  {
+    "t": "Demona",
+    "c": "Carlin",
+    "m": ["Minotaur Guard", "Stone Golem", "Dwarf Guard", "Elf Arcanist", "Dragon", "Warlock", "Infernalist", "Zarabustor"]
+  },
+  {
+    "t": "Desert Dungeon",
+    "c": "Kazordoon",
+    "m": ["Rat", "Spider", "Poison Spider", "Bear", "Orc", "Rotworm", "White Tiger", "Scorpion", "Orc Warrior", "Minotaur Archer", "Fire Devil", "Minotaur Mage", "Slime", "Minotaur Guard", "Bonelord", "Orc Berserker", "Banshee"]
+  },
+  {
+    "t": "Drefia",
+    "c": "Darashia",
+    "m": ["Skeleton Warrior", "Ghoul", "Pirate Skeleton", "Stalker", "Ghost", "Demon Skeleton", "Pirate Ghost", "Deepsea Blood Crab", "Necromancer", "Necropharus", "Blood Hand", "Blood Priest", "Priestess", "Shadow Pupil", "Zombie", "Gravedigger", "White Shade", "Lich", "Wyrm", "Elder Wyrm", "Grim Reaper", "Tyrn", "Seagull", "Snake", "Sandcrawler", "Hyaena", "Skeleton", "Scorpion", "Slime", "Bonelord", "Vampire", "Tarnished Spirit"]
+  },
+  {
+    "t": "Dwacatra",
+    "c": "Kazordoon",
+    "m": ["Cyclops", "Dwarf", "Dwarf Guard", "Dwarf Soldier", "Minotaur", "Minotaur Archer", "Minotaur Mage", "Orc Berserker", "Orc Shaman", "Orc Spearman", "Orc Warrior", "Troll", "Minotaur Guard"]
+  },
+  {
+    "t": "Dwarf Mines",
+    "c": "Kazordoon",
+    "m": ["Deer", "Snake", "Bat", "Spider", "Wolf", "Poison Spider", "Bear", "Rotworm", "Dwarf", "Dwarf Soldier", "Tarantula", "Witch", "Slime", "Deepling Scout", "Dwarf Guard", "Dwarf Geomancer", "Giant Spider", "Lost Thrower", "Lost Husher", "Lost Basher", "Enslaved Dwarf"]
+  },
+  {
+    "t": "Elvenbane",
+    "c": "Ab'Dendriel",
+    "m": ["Wasp", "Orc", "Orc Spearman", "Elf", "Orc Warrior", "Troll", "Dwarf", "Minotaur", "Minotaur Guard", "Orc Berserker", "Hunter", "Minotaur Archer", "Orc Shaman", "Minotaur Mage", "Elf Arcanist", "Demon Skeleton", "Dragon"]
+  },
+  {
+    "t": "Femor Hills",
+    "c": "Carlin",
+    "m": ["Chicken", "Black Sheep", "Sheep", "Pig", "Bat", "Wolf", "Bug", "Goblin", "Skeleton", "Goblin Scavenger", "Rotworm", "Goblin Assassin", "Goblin Leader", "Hunter", "Cyclops", "Demon Skeleton", "Orc", "Orc Warrior", "War Wolf", "Orc Shaman", "Orc Rider", "Orc Berserker", "Orc Warlord", "Wild Warrior"]
+  },
+  {
+    "t": "Fibula Dungeon",
+    "c": "Thais",
+    "m": ["Poison Spider", "Orc", "Rotworm", "Carrion_Worm", "Bonelord", "Skeleton", "Demon Skeleton", "Minotaur", "Minotaur Archer", "Minotaur Guard", "Minotaur Mage", "Dragon", "Dragon Lord"]
+  },
+  {
+    "t": "Fields of Glory",
+    "c": "Carlin",
+    "m": ["Rabbit", "Deer", "Rat", "Bat", "Snake", "Spider", "Bug", "Wolf", "Poison Spider", "Bear", "Wasp", "Goblin", "Rotworm", "Poacher", "Amazon", "Valkyrie", "Witch"]
+  },
+  {
+    "t": "Folda",
+    "c": "Carlin",
+    "m": ["Winter Wolf", "Frost Troll", "Wyvern", "Rabbit", "Deer", "Polar Bear", "Yeti", "Rat", "Bat", "Spider", "Bug", "Troll", "Poison Spider", "Rotworm", "Minotaur", "Minotaur Archer", "Wasp", "Orc", "Orc Spearman", "Orc Warrior", "Minotaur Mage", "Slime", "Snake", "Scorpion", "Minotaur Guard", "Bonelord", "Water Elemental"]
+  },
+  {
+    "t": "Forbidden Lands",
+    "c": "Port Hope",
+    "m": ["Snake", "Crab", "Cobra", "Centipede", "Tiger", "Spit Nettle", "Slime", "Tarantula", "Carniphila", "Stone Golem", "Terror Bird", "Elephant", "Massive Earth Elemental", "Giant Spider", "Hydra", "Behemoth"]
+  },
+  {
+    "t": "Ghostlands",
+    "c": "Carlin",
+    "m": ["Rat", "Cave Rat", "Bat", "Poison Spider", "Skeleton Warrior", "Slime", "Rabbit", "Skeleton", "Scorpion", "Ghoul", "Demon Skeleton", "Rotworm", "Stalker", "Fire Devil", "Bonelord", "Vampire", "Giant Spider"]
+  },
+  {
+    "t": "Green Claw Swamp",
+    "c": "Venore",
+    "m": ["Rat", "Snake", "Cave Rat", "Spider", "Wolf", "Bug", "Troll", "Poison Spider", "Bear", "Wasp", "Skeleton", "Rotworm", "Troll Champion", "Scorpion", "Amazon", "Minotaur Archer", "Tarantula", "Witch", "Minotaur Mage", "Mummy", "Slime", "Bonelord", "Giant Spider", "Black Knight", "Yaga the Crone", "The Weakened Count", "The Count", "Giant Spider (Wyda)"]
+  },
+  {
+    "t": "Hellgate",
+    "c": "Ab'Dendriel",
+    "m": ["Rat", "Spider", "Bug", "Rotworm", "Skeleton", "Elf", "Carrion Worm", "Rotworm Queen", "Elf Scout", "Ghoul", "Gazer", "Slime", "Bonelord", "Furious Fire Elemental", "Crypt Shambler", "Demon Skeleton", "Elder Bonelord", "Vampire", "The Evil Eye", "Giant Spider", "Zevelon Duskbringer"]
+  },
+  {
+    "t": "Hero Cave",
+    "c": "Edron",
+    "m": ["Wild Warrior", "Demon Skeleton", "Stalker", "Priestess", "Monk (Creature)", "Bat", "Dark Magician", "Hunter", "Bonelord", "Poison Spider", "Skeleton", "Slime", "Dark Apprentice", "Necromancer", "Orc Shaman", "Elf Arcanist", "Minotaur Mage", "Dragon Hatchling", "Dragon", "Giant Spider", "Grim Reaper", "Scorpion", "Hero", "Minotaur Guard", "Fire Elemental", "Stone Golem", "Witch", "Warlock", "Massive Fire Elemental", "Demon", "Banshee", "Ungreez"]
+  },
+  {
+    "t": "Isle of the Kings",
+    "c": "Carlin",
+    "m": ["Rabbit", "Dog", "Pig", "Skeleton", "Ghoul", "Stalker", "Ghost", "Fire Devil", "Monk (Creature)", "Demon Skeleton", "Poison Spider", "Scorpion", "Mummy", "Banshee", "Giant Spider", "Warlock", "Dragon Lord"]
+  },
+  {
+    "t": "Isle of the Mists",
+    "c": "Venore",
+    "m": ["Fernfang", "War Wolf"]
+  },
+  {
+    "t": "Jakundaf Desert",
+    "c": "Kazordoon",
+    "m": ["Deer", "Snake", "Bug", "Lion", "Scorpion"]
+  },
+  {
+    "t": "Larva Caves",
+    "c": "Ankrahmun",
+    "m": ["Larva", "Scarab", "Ancient Scarab"]
+  },
+  {
+    "t": "Mal'ouquah",
+    "c": "Ankrahmun",
+    "m": ["Scorpion", "Gargoyle", "Stalker", "Green Djinn", "Efreet", "Mummy", "Hyaena"]
+  },
+  {
+    "t": "Maze of Lost Souls",
+    "c": "Carlin",
+    "m": ["Rat", "Snake", "Spider", "Bug", "Wolf", "Troll", "Poison Spider", "Bear", "Wasp", "Goblin", "Skeleton", "Rotworm", "Elf", "Scorpion", "Dwarf", "Minotaur", "Orc Warrior", "Wild Warrior", "Minotaur Archer", "Dwarf Soldier", "Elf Scout", "Ghoul", "Orc Shaman", "Hunter", "Minotaur Mage", "Mummy", "Cyclops", "Slime", "Minotaur Guard", "Stone Golem", "Dwarf Guard", "Bonelord", "Orc Berserker", "Monk (Creature)", "Demon Skeleton", "Orc Leader", "Dragon", "Giant Spider", "Dragon Lord"]
+  },
+  {
+    "t": "Minotaur Hell",
+    "c": "Rookgaard",
+    "m": ["Wolf", "Orc", "Minotaur", "Apprentice Sheng", "Minotaur Mage"]
+  },
+  {
+    "t": "Mintwallin",
+    "c": "Thais",
+    "m": ["Dog", "Snake", "Minotaur", "Minotaur Archer", "Minotaur Mage", "Minotaur Guard", "General Murius", "Dragon", "Giant Spider"]
+  },
+  {
+    "t": "Mount Sternum",
+    "c": "Thais",
+    "m": ["Cave Rat", "Bat", "Spider", "Poison Spider", "Skeleton", "Ghoul", "Cyclops", "Cyclops Drone", "Cyclops Smith", "Wolf", "Bear", "Hunter", "Elf", "Elf Scout", "Elf Arcanist"]
+  },
+  {
+    "t": "Mountain Tomb",
+    "c": "Ankrahmun",
+    "m": ["Snake", "Cave Rat", "Hyaena", "Poison Spider", "Cobra", "Skeleton", "Larva", "Ghoul", "Stalker", "Scarab", "Mummy", "Demon Skeleton", "Magicthrower", "Ghost", "Gargoyle", "Slime", "Bonelord", "Vampire", "Priestess", "Necromancer", "Lich", "Green Djinn", "Dipthrah"]
+  },
+  {
+    "t": "Oasis Tomb",
+    "c": "Ankrahmun",
+    "m": ["Snake", "Hyaena", "Poison Spider", "Skeleton", "Elf", "Dwarf", "Scorpion", "Amazon", "Ghoul", "Stalker", "Scarab", "Mummy", "Slime", "Ghost", "Bonelord", "Green Djinn", "Crypt Shambler", "Vampire", "Lich", "Demon Skeleton", "Necromancer", "Warlock", "Demongoblin", "Rahemos", "Magicthrower"]
+  },
+  {
+    "t": "Outlaw Camp",
+    "c": "Kazordoon",
+    "m": ["Rabbit", "Deer", "Snake", "Wolf", "Smuggler", "Boar", "Wild Warrior", "Bandit", "Troll", "Orc Warrior", "Minotaur Archer", "Poison Spider", "Bear", "Rat", "Bat", "Cyclops", "Minotaur", "Minotaur Mage", "Minotaur Guard", "Bug", "Spider", "Scorpion", "Rotworm", "Wasp", "Hunter"]
+  },
+  {
+    "t": "Peninsula Tomb",
+    "c": "Ankrahmun",
+    "m": ["Snake", "Spider", "Poison Spider", "Skeleton", "Lion", "Larva", "Ghoul", "Scarab", "Cobra", "Scorpion", "Mummy", "Slime", "Stone Golem", "Crypt Shambler", "Stalker", "Ghost", "Gargoyle", "Bonelord", "Demon Skeleton", "Vampire", "Bonebeast", "Green Djinn", "Vampire Bride", "Necromancer", "Ancient Scarab", "Magicthrower", "Omruc"]
+  },
+  {
+    "t": "Plains of Havoc",
+    "c": "Venore",
+    "m": ["Rat", "Wolf", "Poison Spider", "Bear", "Orc", "Skeleton", "Rotworm", "Elf", "Scorpion", "Orc Warrior", "Minotaur", "Minotaur Archer", "Elf Scout", "Orc Shaman", "Witch", "Tarantula", "Cyclops", "Hunter", "Minotaur Mage", "Slime", "Minotaur Guard", "Orc Berserker", "Demon Skeleton", "Orc Leader", "Vampire", "Wyvern", "Dragon", "Giant Spider", "Dragon Lord", "The Old Widow", "Demodras"]
+  },
+  {
+    "t": "Rookgaard Bear Cave",
+    "c": "Rookgaard",
+    "m": ["Bear"]
+  },
+  {
+    "t": "Shadow Tomb",
+    "c": "Ankrahmun",
+    "m": ["Cave Rat", "Snake", "Poison Spider", "Skeleton", "Larva", "Scorpion", "Ghoul", "Stalker", "Scarab", "Mummy", "Slime", "Bonelord", "Ghost", "Crypt Shambler", "Fire Devil", "Fire Elemental", "Vampire", "Demon Skeleton", "Green Djinn", "Flamethrower", "Necromancer", "Dragon", "Dragon Lord", "Mahrdis"]
+  },
+  {
+    "t": "Shadowthorn",
+    "c": "Venore",
+    "m": ["Bog Frog", "Elf", "Toad", "Elf Scout", "Firestarter", "Ghoul", "Cyclops", "Elf Arcanist", "Demon Skeleton", "Dragon", "Thornfire Wolf", "Crystal Wolf", "Elf Overseer"]
+  },
+  {
+    "t": "Stone Tomb",
+    "c": "Ankrahmun",
+    "m": ["Hyaena", "Poison Spider", "Skeleton", "Larva", "Scorpion", "Ghoul", "Scarab", "Cobra", "Stalker", "Mummy", "Slime", "Crypt Shambler", "Bonelord", "Demon Skeleton", "Vampire", "Ghost", "Bone Beast", "Necromancer", "Ancient Scarab", "Giant Spider", "Plaguethrower", "Thalas"]
+  },
+  {
+    "t": "Tarpit Tomb",
+    "c": "Ankrahmun",
+    "m": ["Cave Rat", "Poison Spider", "Skeleton", "Scorpion", "Ghoul", "Scarab", "Mummy", "Bonelord", "Crypt Shambler", "Larva", "Cobra", "Stalker", "Ghost", "Demon Skeleton", "Vampire", "Bonebeast", "Necromancer", "Gargoyle", "Stone Golem", "Behemoth", "Morguthis"]
+  },
+  {
+    "t": "Tiquanda",
+    "c": "Port Hope",
+    "m": ["Butterfly (Blue)", "Butterfly (Purple)", "Butterfly (Red)", "Flamingo", "Bat", "Cave Rat", "Snake", "Spider", "Wolf", "Bug", "Spit Nettle", "Poison Spider", "Panda", "Wasp", "Swamp Troll", "Crab", "Cobra", "Centipede", "Tiger", "Crocodile", "Smuggler", "Filth Toad", "Hunter", "Carniphilia", "Terror Bird", "Slime", "Elephant", "Crypt Shambler", "Hydra"]
+  },
+  {
+    "t": "Tiquanda/Trapwood",
+    "c": "Port Hope",
+    "m": ["Bug", "Butterfly (Blue)", "Butterfly (Purple)", "Butterfly (Red)", "Carniphila", "Cave Rat", "Centipede", "Crab", "Crypt Shambler", "Dworc Fleshhunter", "Dworc Venomsniper", "Dworc Voodoomaster", "Flamingo", "Lizard Commander", "Lizard Executioner", "Lizard Henchman", "Lizard Magician", "Lizard Swordmaster", "Panda", "Poison Spider", "Seagull", "Snake", "Spider", "Spit Nettle", "Tarantula", "Terror Bird", "Tiger", "Wasp", "Wisp"]
+  },
+  {
+    "t": "Triangle Tower",
+    "c": "Thais",
+    "m": ["Bonelord", "Skeleton", "Ghoul", "Demon Skeleton", "Stalker", "Witch", "Monk (Creature)", "Dwarf Geomancer"]
+  },
+  {
+    "t": "Ulderek's Rock",
+    "c": "Venore",
+    "m": ["Chicken", "Wolf", "Bear", "Orc", "Orc Spearman", "Elf", "Orc Warrior", "War Wolf", "Rorc", "Orc Shaman", "Orc Rider", "Cyclops", "Orc Berserker", "Orc Leader", "Orc Warlord", "Warlord Ruzad", "Slime", "Stone Golem", "Bonelord", "Dragon"]
+  },
+  {
+    "t": "Venore Dragon Lair",
+    "c": "Venore",
+    "m": ["Scorpion", "Dragon Hatchling", "Dragon Lord Hatchling", "Dragon", "Dragon Lord"]
+  },
+  {
+    "t": "Villa Scapula",
+    "c": "Venore",
+    "m": ["Bat", "Skeleton", "Scorpion", "Slime", "Bonelord", "Wyvern", "Black Knight"]
+  },
+  {
+    "t": "Ab'Dendriel Elf Cave",
+    "c": "Ab'Dendriel",
+    "m": ["Snake", "Elf", "Elf Scout", "Elf Arcanist"]
+  },
+  {
+    "t": "Ab'Dendriel Slimes Cave",
+    "c": "Ab'Dendriel",
+    "m": ["Snake", "Bat", "Poison Spider", "troll", "Skeleton", "Rotworm", "Ghoul", "Slime"]
+  },
+  {
+    "t": "Barbarian Settlements",
+    "c": "Svargrond",
+    "m": ["Badger", "Chicken", "Barbarian Brutetamer", "Barbarian Bloodwalker", "Barbarian Headsplitter", "Barbarian Skullhunter", "Crystal Spider", "Frost Troll", "Ice Golem", "Ice Witch", "Mammoth", "Polar Bear", "Winter Wolf"]
+  },
+  {
+    "t": "Bittermor",
+    "c": "Svargrond",
+    "m": ["Badger", "Winter Wolf", "Frost Troll", "Polar Bear", "Barbarian Headsplitter", "Barbarian Skullhunter", "Barbarian Brutetamer", "Mammoth", "Barbarian Bloodwalker"]
+  },
+  {
+    "t": "Calassa",
+    "c": "Liberty Bay",
+    "m": ["Quara Constrictor", "Quara Mantassin", "Quara Hydromancer", "Massive Water Elemental", "Quara Pincher", "Quara Predator", "Crustacea Gigantica", "Thul"],
+    "q": ["The Explorer Society Quest"],
+    "a": "In order to get the ability to travel with Captain Max you need to do The Explorer Society Quest."
+  },
+  {
+    "t": "Carlin Graveyard",
+    "c": "Carlin",
+    "m": ["Troll"]
+  },
+  {
+    "t": "Cult Cave",
+    "c": "Liberty Bay",
+    "m": ["Novice of the Cult", "Tarantula", "Witch", "Bonelord", "Dark Monk", "Black Sheep", "Ghoul", "Acolyte of the Cult", "Adept of the Cult", "Vampire", "Elder Bonelord"]
+  },
+  {
+    "t": "Cyclops Camp",
+    "c": "Thais",
+    "m": ["Wasp", "Wisp", "Cyclops", "Cyclops Smith"]
+  },
+  {
+    "t": "Darashia Rotworm Caves",
+    "c": "Darashia",
+    "m": ["Rotworm", "Carrion Worm", "Rotworm Queen"]
+  },
+  {
+    "t": "Demon Hell",
+    "c": "Edron",
+    "m": ["Fire Elemental", "Demon", "Banshee"]
+  },
+  {
+    "t": "Draconia",
+    "c": "Ab'Dendriel",
+    "m": ["Bat", "Poison Spider", "Skeleton", "Rotworm", "Scorpion", "Carrion Worm", "Ghoul", "Mummy", "Slime", "Demon Skeleton", "Dragon", "Dragon Lord"]
+  },
+  {
+    "t": "Druid Room",
+    "c": "Venore",
+    "m": ["Diabolic Imp", "Nightmare", "Spectre"]
+  },
+  {
+    "t": "Dusalk's Troll Clan Cave",
+    "c": "Kazordoon",
+    "m": ["Bat", "Rat", "Bug", "Troll", "Troll Champion", "Rotworm", "Minotaur Archer", "Minotaur Mage", "Slime"]
+  },
+  {
+    "t": "Edron Dragon Lair",
+    "c": "Edron",
+    "m": ["Dragon Hatchling", "Dragon Lord Hatchling", "Wyvern", "Dragon", "Dragon Lord"]
+  },
+  {
+    "t": "Edron Orc Cave",
+    "c": "Edron",
+    "m": ["Deer", "Badger", "Snake", "Bat", "Fox", "Poison Spider", "Orc", "Orc Spearman", "Orc Warrior", "Wisp", "Orc Shaman", "Orc Berserker", "Orc Leader", "Orc Cult Minion", "Orc Cult Inquisitor", "Orc Cult Priest", "Orc Cult Fanatic", "Orc Cultist", "Orclops Doomhauler", "Giant Spider"]
+  },
+  {
+    "t": "Edron Troll-Goblin Peninsula",
+    "c": "Edron",
+    "m": ["Butterfly (Purple)", "Seagull", "Deer", "Snake", "Bug", "Wolf", "Troll", "Goblin", "Goblin Scavenger"]
+  },
+  {
+    "t": "Ferumbras Citadel",
+    "c": "Liberty Bay",
+    "m": ["Lich", "Serpent Spawn", "Hydra", "Fire Elemental", "Dragon Lord", "Behemoth", "Warlock", "Demon", "Magicthrower", "Ferumbras"]
+  },
+  {
+    "t": "Formorgar Glacier",
+    "c": "Svargrond",
+    "m": ["Silver Rabbit", "Deer", "Penguin", "Winter Wolf", "Frost Troll", "Polar Bear", "Frost Giant", "Frost Giantess", "Mammoth", "Ice Golem", "Wyvern", "Ice Witch", "Crystal Spider", "Dire Penguin", "Man in the Cave"]
+  },
+  {
+    "t": "Formorgar Mines",
+    "c": "Svargrond",
+    "m": ["Frost Troll", "Bandit", "Novice of the Cult", "Gargoyle", "Stone Golem", "Hunter", "Mammoth", "Ghost", "Acolyte of the Cult", "Ice Golem", "Adept of the Cult", "Enlightened of the Cult", "Ice Witch", "Crystal Spider", "Nightmare Scion", "Nightmare", "Destroyer", "Behemoth", "Hellspawn", "Lost Soul", "Plaguesmith", "Demon", "Juggernaut", "Yakchal", "Ghazbaran"],
+    "q": ["The Ice Islands Quest"],
+    "a": "Note: you'll have to complete The Ice Islands Quest until mission 9 (Formorgar Mines 1: The Mission) to enter the mines."
+  },
+  {
+    "t": "Frozen Trench",
+    "c": "Svargrond",
+    "m": ["Quara Constrictor", "Quara Mantassin", "Quara Hydromancer", "Quara Predator", "Quara Pincher", "Massive Water Elemental"],
+    "q": ["The Explorer Society Quest"],
+    "a": "Before going to the Frozen Trench, you need to complete the \"Undersea Kingdom\" part of The Explorer Society Quest."
+  },
+  {
+    "t": "Ghostship",
+    "c": "Darashia",
+    "m": ["Skeleton", "Ghoul", "Ghost", "Demon Skeleton", "Vampire", "Captain Jones"]
+  },
+  {
+    "t": "Ghoul Hill",
+    "c": "Edron",
+    "m": ["Ghoul", "Demon Skeleton"]
+  },
+  {
+    "t": "Goroma",
+    "c": "Liberty Bay",
+    "m": ["Seagull", "Island Troll", "Crab", "Cobra", "Scorpion", "Skeleton", "Pirate Skeleton", "Fire Devil", "Ghost", "Witch", "Stone Golem", "Blood Crab", "Fire Elemental", "Pirate Ghost", "Elder Bonelord", "Acolyte of the Cult", "Efreet", "Adept of the Cult", "Enlightened of the Cult", "Dragon", "Dragon Lord", "Demon", "Hellhound", "Morgaroth"],
+    "q": ["VoodooMaster Quest"],
+    "a": "To pass the electric sparks to deeper Goroma you must complete the VoodooMaster Quest."
+  },
+  {
+    "t": "Helheim",
+    "c": "Svargrond",
+    "m": ["Penguin", "Skeleton", "Ghoul", "Mummy", "Crypt Shambler", "Demon Skeleton", "Bonebeast", "Bonelord", "Elder Bonelord", "Braindeath", "Lost Soul", "Betrayed Wraith", "Undead Dragon"],
+    "q": ["The Ice Islands Quest"],
+    "a": "To access this island, you must have completed The Ice Islands Quest up to the Secret of Helheim."
+  },
+  {
+    "t": "Inukaya",
+    "c": "Svargrond",
+    "m": ["Penguin", "Rat", "Winter Wolf", "Polar Bear", "Chakoya Tribewarden", "Chakoya Toolshaper", "Chakoya Windcaller"],
+    "q": ["The Ice Islands Quest"],
+    "a": "To use the sled from Nibelor you must finish The Ice Islands Quest mission 5."
+  },
+  {
+    "t": "Jotunar",
+    "c": "Svargrond",
+    "m": ["Frost Giant", "Frost Giantess", "Mammoth"]
+  },
+  {
+    "t": "Kha'zeel Dragon Lairs/Kha'labal",
+    "c": "Ankrahmun",
+    "m": ["Scorpion", "Dragon", "Dragon Lord", "Fire Elemental"]
+  },
+  {
+    "t": "Krimhorn",
+    "c": "Svargrond",
+    "m": ["Barbarian Brutetamer", "Barbarian Bloodwalker", "Barbarian Headsplitter", "Barbarian Skullhunter", "Chicken", "Ice Witch"]
+  },
+  {
+    "t": "Laguna Islands",
+    "c": "Liberty Bay",
+    "m": ["Amazon", "Azure Frog", "Crab", "Crimson Frog", "Green Frog", "Orchid Frog", "Coral Frog", "Crocodile", "Seagull", "Toad", "Tortoise", "Thornback Tortoise", "Blood Crab"],
+    "q": ["Eleonore Quest"],
+    "a": "There are Sea Turtles that will transport you between the islands, but only if you have permission."
+  },
+  {
+    "t": "Lich Hell",
+    "c": "Liberty Bay",
+    "m": ["Ghost", "Mummy", "Demon Skeleton", "Vampire", "Priestess", "Bonebeast", "Necromancer", "Undead Cavebear", "Lich"]
+  },
+  {
+    "t": "Magician Tower",
+    "c": "Kazordoon",
+    "m": ["War Wolf", "Ghoul", "Dark Apprentice", "Fire Devil", "Dark Magician"]
+  },
+  {
+    "t": "Malada",
+    "c": "Liberty Bay",
+    "m": ["Seagull", "Tarantula", "Quara Constrictor Scout", "Quara Mantassin Scout", "Quara Pincher Scout", "Water Elemental", "Giant Spider", "Quara Predator Scout", "Quara Hydromancer Scout", "Bog Raider", "Hydra"]
+  },
+  {
+    "t": "Meriana",
+    "c": "Liberty Bay",
+    "m": ["Azure Frog", "Bat", "Butterfly (Blue)", "Butterfly (Purple)", "Butterfly (Red)", "Centipede", "Chicken", "Cobra", "Crab", "Crimson Frog", "Crocodile", "Flamingo", "Green Frog", "Parrot", "Poison Spider", "Rat", "Seagull", "Spider", "Tarantula", "Tiger", "Wasp"],
+    "q": ["The Shattered Isles Quest/Spoiler#Access to Meriana"],
+    "a": "This island can be accessed via the Access to Meriana quest."
+  },
+  {
+    "t": "Mount Sternum/Undead Cave",
+    "c": "Thais",
+    "m": ["Deer", "Bear", "Skeleton", "Scorpion", "Minotaur Archer", "Poison Spider", "Bat", "Cave Rat", "Ghoul", "Crypt Shambler", "Bonelord", "Mummy", "Ghost", "Dragon", "Dwarf Guard", "Dwarf Geomancer", "Giant Spider", "Slime", "Grorlam", "Lost Husher", "Lost Thrower", "Lost Basher", "Enslaved Dwarf"]
+  },
+  {
+    "t": "Nargor",
+    "c": "Liberty Bay",
+    "m": ["Pig", "Crab", "Smuggler", "Ghoul", "Pirate Skeleton", "Tarantula", "Pirate Marauder", "Thornback Tortoise", "Slime", "Pirate Cutthroat", "Pirate Ghost", "Pirate Buccaneer", "Pirate Corsair"],
+    "q": ["Meriana Quest"],
+    "a": "Accessed via the Meriana Quest."
+  },
+  {
+    "t": "Nibelor",
+    "c": "Svargrond",
+    "m": ["Chakoya Tribewarden", "Husky", "Penguin", "Polar Bear", "Silver Rabbit", "Winter Wolf"]
+  },
+  {
+    "t": "Nomad Cave",
+    "c": "Ankrahmun",
+    "m": ["Rotworm", "Scorpion", "Nomad (Basic)", "Carrion Worm"],
+    "q": ["Tibia Tales Quest"],
+    "a": "To enter it, you must start Arito's Task. To access this entrance you need to start Arito's Task."
+  },
+  {
+    "t": "Okolnir",
+    "c": "Svargrond",
+    "m": ["Penguin", "Frost Dragon Hatchling", "Frost Dragon"]
+  },
+  {
+    "t": "Orc Peninsula",
+    "c": "Thais",
+    "m": ["Orc", "Orc Spearman", "Orc Warrior", "War Wolf", "Orc Rider", "Orc Berserker"]
+  },
+  {
+    "t": "Pits of Inferno",
+    "c": "Venore",
+    "m": ["Demon Skeleton", "Spectre", "Nightmare", "Diabolic Imp", "Defiler", "Destroyer", "Hellfire Fighter", "Plaguesmith", "Lost Soul", "Fire Devil", "Dark Torturer", "Blightwalker", "Phantasm", "Betrayed Wraith", "Flamethrower", "Hand of Cursed Fate", "Hellhound", "Demon", "The Imperor", "The Handmaiden", "Son of Verminor", "The Plasmother", "Banshee", "Mr. Punish", "Fury", "Juggernaut", "Massacre", "Demongoblin", "Countess Sorrow", "Lich", "Undead Dragon", "Dracola", "Demon (Goblin)", "Dragon", "Dragon Lord"],
+    "q": ["Pits of Inferno Quest"],
+    "a": "Access is granted only to those who have entered at least one throneroom during the quest (no thrones have to have been touched)."
+  },
+  {
+    "t": "Ragnir",
+    "c": "Svargrond",
+    "m": ["Winter Wolf", "Barbarian Skullhunter", "Barbarian Headsplitter", "Barbarian Brutetamer", "Mammoth", "Barbarian Bloodwalker"]
+  },
+  {
+    "t": "Ramoa",
+    "c": "Liberty Bay",
+    "m": ["Cobra", "Scorpion", "Ghost", "Crypt_Shambler", "Demon Skeleton", "Water Elemental", "Bonebeast", "Giant Spider", "Mummy", "Vampire", "Priestess", "Necromancer", "Lich"],
+    "q": ["The Shattered Isles Quest"],
+    "a": "Ramoa is accessed through The Shattered Isles Quest, through the Goroma volcano, and leads to Talahu through an underground passage."
+  },
+  {
+    "t": "Shadow Caves",
+    "c": "Ab'Dendriel",
+    "m": ["Troll", "Troll Champion"]
+  },
+  {
+    "t": "Talahu",
+    "c": "Liberty Bay",
+    "m": ["Cobra", "Crocodile", "Scorpion", "Slime", "Quara Mantassin Scout", "Quara Constrictor Scout", "Quara Pincher Scout", "Quara Predator Scout", "Water_Elemental", "Quara Hydromancer Scout", "Bog_Raider", "Hydra", "Serpent Spawn", "Medusa"]
+  },
+  {
+    "t": "Thais Dragon Lair",
+    "c": "Thais",
+    "m": ["Dragon Hatchling", "Dragon Lord Hatchling", "Dragon", "Dragon Lord", "Demodras"]
+  },
+  {
+    "t": "Treasure Island",
+    "c": "Liberty Bay",
+    "m": ["Seagull", "Crab", "Larva", "Scorpion", "Blood Crab", "Quara Constrictor Scout", "Crustacea Gigantica", "Skeleton", "Ghoul", "Pirate Skeleton", "Ghost", "Scarab", "Crypt Shambler", "Pirate Ghost", "Zombie"],
+    "q": ["Treasure Island Quest"],
+    "a": "Each time you want to access the caverns you have to do the Treasure Island Quest."
+  },
+  {
+    "t": "Tyrsung",
+    "c": "Svargrond",
+    "m": ["Penguin", "Winter Wolf", "Polar Bear", "Smuggler", "Bandit", "Hunter", "Mammoth", "Frost Giant", "Frost Giantess", "Pirate Marauder", "Pirate Cutthroat", "Pirate Buccaneer", "Dire Penguin"]
+  },
+  {
+    "t": "Vandura Rotworm Cave",
+    "c": "Liberty Bay",
+    "m": ["Butterfly (Purple)", "Parrot", "Flamingo", "Seagull", "Skunk", "Rat", "Spider", "Bug", "Poison Spider", "Wasp", "Centipede", "Rotworm", "Carrion Worm", "Tarantula", "Rotworm Queen"]
+  },
+  {
+    "t": "White Flower Temple",
+    "c": "Thais",
+    "m": ["Rat", "Snake", "Bug", "Poison Spider", "Wasp", "Skeleton", "Rotworm", "Bear", "Ghoul", "Stalker", "Slime", "Demon Skeleton", "Banshee"]
+  },
+  {
+    "t": "Yakchal Crypt",
+    "c": "Svargrond",
+    "m": ["Ice Witch", "Ice Golem", "Crystal Spider", "Frost Dragon", "Yakchal"]
+  },
+  {
+    "t": "Alatar Lake",
+    "c": "Thais",
+    "m": ["Butterfly (Purple)", "Ghoul", "Bonelord", "Green Frog", "The Frog Prince"]
+  },
+  {
+    "t": "Alchemist Quarter",
+    "c": "Yalahar",
+    "m": ["Mutated Human", "Mercury Blob", "Slime", "Acid Blob", "Mutated Rat", "Death Blob", "Mutated Bat", "Bog Raider", "Mutated Tiger", "Spit Nettle", "Nightmare Scion", "Nightmare", "Destroyer", "Plaguesmith", "Demon"]
+  },
+  {
+    "t": "Amazon Tower",
+    "c": "Carlin",
+    "m": ["Amazon", "Valkyrie", "Witch"]
+  },
+  {
+    "t": "Arena and Zoo Quarter",
+    "c": "Yalahar",
+    "m": ["Squirrel", "Snake", "Cave Rat", "Spider", "Wolf", "Bug", "Troll", "Hyaena", "Bear", "Panda", "Crab", "Cobra", "Lion", "Centipede", "Tiger", "Troll Champion", "Crocodile", "Scorpion", "Toad", "Carrion Worm", "Tortoise", "Kongra", "Elephant", "Terror Bird", "Carniphila", "Quara Constrictor", "Quara Mantassin", "Scarab", "Quara Constrictor Scout", "Ancient Scarab", "Giant Spider", "Massive Earth Elemental", "Wyrm", "Dragon Lord", "Hydra", "Behemoth", "Gladiator", "Mutated Rat", "Nightmare Scion", "Barbarian Bloodwalker", "Undead Gladiator", "Mutated Bat", "Mutated Tiger"]
+  },
+  {
+    "t": "Carlin Amazon Camp",
+    "c": "Carlin",
+    "m": ["Amazon", "Bear", "Spider", "Valkyrie"]
+  },
+  {
+    "t": "Cemetery Quarter",
+    "c": "Yalahar",
+    "m": ["Corrupted Skeleton", "Skeleton", "Ghoul", "Crypt Shambler", "Demon Skeleton", "Zombie", "Nightstalker", "Necromancer", "Lich", "Bonebeast", "Mutated Bat", "Banshee", "Giant Spider", "Braindeath", "Tormented Ghost", "Corrupted Ghost", "Tarantula", "Nightmare Scion", "Nightmare", "Grim Reaper"]
+  },
+  {
+    "t": "Darashia Dragon Lair",
+    "c": "Darashia",
+    "m": ["Dragon", "Dragon Hatchling", "Dragon Lord", "Demodras"]
+  },
+  {
+    "t": "Darashia Wyrm Hills",
+    "c": "Darashia",
+    "m": ["Deer", "Sandcrawler", "Lion", "Wyrm", "Werehyaena Shaman", "Werehyaena"]
+  },
+  {
+    "t": "Demon Forge",
+    "c": "Edron",
+    "m": ["Fire Devil", "Fire Elemental", "Hellfire Fighter", "Massive Fire Elemental", "Gargoyle", "Stone Golem", "Behemoth", "Juggernaut", "Ushuriel", "Crystal Spider", "Ice Golem", "Spectre", "Hand of Cursed Fate", "Phantasm", "Nightmare", "Giant Spider", "Massive Water Elemental", "Quara Pincher", "Quara Predator", "Quara Hydromancer", "Zugurosh", "Dark Torturer", "Betrayed Wraith", "Lost Soul", "Plaguesmith", "Fury", "Destroyer", "Madareth", "Defiler", "Son of Verminor", "Blightwalker", "Hellhound", "Latrivan", "Golgordan", "Warlock", "Lich", "Undead Dragon", "Braindeath", "Vampire", "Efreet", "Diabolic Imp", "Demon", "Annihilon", "Bonebeast", "Ancient Scarab", "Dreadbeast", "Hellgorak"]
+  },
+  {
+    "t": "Drefia Grim Reaper Dungeons",
+    "c": "Darashia",
+    "m": ["Tarnished Spirit", "Demon Skeleton", "Zombie", "Necromancer", "Lich", "Shadow Pupil", "Banshee", "Gravedigger", "Spectre", "Grim Reaper"]
+  },
+  {
+    "t": "Earth Sphere",
+    "c": "Edron",
+    "m": ["Muddy Earth Elemental", "Jagged Earth Elemental", "Earth Overlord"]
+  },
+  {
+    "t": "Edron Bog Raider Cave",
+    "c": "Edron",
+    "m": ["Rotworm", "Carrion Worm", "Bog Raider"]
+  },
+  {
+    "t": "Edron Goblin Cave",
+    "c": "Edron",
+    "m": ["Goblin", "Goblin Assassin", "Goblin Scavenger", "Bug", "Wasp"]
+  },
+  {
+    "t": "Edron Rotworm Cave",
+    "c": "Edron",
+    "m": ["Rotworm", "Carrion Worm", "Rotworm Queen"]
+  },
+  {
+    "t": "Edron Troll Cave",
+    "c": "Edron",
+    "m": ["Troll", "Troll Champion", "Bear", "Frost Troll", "Rat"]
+  },
+  {
+    "t": "Edron Wyvern Hill",
+    "c": "Edron",
+    "m": ["Wyvern", "Heoni"]
+  },
+  {
+    "t": "Energy Sphere",
+    "c": "Edron",
+    "m": ["Charged Energy Elemental", "Overcharged Energy Elemental", "Energy Overlord"],
+    "q": ["The Elemental Spheres Quest"],
+    "a": "The Energy Sphere is the Knight's part of The Elemental Spheres Quest, to get access to it you'll need to use 20 Small Enchanted Amethyst on the Mysterious Machine located in one of the Ivory Towers."
+  },
+  {
+    "t": "Factory Quarter",
+    "c": "Yalahar",
+    "m": ["Dog", "Cat", "Seagull", "Pig", "Rabbit", "Badger", "Rat", "Snake", "Spider", "Bug", "Wolf", "Poison Spider", "Crab", "Centipede", "Crazed Beggar", "Goblin Scavenger", "Larva", "Dwarf", "Smuggler", "Amazon", "Bandit", "Gang Member", "Poacher", "Damaged Worker Golem", "Dark Apprentice", "Assassin", "Pirate Marauder", "Mutated Human", "Slime", "Mad Scientist", "Fire Elemental", "Frost Dragon Hatchling", "Worker Golem", "War Golem"]
+  },
+  {
+    "t": "Fenrock",
+    "c": "Yalahar",
+    "m": ["Barbarian Headsplitter", "Barbarian Skullhunter", "Barbarian Brutetamer", "Rotworm", "Crocodile", "Carrion Worm", "Tortoise", "Rift Scythe", "Rift Worm", "War Golem", "Goblin", "Skeleton", "Goblin Scavenger", "Skeleton Warrior", "Goblin Assassin", "Goblin Leader", "Ghoul", "Scarab", "Bonelord", "Gozzler", "Dragon Hatchling", "Fire Elemental", "Elder Bonelord", "Bonebeast", "Necromancer", "Wyvern", "Dragon", "Ancient Scarab", "Lich", "Giant Spider", "Braindeath", "Wyrm", "Dragon Lord", "Diabolic Imp", "Warlock"]
+  },
+  {
+    "t": "Ferngrims Gate",
+    "c": "Kazordoon",
+    "m": ["Rabbit", "Deer", "White Deer", "Wisp", "Snake", "Troll", "Wolf", "Bear", "Rotworm", "Poacher", "Dwarf Soldier", "Hunter", "Dwarf Guard", "Wyvern", "Dragon"]
+  },
+  {
+    "t": "Fire Sphere",
+    "c": "Edron",
+    "m": ["Blazing Fire Elemental", "Blistering Fire Elemental", "Fire Overlord"],
+    "q": ["The Elemental Spheres Quest"],
+    "a": "The Fire Sphere is the Sorcerer's part of The Elemental Spheres Quest, to get access to it you'll need to use 20 Small Enchanted Ruby on the Mysterious Machine located in one of the Ivory Towers."
+  },
+  {
+    "t": "Foreigner Quarter",
+    "c": "Yalahar",
+    "m": ["Orc Spearman", "Orc Warrior", "Orc Shaman", "Orc Berserker", "Orc Warlord", "Hydra", "Serpent Spawn", "Dragon", "Elf Arcanist", "Elf Scout", "Elf", "Minotaur", "Minotaur Mage", "Minotaur Guard", "Minotaur Archer", "Cyclops", "Blood Crab (Underwater)", "Cat", "Dog", "Pig", "Troll", "Goblin", "Swamp Troll", "Crazed Beggar", "Troll Champion", "Dworc Fleshhunter", "Dworc Venomsniper", "Smuggler", "Amazon", "Wild Warrior", "Nomad (Basic)", "Poacher", "Bandit", "Gang Member", "Valkyrie", "Lizard Sentinel", "Lizard Templar", "Barbarian Headsplitter", "Stalker", "Assassin", "Dark Monk", "Hunter", "Dwarf Guard", "Pirate Marauder", "Pirate Cutthroat", "Pirate Buccaneer", "Pirate Corsair"]
+  },
+  {
+    "t": "Foreigner Quarter/Elves",
+    "c": "Yalahar",
+    "m": ["Elf", "Elf Scout", "Elf Arcanist", "Dragon", "Hydra", "Serpent Spawn"]
+  },
+  {
+    "t": "Goroma/Dragon Lairs",
+    "c": "Liberty Bay",
+    "m": ["Fire Devil", "Fire Elemental", "Dragon", "Dragon Lord"]
+  },
+  {
+    "t": "Ice Sphere",
+    "c": "Edron",
+    "m": ["Slick Water Elemental", "Roaring Water Elemental", "Ice Overlord"],
+    "q": ["The Elemental Spheres Quest"],
+    "a": ""
+  },
+  {
+    "t": "Medusa Cave",
+    "c": "Liberty Bay",
+    "m": ["Serpent Spawn", "Medusa"]
+  },
+  {
+    "t": "Minotaur Camp",
+    "c": "Thais",
+    "m": ["Minotaur", "Deer", "Bat"]
+  },
+  {
+    "t": "Mistrock",
+    "c": "Yalahar",
+    "m": ["Cyclops", "Cyclops Drone", "Cyclops Smith", "Blood Crab"]
+  },
+  {
+    "t": "Plains of Havoc/Dragon Lair",
+    "c": "Venore",
+    "m": ["Fire Devil", "Dragon", "Dragon Lord", "Demodras"]
+  },
+  {
+    "t": "Port Hope Swamp Trolls",
+    "c": "Port Hope",
+    "m": ["Cave Rat", "Bug", "Spider", "Poison Spider", "Swamp Troll", "Crab", "Skeleton", "Bonelord"]
+  },
+  {
+    "t": "Sea Serpent Area",
+    "c": "Svargrond",
+    "m": ["Deepsea Blood Crab", "Young Sea Serpent", "Sea Serpent"],
+    "q": ["The Hunt for the Sea Serpent Quest"],
+    "a": "You will need to have completed The Hunt for the Sea Serpent Quest in order to access these hunting grounds."
+  },
+  {
+    "t": "Sunken Quarter",
+    "c": "Yalahar",
+    "m": ["Quara Constrictor", "Quara Mantassin", "Quara Hydromancer", "Quara Pincher", "Quara Predator", "Inky", "Splasher", "Sharptooth"]
+  },
+  {
+    "t": "Swamp Troll Cave",
+    "c": "Venore",
+    "m": ["Swamp Troll", "Slug", "Rotworm", "Bat", "Cave Rat", "Skeleton", "Ghoul"]
+  },
+  {
+    "t": "Thais Bat Dungeon",
+    "c": "Thais",
+    "m": ["Bat"]
+  },
+  {
+    "t": "Thais Sewers",
+    "c": "Thais",
+    "m": ["Rat", "Cave Rat", "Spider", "Bat"]
+  },
+  {
+    "t": "The Witches' Cliff",
+    "c": "Kazordoon",
+    "m": ["Cat", "Cave Rat", "Green Frog", "Ghoul", "Witch", "Dark Magician"]
+  },
+  {
+    "t": "Tiquanda/Bandit Caves",
+    "c": "Port Hope",
+    "m": ["Smuggler", "Wolf", "Bandit", "Smuggler Baron Silvertoe"]
+  },
+  {
+    "t": "Tiquanda/Dwarf Cave",
+    "c": "Port Hope",
+    "m": ["Dwarf", "Dwarf Soldier", "Dwarf Guard", "Dwarf Geomancer"]
+  },
+  {
+    "t": "Tiquanda/Reptile and Crustacean Caves",
+    "c": "Port Hope",
+    "m": ["Crab", "Crocodile", "The Snapper", "Green Frog", "Tortoise", "Blood Crab", "Carrion Worm"]
+  },
+  {
+    "t": "Tiquanda/Tarantula Caves",
+    "c": "Port Hope",
+    "m": ["Spider", "Poison Spider", "Tarantula", "Centipede", "Toad"]
+  },
+  {
+    "t": "Tiquanda/Water Elemental Cave",
+    "c": "Port Hope",
+    "m": ["Water Elemental", "Quara Mantassin Scout"]
+  },
+  {
+    "t": "Trade Quarter",
+    "c": "Yalahar",
+    "m": ["Crazed Beggar", "Crocodile", "Elf", "Smuggler", "Goblin Assassin", "Amazon", "Wild Warrior", "Nomad (Basic)", "Bandit", "Poacher", "Gang Member", "Valkyrie", "Barbarian Headsplitter", "Barbarian Skullhunter", "Hunter", "Monk (Creature)", "Witch", "Pirate Marauder", "Pirate Cutthroat", "Pirate Buccaneer", "Pirate Corsair", "Stalker", "Assassin", "Gladiator", "Mad Scientist"]
+  },
+  {
+    "t": "Vampire Crypts",
+    "c": "Darashia",
+    "m": ["Stalker", "Tarnished Spirit", "Demon Skeleton", "Necromancer", "Gravedigger", "Bat", "White Shade", "Zombie", "Vampire", "Lich", "Arachir The Ancient One", "Gravelord Oshuran", "Vampire Viscount", "Blood Priest", "Banshee", "Vampire Bride", "Nightfiend", "The Pale Count"]
+  },
+  {
+    "t": "Vandura Mountain",
+    "c": "Liberty Bay",
+    "m": ["Nightstalker", "Wyvern", "Bonebeast", "Giant Spider", "Earth Elemental", "Energy Elemental", "Wyrm", "Behemoth", "Medusa"]
+  },
+  {
+    "t": "Vengoth",
+    "c": "Yalahar",
+    "m": ["Scorpion", "War Wolf", "Tarantula", "Slime", "Demon Skeleton", "Haunted Treeling", "Gargoyle", "Elder Bonelord", "Vampire", "Energy Elemental"]
+  },
+  {
+    "t": "Vengoth/Castle",
+    "c": "Yalahar",
+    "m": ["Ghostly Apparition", "Vampire Bride", "Werewolf", "Hellspawn", "Vampire", "Mutated Bat", "Spectre", "Arthei", "Priestess", "Banshee", "Nightmare Scion", "Nightmare", "Marziel", "Nightstalker", "Bonebeast", "Lersatio", "Haunted Treeling", "Earth Elemental", "Mutated Rat", "Bog Raider", "Boreth", "Bat", "Spider", "Poison Spider", "Skeleton", "Tarantula", "Bonelord", "Demon Skeleton", "Elder Bonelord", "Giant Spider", "Gargoyle", "Zombie"]
+  },
+  {
+    "t": "Venore Amazon Camp",
+    "c": "Venore",
+    "m": ["Lion", "Amazon", "Poacher", "Ghoul", "Valkyrie", "Witch", "Mummy", "Hunter", "Xenia"]
+  },
+  {
+    "t": "Venore Orc Cave",
+    "c": "Venore",
+    "m": ["Snake", "Orc", "Orc Spearman", "Orc Shaman"]
+  },
+  {
+    "t": "Al Dee Rat Cave",
+    "c": "Rookgaard",
+    "m": ["Rat"]
+  },
+  {
+    "t": "Beregar/Bonelord Cave",
+    "c": "Yalahar",
+    "m": ["Ghoul", "Bonelord", "Gozzler", "Elder Bonelord", "Braindeath"]
+  },
+  {
+    "t": "Beregar Mines",
+    "c": "Yalahar",
+    "m": ["Dwarf", "Dwarf Soldier", "Fire Devil", "Dwarf Guard", "Dwarf Geomancer", "Stone Golem"],
+    "q": ["The Hidden City of Beregar Quest"],
+    "a": "During The Hidden City of Beregar Quest you will unlock access to all four mine parts."
+  },
+  {
+    "t": "Chaochai",
+    "c": "Farmine",
+    "m": ["Lizard Legionnaire", "Lizard High Guard", "Lizard Dragon Priest", "Killer Caiman"]
+  },
+  {
+    "t": "Chazorai",
+    "c": "Farmine",
+    "m": ["Lizard Legionnaire", "Lizard Dragon Priest", "Lizard High Guard", "Draken Warmaster", "Baron Brute", "The Axeorcist", "Menace", "Fatality", "Incineron", "Coldheart", "Dreadwing", "Doomhowl", "Haunter", "The Dreadorian", "Rocko", "Tremorak", "Tirecz"],
+    "q": ["The New Frontier Quest"],
+    "a": "Access to Chazorai is gained through The New Frontier Quest."
+  },
+  {
+    "t": "Cormaya Dwarf Cave",
+    "c": "Edron",
+    "m": ["Dwarf", "Dwarf Soldier", "Dwarf Guard", "Dwarf Geomancer"]
+  },
+  {
+    "t": "Corruption Hole",
+    "c": "Farmine",
+    "m": ["Death Blob", "Mutated Tiger", "Mutated Bat", "Lizard Legionnaire", "Lizard Dragon Priest", "Lizard High Guard", "Lizard Chosen", "Ghastly Dragon", "The Voice of Ruin"],
+    "q": ["Tomes of Knowledge Quest"],
+    "a": "If you have not handed at least 8 Tomes of Knowledge to Cael, you will not be able to enter the Corruption Hole."
+  },
+  {
+    "t": "Crystal Grounds",
+    "c": "Kazordoon",
+    "m": ["Earth Elemental", "Crystal Crusher", "Wyvern"]
+  },
+  {
+    "t": "Demonwar Crypt",
+    "c": "Edron",
+    "m": ["Askarak Demon", "Shaburak Demon", "Askarak Lord", "Shaburak Lord", "Askarak Prince", "Shaburak Prince"]
+  },
+  {
+    "t": "Dragonblaze Peaks",
+    "c": "Farmine",
+    "m": ["Dragon Hatchling", "Dragon", "Dragon Lord Hatchling", "Dragon Lord", "Frost Dragon Hatchling", "Frost Dragon"]
+  },
+  {
+    "t": "Drefia Wyrm Lair",
+    "c": "Darashia",
+    "m": ["Skeleton", "Scorpion", "Skeleton Warrior", "Ghoul", "Ghost", "Stalker", "Mummy", "Demon Skeleton", "Vampire", "Priestess", "Necromancer", "Wyrm", "Elder Wyrm", "Grim Reaper"]
+  },
+  {
+    "t": "Edron Earth Elemental Cave",
+    "c": "Edron",
+    "m": ["Earth Elemental", "Bog Raider"]
+  },
+  {
+    "t": "Energy Elemental Lair",
+    "c": "Darashia",
+    "m": ["Energy Elemental"]
+  },
+  {
+    "t": "Farmine Mines",
+    "c": "Farmine",
+    "m": ["Gargoyle", "Gozzler", "Stone Golem"],
+    "q": ["The New Frontier Quest"],
+    "a": "The Farmine Mines are only accessible after completing a certain mission of The New Frontier Quest."
+  },
+  {
+    "t": "Fiehonja",
+    "c": "Gray Beach",
+    "m": ["Fish (Creature)", "Jellyfish", "Calamary", "Northern Pike (Creature)", "Manta Ray", "Deepling Worker", "Deepling Scout", "Shark", "Deepling Spellsinger", "Deepling Warrior", "Deepling Master Librarian", "Deepling Guard", "Deepling Elite", "Deepling Tyrant"],
+    "q": ["Liquid Black Quest"],
+    "a": "Access to this area is given through the Liquid Black Quest."
+  },
+  {
+    "t": "Gnarlhound Caves",
+    "c": "Farmine",
+    "m": ["Gnarlhound"]
+  },
+  {
+    "t": "Golem Workshop",
+    "c": "Kazordoon",
+    "m": ["Damaged Crystal Golem", "Enraged Crystal Golem"]
+  },
+  {
+    "t": "Hellgorge",
+    "c": "Liberty Bay",
+    "m": ["Fire Elemental", "Fire Devil", "Acolyte of the Cult", "Witch", "Adept of the Cult", "Elder Bonelord", "Demon Skeleton", "Lavahole", "Efreet", "Enlightened of the Cult", "Priestess", "Dragon Lord", "Demon", "Hellhound", "Morgaroth"]
+  },
+  {
+    "t": "Hero Cave/Star Room",
+    "c": "Edron",
+    "m": ["Priestess", "Orc Shaman", "Bonelord", "Demon Skeleton", "Elf Arcanist", "Dark Magician", "Minotaur Mage"]
+  },
+  {
+    "t": "Horestis Tomb",
+    "c": "Ankrahmun",
+    "m": ["Hyaena", "Nomad (Basic)", "Ghoulish Hyaena", "Tomb Servant", "Sacred Spider", "Clay Guardian", "Elder Mummy", "Grave Guard", "Sandstone Scorpion", "Death Priest", "Skeleton", "Insect Swarm", "Larva", "Scorpion", "Grave Robber", "Honour Guard", "Crypt Defiler", "Dark Apprentice", "Squidgy Slime", "Stalker"]
+  },
+  {
+    "t": "Hot Spot",
+    "c": "Kazordoon",
+    "m": ["Vulcongra", "Massive Fire Elemental", "Dragon Lord"]
+  },
+  {
+    "t": "Hydra Hill",
+    "c": "Port Hope",
+    "m": ["Hydra"]
+  },
+  {
+    "t": "Hydra Mountain",
+    "c": "Port Hope",
+    "m": ["Stone Golem", "Hydra"]
+  },
+  {
+    "t": "Kazordoon Minotaurs",
+    "c": "Kazordoon",
+    "m": ["Deer", "Snake", "Spider", "Wolf", "Poison Spider", "Bear", "Minotaur", "Minotaur Archer", "Bat", "The Horned Fox", "Minotaur Guard", "Minotaur Mage"]
+  },
+  {
+    "t": "Kendram Benson's Grave",
+    "c": "Rookgaard",
+    "m": ["Spider", "Poison Spider", "Skeleton", "Rotworm", "Rottie the Rotworm", "Ghoul"]
+  },
+  {
+    "t": "Lost Mines",
+    "c": "Edron",
+    "m": ["Rat", "Undead Mine Worker", "Undead Prospector"]
+  },
+  {
+    "t": "Mad Mage Room",
+    "c": "Thais",
+    "m": ["Poison Spider", "Skeleton", "Scorpion", "Ghoul", "Cyclops", "Bonelord", "Demon Skeleton", "Dragon", "Giant Spider", "Rat"]
+  },
+  {
+    "t": "Magician Quarter/Marid Territory",
+    "c": "Yalahar",
+    "m": ["Blue Djinn", "Marid", "Fahim The Wise"]
+  },
+  {
+    "t": "Muggy Plains",
+    "c": "Farmine",
+    "m": ["Death Blob", "Mutated Bat", "Dragon", "Mutated Tiger", "Killer Caiman", "Lizard Legionnaire", "Lizard Dragon Priest", "Lizard High Guard", "Lizard Zaogun", "Dreadmaw", "Draptor", "Flamecaller Zazrak"]
+  },
+  {
+    "t": "Mushroom Gardens",
+    "c": "Kazordoon",
+    "m": ["Mutated Rat", "Wyvern", "Wiggler", "Giant Spider", "Massive Earth Elemental", "Crystal Crusher", "Crystal Spider"]
+  },
+  {
+    "t": "Outlaw Camp/Water Elemental Dungeon",
+    "c": "Kazordoon",
+    "m": ["Water Elemental"]
+  },
+  {
+    "t": "Razachai",
+    "c": "Farmine",
+    "m": ["Lizard Legionnaire", "Lizard Dragon Priest", "Lizard High Guard", "Lizard Zaogun", "Lizard Noble", "Lizard Magistratus", "Draken Warmaster", "Draken Spellweaver", "Centipede", "Terramite", "Lancer Beetle", "Mutated Rat", "Wailing Widow", "Brimstone Bug", "Dragon Lord Hatchling", "Wyrm", "Frost Dragon", "Dragon Lord", "Lizard Chosen", "Serpent Spawn", "Draken Abomination", "Draken Elite", "Ghastly Dragon", "Demon", "Undead Dragon", "Fury Of The Emperor", "Wrath Of The Emperor", "Scorn Of The Emperor", "Spite Of The Emperor", "Snake God Essence", "Snake Thing", "Lizard Abomination", "Mutated Zalamon", "Fazzrah", "Paiz the Pauperizer", "Zanakeph"],
+    "q": ["Wrath of the Emperor Quest"],
+    "a": "Access to Razachai is gained through the Wrath of the Emperor Quest."
+  },
+  {
+    "t": "Robson's Isle",
+    "c": "Kazordoon",
+    "m": ["Tarantula", "Mutated Human", "Mutated Rat", "Earth Elemental", "Nightstalker", "Bonebeast", "Bog Raider", "Banshee", "Giant Spider", "Nightmare Scion"]
+  },
+  {
+    "t": "Rookgaard Orc Fortress",
+    "c": "Rookgaard",
+    "m": ["Deer", "Snake", "Wasp", "Orc", "Orc Spearman", "Kraknaknork"],
+    "q": ["The Rookie Guard Quest"],
+    "a": "This area is only accessible during the The Rookie Guard Quest on Rookgaard."
+  },
+  {
+    "t": "Sunken Mines",
+    "c": "Kazordoon",
+    "m": ["Deepling Scout", "Groam"]
+  },
+  {
+    "t": "Temple of Equilibrium",
+    "c": "Farmine",
+    "m": ["Lizard Legionnaire", "Lizard High Guard", "Lizard Dragon Priest", "Lizard Zaogun", "Lizard Chosen", "Battlemaster Zunzu"]
+  },
+  {
+    "t": "Thais Troll Cave",
+    "c": "Thais",
+    "m": ["Rabbit", "Snake", "Poison Spider", "Wolf", "Troll", "Wasp", "Orc", "Troll Champion", "Orc Warrior", "Rat", "Scorpion", "Rotworm", "Carrion Worm", "Slime", "Skeleton"]
+  },
+  {
+    "t": "Thais Wasp Dungeon",
+    "c": "Thais",
+    "m": ["Wasp"]
+  },
+  {
+    "t": "Thais Wolf Dungeon",
+    "c": "Thais",
+    "m": ["Snake", "Spider", "Wolf", "War Wolf"]
+  },
+  {
+    "t": "The Cave",
+    "c": "Carlin",
+    "m": ["Smuggler", "Bandit", "Pirate Marauder", "Pirate Cutthroat", "Pirate Buccaneer", "Ghoul", "Pirate Skeleton", "Pirate Ghost"]
+  },
+  {
+    "t": "The Hive",
+    "c": "Gray Beach",
+    "m": ["Hive Pore", "Lesser Swarmer", "Swarmer", "Insectoid Worker", "Waspoid", "Crawler", "Ladybug", "Floor Blob", "Spitter", "Kollos", "Spidris", "Spidris Elite", "Hive Overseer", "Chopper", "Fleshslicer", "Maw", "Mindmasher", "Rotspit", "Shadowstalker"]
+  },
+  {
+    "t": "Truffels Garden",
+    "c": "Kazordoon",
+    "m": ["Mushroom Sniffer", "Wyvern", "Wiggler", "Massive Earth Elemental"]
+  },
+  {
+    "t": "Vengoth/Werewolf Cave",
+    "c": "Yalahar",
+    "m": ["War Wolf", "Werewolf"]
+  },
+  {
+    "t": "Warzone 1",
+    "c": "Kazordoon",
+    "m": ["Humongous Fungus", "Armadile", "Stone Devourer", "Hideous Fungus", "Deathstrike"]
+  },
+  {
+    "t": "Zao Orc Land",
+    "c": "Farmine",
+    "m": ["Sandcrawler", "Orc", "Orc Spearman", "Orc Warrior", "Gnarlhound", "Rat", "Slime", "Orc Shaman", "Orc Berserker", "Orc Leader", "Orc Warlord", "Renegade Orc", "Lizard Zaogun", "Lizard Legionnaire", "Lizard High Guard", "Dragon Lord", "Mooh'Tah Master", "Orc Marauder"]
+  },
+  {
+    "t": "Zao Palace",
+    "c": "Farmine",
+    "m": ["Lizard Legionnaire", "Lizard Dragon Priest", "Lizard High Guard", "Lizard Zaogun", "Draken Warmaster", "Draken Spellweaver", "Ghastly Dragon"],
+    "q": ["The New Frontier Quest", "Tomes of Knowledge Quest"],
+    "a": "In order to access the hunting areas of this place you need to have finished a certain quest and helped Cael the sage sufficiently in his quest (for knowledge)."
+  },
+  {
+    "t": "Zao Steppe",
+    "c": "Farmine",
+    "m": ["Sandcrawler", "Hyaena", "Orc", "Orc Spearman", "Insect Swarm", "Orc Warrior", "War Wolf", "Gnarlhound", "Orc Shaman", "Terror Bird", "Orc Berserker", "Orc Marauder"]
+  },
+  {
+    "t": "Zao Terramite Caves",
+    "c": "Farmine",
+    "m": ["Terramite", "Sandcrawler"]
+  },
+  {
+    "t": "Zao Wailing Widow Cave",
+    "c": "Farmine",
+    "m": ["Lancer Beetle", "Wailing Widow"]
+  },
+  {
+    "t": "Zzaion",
+    "c": "Farmine",
+    "m": ["Lizard Sentinel", "Lizard Snakecharmer", "Lizard Templar", "Lizard Dragon Priest", "Lizard High Guard", "Lizard Legionnaire", "Lizard Zaogun", "Draken Warmaster", "Draken Spellweaver"]
+  },
+  {
+    "t": "Brimstone Bug Caves",
+    "c": "Farmine",
+    "m": ["Toad", "Lancer Beetle", "Wailing Widow", "Brimstone Bug", "The Keeper"]
+  },
+  {
+    "t": "Carlin Corym Cave",
+    "c": "Carlin",
+    "m": ["Rotworm", "Carrion Worm", "Corym Charlatan", "Corym Skirmisher", "Corym Vanguard"]
+  },
+  {
+    "t": "Carlin Dragon Lair",
+    "c": "Carlin",
+    "m": ["Dragon Hatchling", "Dragon", "Dragon Lord"]
+  },
+  {
+    "t": "Caves of the Lost",
+    "c": "Kazordoon",
+    "m": ["Lost Thrower", "Lost Husher", "Lost Basher", "Enslaved Dwarf"]
+  },
+  {
+    "t": "Darama Terramite Cave",
+    "c": "Ankrahmun",
+    "m": ["Terramite"]
+  },
+  {
+    "t": "Deeper Banuta",
+    "c": "Port Hope",
+    "m": ["Centipede", "Gargoyle", "Carniphila", "Slime", "Stone Golem", "Bonelord", "Green Djinn", "Fire Elemental", "Acid Blob", "Elder Bonelord", "Ice Golem", "Efreet", "Earth Elemental", "Bonebeast", "Water Elemental", "Giant Spider", "Souleater", "Massive Fire Elemental", "Eternal Guardian", "Frost Dragon", "Hydra", "Nightmare", "Behemoth", "Hellspawn", "Serpent Spawn", "Medusa", "Phantasm", "Ghastly Dragon"],
+    "q": ["The Ape City Quest", "Wrath of the Emperor Quest"],
+    "a": "Access to Deeper Banuta is gained through The Ape City Quest. Access to these floors is gained through the Wrath of the Emperor Quest."
+  },
+  {
+    "t": "Drillworm Caves",
+    "c": "Kazordoon",
+    "m": ["Carrion Worm", "Stone Golem", "Earth Elemental", "Wyvern", "Giant Spider", "Drillworm"]
+  },
+  {
+    "t": "Edron Undead Cave",
+    "c": "Edron",
+    "m": ["Bat", "Cave Rat", "Skeleton", "Ghoul", "Vampire", "Sir Valorcrest"]
+  },
+  {
+    "t": "Fire Dragon Dojo",
+    "c": "Farmine",
+    "m": ["Lizard Chosen"]
+  },
+  {
+    "t": "Forest Fury Camp",
+    "c": "Carlin",
+    "m": ["Rabbit", "Squirrel", "Deer", "White Deer", "Goblin", "Desperate White Deer", "Leaf Golem", "Starving Wolf", "Poacher", "Wilting Leaf Golem", "Enraged White Deer", "Forest Fury"]
+  },
+  {
+    "t": "Formorgar Glacier/Crystal Spiders",
+    "c": "Svargrond",
+    "m": ["Silver Rabbit", "Wyvern", "Ice Golem", "Crystal Spider"]
+  },
+  {
+    "t": "Formorgar Glacier/Mammoths",
+    "c": "Svargrond",
+    "m": ["Badger", "Silver Rabbit", "Frost Troll", "Penguin", "Winter Wolf", "Polar Bear", "Barbarian Brutetamer", "Mammoth", "Wyvern"]
+  },
+  {
+    "t": "Forsaken Mine/Cyclopes",
+    "c": "Ab'Dendriel",
+    "m": ["Cyclops", "Cyclops Drone", "Cyclops Smith"]
+  },
+  {
+    "t": "Forsaken Mine/Forest Furies",
+    "c": "Ab'Dendriel",
+    "m": ["Leaf Golem", "Wilting Leaf Golem", "Forest Fury"]
+  },
+  {
+    "t": "Forsaken Mine/Lost Dwarves",
+    "c": "Ab'Dendriel",
+    "m": ["Drillworm", "Lost Thrower", "Lost Husher", "Lost Basher"]
+  },
+  {
+    "t": "Forsaken Mine/Rorcs",
+    "c": "Ab'Dendriel",
+    "m": ["Rorc"]
+  },
+  {
+    "t": "Frost Dragon Tunnel",
+    "c": "Svargrond",
+    "m": ["Frost Dragon Hatchling", "Crystal Spider", "Frost Dragon"]
+  },
+  {
+    "t": "Fury Dungeon",
+    "c": "Edron",
+    "m": ["Massive Fire Elemental", "Dragon Lord", "Dragonling", "Diabolic Imp", "Hellfire Fighter", "Infernalist", "Fury", "Hellhound", "Demon", "Furyosa"]
+  },
+  {
+    "t": "Ghastly Dragon Lair",
+    "c": "Farmine",
+    "m": ["Ghastly Dragon"]
+  },
+  {
+    "t": "Guzzlemaw Valley",
+    "c": "Roshamuul",
+    "m": ["Shock Head", "Silencer", "Frazzlemaw", "Guzzlemaw", "Sight of Surrender"],
+    "q": ["Roshamuul Quest"],
+    "a": "This area is not accessible until the bridge is repaired (see each Game World for its current stage)."
+  },
+  {
+    "t": "Hrodmir Quara Scout Caves",
+    "c": "Svargrond",
+    "m": ["Quara Mantassin Scout", "Quara Constrictor Scout", "Quara Predator Scout", "Quara Pincher Scout", "Quara Hydromancer Scout"]
+  },
+  {
+    "t": "Hrodmir Stone Golem Caves",
+    "c": "Svargrond",
+    "m": ["Gargoyle", "Stone Golem"]
+  },
+  {
+    "t": "Ice Witch Temple",
+    "c": "Svargrond",
+    "m": ["Ice Golem", "Ice Witch", "Crystal Spider", "Frost Dragon Hatchling", "Frost Dragon"]
+  },
+  {
+    "t": "Kazordoon Dragon Lair",
+    "c": "Kazordoon",
+    "m": ["Dragon"]
+  },
+  {
+    "t": "Killer Caiman Cave",
+    "c": "Farmine",
+    "m": ["Killer Caiman"]
+  },
+  {
+    "t": "Lower Roshamuul",
+    "c": "Roshamuul",
+    "m": ["Shock Head", "Frazzlemaw", "Silencer"]
+  },
+  {
+    "t": "Mad Mage Valley",
+    "c": "Kazordoon",
+    "m": ["Deer", "Snake", "Bat", "Spider", "Wolf", "Poison Spider", "Bear"]
+  },
+  {
+    "t": "Magician Quarter/Academy of Magic",
+    "c": "Yalahar",
+    "m": ["Dark Apprentice", "Dark Magician", "Mad Scientist", "Priestess"]
+  },
+  {
+    "t": "Magician Quarter/Efreet Territory",
+    "c": "Yalahar",
+    "m": ["Green Djinn", "Efreet", "Merikh the Slaughterer"]
+  },
+  {
+    "t": "Magician Quarter/Research Centre",
+    "c": "Yalahar",
+    "m": ["Novice of the Cult", "Acolyte of the Cult", "Adept of the Cult", "Enlightened of the Cult", "Serpent Spawn"]
+  },
+  {
+    "t": "Magician Quarter/Residential Area",
+    "c": "Yalahar",
+    "m": ["Butterfly (Red)", "Cat", "Rabbit", "Mad Scientist", "Necromancer", "Hero", "Infernalist", "Ice Witch", "Warlock", "Dark Apprentice", "Dark Magician"]
+  },
+  {
+    "t": "Magician Quarter/Restricted Area",
+    "c": "Yalahar",
+    "m": ["Gozzler", "Necromancer", "Enlightened of the Cult", "Hero", "Hellspawn", "Plaguesmith", "Demon"]
+  },
+  {
+    "t": "Mammoth Shearing Factory",
+    "c": "Svargrond",
+    "m": ["Witch", "Frost Giant", "Frost Giantess", "Elephant", "Mammoth"]
+  },
+  {
+    "t": "Middle Spike",
+    "c": "Kazordoon",
+    "m": ["Clay Guardian", "Earth Elemental", "Mutated Rat", "Crystalcrusher", "Bonebeast", "Mutated Bat", "Ancient Scarab"]
+  },
+  {
+    "t": "Nargor Undead Cave",
+    "c": "Liberty Bay",
+    "m": ["Ghoul", "Pirate Skeleton", "Tarantula", "Slime", "Pirate Ghost", "Diblis The Fair"],
+    "q": ["Meriana Quest"],
+    "a": "Accessed via the Meriana Quest."
+  },
+  {
+    "t": "Nibelor Ice Cave",
+    "c": "Svargrond",
+    "m": ["Ice Golem", "Crystal Spider"]
+  },
+  {
+    "t": "Northern Zao Plantations",
+    "c": "Farmine",
+    "m": ["Insect Swarm", "Toad", "Lancer Beetle", "Death Blob", "Haunted Treeling", "Mutated Rat", "Wailing Widow", "Mutated Bat", "Mutated Tiger", "Brimstone Bug", "Killer Caiman", "Lizard Legionnaire", "Souleater", "Lizard Dragon Priest", "Lizard High Guard"]
+  },
+  {
+    "t": "Razachai/Inner Sanctum",
+    "c": "Farmine",
+    "m": ["Draken Abomination", "Ghastly Dragon", "Undead Dragon", "Hatebreeder", "Draken Elite", "Fury of the Emperor", "Scorn of the Emperor", "Spite of the Emperor", "Wrath of the Emperor"],
+    "q": ["Wrath of the Emperor Quest"],
+    "a": "To get access to this area, you must complete the Wrath of the Emperor Quest up until the tenth mission."
+  },
+  {
+    "t": "Roshamuul Prison",
+    "c": "Roshamuul",
+    "m": ["Betrayed Wraith", "Nightmare", "Lost Soul", "Plaguesmith", "Dark Torturer", "Demon Outcast", "Blightwalker", "Hellhound", "Juggernaut", "Gaz'haragoth", "Omrafir", "Bronze Prison Key", "Copper Prison Key", "Silver Prison Key", "Golden Prison Key"]
+  },
+  {
+    "t": "Souleater Mountains",
+    "c": "Farmine",
+    "m": ["Death Blob", "Mutated Rat", "Mutated Bat", "Mutated Tiger", "Killer Caiman", "Souleater"]
+  },
+  {
+    "t": "Stampor Cave",
+    "c": "Farmine",
+    "m": ["Stampor"]
+  },
+  {
+    "t": "Tiquanda Corym Cave",
+    "c": "Port Hope",
+    "m": ["Corym Charlatan", "Corym Skirmisher", "Corym Vanguard"]
+  },
+  {
+    "t": "Tiquanda Laboratory",
+    "c": "Port Hope",
+    "m": ["Mutated Human", "Spit Nettle", "Swampling", "Carniphila", "Haunted Treeling", "Humongous Fungus", "Hideous Fungus", "Mad Scientist"]
+  },
+  {
+    "t": "Upper Roshamuul",
+    "c": "Roshamuul",
+    "m": ["Frazzlemaw", "Silencer", "Retching Horror", "Choking Fear", "Guzzlemaw", "Minion of Gaz'haragoth", "Nightmare of Gaz'haragoth", "Gaz'haragoth", "Feversleep", "Terrorsleep", "Shiversleep", "Sight of Surrender"],
+    "q": ["Roshamuul Quest"],
+    "a": "This area is not accessible until the wall is breached (see each Game World for its current stage)."
+  },
+  {
+    "t": "Upper Spike",
+    "c": "Kazordoon",
+    "m": ["Gargoyle", "Mummy", "Ghost", "Crypt Shambler", "Corym Skirmisher", "Corym Charlatan", "Corym Vanguard", "Enraged Soul", "Demon Skeleton", "Zombie"]
+  },
+  {
+    "t": "Venore Corym Cave",
+    "c": "Venore",
+    "m": ["Corym Charlatan", "Corym Skirmisher", "Corym Vanguard"]
+  },
+  {
+    "t": "Venore Salamander Cave",
+    "c": "Venore",
+    "m": ["Salamander", "Swampling", "Emerald Damselfly", "Marsh Stalker"]
+  },
+  {
+    "t": "Warzone 2",
+    "c": "Kazordoon",
+    "m": ["Lost Berserker", "Magma Crawler", "Weeper", "Lava Golem", "Infected Weeper", "Gnomevil"]
+  },
+  {
+    "t": "Warzone 3",
+    "c": "Kazordoon",
+    "m": ["Lost Berserker", "Ironblight", "Orewalker", "Cliff Strider", "Minion of Versperoth", "Versperoth", "Abyssador"]
+  },
+  {
+    "t": "Yielothax Dimension",
+    "c": "Farmine",
+    "m": ["Sandcrawler", "Gnarlhound", "Death Blob", "Energized Raging Mage", "Raging Mage", "Yielothax"]
+  },
+  {
+    "t": "Asura Palace",
+    "c": "Port Hope",
+    "m": ["Lich", "Hydra", "Hellspawn", "Dawnfire Asura", "Midnight Asura", "Frost Flower Asura", "Destroyer", "Massive Fire Elemental", "Massive Energy Elemental", "True Dawnfire Asura", "True Midnight Asura", "True Frost Flower Asura", "Hellhound"]
+  },
+  {
+    "t": "Carlin Sewers",
+    "c": "Carlin",
+    "m": ["Bat", "Spider", "Bug", "Poison Spider", "Rotworm", "Slime"]
+  },
+  {
+    "t": "Chakoya Iceberg",
+    "c": "Port Hope",
+    "m": ["Chakoya Toolshaper", "Chakoya Tribewarden", "Chakoya Windcaller", "Polar Bear", "Frost Giantess"]
+  },
+  {
+    "t": "Chyllfroest",
+    "c": "Svargrond",
+    "m": ["Penguin", "Winter Wolf", "Chakoya Toolshaper", "Chakoya Tribewarden", "Chakoya Windcaller", "Polar Bear", "Pirate Skeleton", "Pirate Ghost", "Frost Giant", "Frost Giantess", "Wyvern", "Ice Golem", "Crystal Spider", "Lancer Beetle", "Wailing Widow", "Brimstone Bug", "Giant Spider", "Killer Caiman", "Stampor", "Mammoth", "Frost Dragon Hatchling", "Yeti", "Frost Dragon", "Ghastly Dragon", "Undead Dragon", "Behemoth", "Hellspawn", "Demon", "Hellhound"]
+  },
+  {
+    "t": "Corym Black Market",
+    "c": "Liberty Bay",
+    "m": ["Bat", "Cave Rat", "Corym Charlatan", "Corym Skirmisher", "Corym Vanguard", "Orc Berserker", "Amazon", "Wild Warrior", "Minotaur Poacher", "Minotaur Guard", "Minotaur Mage", "Forest Fury", "Witch", "Priestess", "Kongra", "Lizard Sentinel", "Tarantula"]
+  },
+  {
+    "t": "Crystal Gardens",
+    "c": "Liberty Bay",
+    "m": ["Pirate Skeleton", "Pirate Marauder", "Pirate Cutthroat", "Pirate Ghost", "Earth Elemental", "Crystalcrusher", "Wyvern", "Wiggler", "Crystal Spider", "Massive Earth Elemental", "Drillworm", "Dragon Lord"]
+  },
+  {
+    "t": "Dark Grounds",
+    "c": "Roshamuul",
+    "m": ["Sight of Surrender"]
+  },
+  {
+    "t": "Dawnport Crystal Dungeon",
+    "c": "Dawnport",
+    "m": ["Mountain Troll", "Troll Trained Salamander", "Dawnfly", "Poison Spider", "Minotaur Bruiser", "Minotaur Poacher"]
+  },
+  {
+    "t": "Dryad Gardens",
+    "c": "Edron",
+    "m": ["Rabbit", "Deer", "Emerald Damselfly", "Leaf Golem", "Marsh Stalker", "Wilting Leaf Golem", "Forest Fury", "Haunted Treeling", "Elder Forest Fury", "Earth Elemental"]
+  },
+  {
+    "t": "Dworc Camp",
+    "c": "Port Hope",
+    "m": ["Dworc Venomsniper", "Dworc Fleshhunter", "Dworc Voodoomaster", "Oodok Witchmaster"]
+  },
+  {
+    "t": "Edron Vampire Crypt",
+    "c": "Edron",
+    "m": ["Skeleton Warrior", "Ghoul", "Demon Skeleton", "Vampire", "Bonebeast", "Necromancer", "Snake", "Vampire Viscount", "Vampire Bride"]
+  },
+  {
+    "t": "Forbidden Temple",
+    "c": "Ankrahmun",
+    "m": ["Cobra", "Novice of the Cult", "Lizard Sentinel", "Lizard Templar", "Lizard Snakecharmer", "Acolyte of the Cult", "Adept of the Cult", "Enlightened of the Cult"]
+  },
+  {
+    "t": "Forgotten Tomb",
+    "c": "Edron",
+    "m": ["Skeleton", "Ghoul", "Mummy", "Gargoyle", "Crypt Shambler", "Blue Djinn", "Demon Skeleton", "Vampire", "Bonebeast", "Mahatheb"]
+  },
+  {
+    "t": "Gaz'haragoth's Nightmare",
+    "c": "Roshamuul",
+    "m": ["Nightmare of Gaz'haragoth"]
+  },
+  {
+    "t": "Glooth Bandit Hideouts",
+    "c": "Rathleton",
+    "m": ["Glooth Bandit", "Glooth Brigand"]
+  },
+  {
+    "t": "Glooth Factory",
+    "c": "Rathleton",
+    "m": ["Glooth Blob", "Rot Elemental", "Devourer", "Metal Gargoyle", "Glooth Golem", "Rustheap Golem"]
+  },
+  {
+    "t": "Grimvale",
+    "c": "Edron",
+    "m": ["Badger", "Bandit", "Butterfly (Blue)", "Butterfly (Red)", "Werebadger", "Wereboar", "Owin (Creature)", "Werebear", "Werewolf"]
+  },
+  {
+    "t": "Hive Outpost",
+    "c": "Liberty Bay",
+    "m": ["Swarmer", "Insectoid Worker", "Crawler", "Spidris", "Kollos", "Waspoid", "Spitter", "Spidris Elite", "Hive Overseer", "The Manhunter", "The Mean Masher", "The Hungerer"]
+  },
+  {
+    "t": "Hunter Camp",
+    "c": "Port Hope",
+    "m": ["Poacher", "Hunter", "Arthom The Hunter"]
+  },
+  {
+    "t": "Kha'zeel Dragon Lairs/Tiquanda",
+    "c": "Port Hope",
+    "m": ["Dragon Hatchling", "Dragon", "Dragon Lord", "Dragon Lord Hatchling"]
+  },
+  {
+    "t": "Kha'zeel Scarab Lair",
+    "c": "Ankrahmun",
+    "m": ["Larva", "Scarab", "Ancient Scarab"]
+  },
+  {
+    "t": "Krailos Steppe",
+    "c": "Rathleton",
+    "m": ["Dragon Hatchling", "Clomp", "Ogre Shaman", "Dragon", "Ogre Brute", "Ogre Savage", "Dragon Lord", "Pirate Marauder", "Pirate Cutthroat", "Pirate Buccaneer", "Pirate Corsair", "Pirat Cutthroat", "Jellyfish", "Water Elemental", "Shark"]
+  },
+  {
+    "t": "Lair of the Treeling Witch",
+    "c": "Edron",
+    "m": ["Bug", "Swampling", "Leaf Golem", "Wilting Leaf Golem", "Witch", "Haunted Treeling"]
+  },
+  {
+    "t": "Lion's Rock",
+    "c": "Darashia",
+    "m": ["Cobra", "Larva", "Scorpion", "Ghoul", "Scarab", "Mummy", "Terramite", "Crypt Shambler", "Demon Skeleton", "Noble Lion", "Bonebeast", "Ancient Scarab", "Roaring Lion"]
+  },
+  {
+    "t": "Mawhawk's Lair",
+    "c": "Roshamuul",
+    "m": ["Frazzlemaw", "Guzzlemaw", "Mawhawk"],
+    "q": ["Roshamuul Quest/Spoiler#Desecrating Shrines"],
+    "a": "The entrance appears as a world change after completing  desecrating shrines task around 500 times since the last time the lair was closed."
+  },
+  {
+    "t": "Medusa Tower",
+    "c": "Port Hope",
+    "m": ["Gargoyle", "Slime", "Stone Golem", "Clay Guardian", "Omnivora", "Behemoth", "Serpent Spawn", "Medusa"]
+  },
+  {
+    "t": "Meriana Gargoyle Cave",
+    "c": "Liberty Bay",
+    "m": ["Tarantula", "Gargoyle", "Stone Golem", "Blood Crab", "Thornback Tortoise"]
+  },
+  {
+    "t": "Mother of Scarabs Lair",
+    "c": "Ankrahmun",
+    "m": ["Larva", "Mummy", "Scarab", "Bonebeast", "Necromancer", "Ancient Scarab"]
+  },
+  {
+    "t": "Nightmare Isles",
+    "c": "Darama",
+    "m": ["Silencer", "Retching Horror", "Choking Fear", "Terrorsleep"]
+  },
+  {
+    "t": "Old Fortress",
+    "c": "Edron",
+    "m": ["Wyvern", "Bonebeast", "Necromancer", "Vicious Squire", "Blood Priest", "Lich", "Hero", "Renegade Knight", "Vile Grandmaster", "Undead Gladiator"]
+  },
+  {
+    "t": "Oramond Dungeon",
+    "c": "Rathleton",
+    "m": ["Glooth Golem", "Rustheap Golem", "Worker Golem", "War Golem", "Minotaur Amazon", "Execowtioner", "Moohtant", "Destroyer", "Hellspawn", "Grim Reaper", "Dark Torturer", "Demon", "Hellhound", "Juggernaut"],
+    "q": ["Rathleton Quest"],
+    "a": "To be able to enter, you must have cast at least 50 votes in the Rathleton Quest."
+  },
+  {
+    "t": "Oramond Factory Raids",
+    "c": "Rathleton",
+    "m": ["Minotaur Totem", "Depowered Minotaur", "Minotaur Invader", "Worm Priestess", "Minotaur Hunter", "Mooh'Tah Warrior", "Minotaur Amazon", "Execowtioner", "Moohtant", "Glooth Powered Minotaur", "Moohtant Wallbreaker", "Worker Golem", "Glooth Golem", "Rustheap Golem", "Metal Gargoyle", "War Golem", "High Voltage Elemental", "Walker", "Glooth Battery", "Control Tower", "Glooth Bomb", "Blood Beast", "Drillworm", "Wyrm", "Devourer", "Glooth Anemone", "Behemoth", "Elder Wyrm", "Tremor Worm"]
+  },
+  {
+    "t": "Oramond Fury Dungeon",
+    "c": "Rathleton",
+    "m": ["Spectre", "Nightmare", "Fury", "Minotaur Hunter", "Mooh'Tah Warrior", "Worm Priestess", "Minotaur Amazon", "Execowtioner", "Moohtant", "Betrayed Wraith", "Lost Soul", "Dark Torturer", "Undead Dragon"],
+    "q": ["Dark Trails Quest"],
+    "a": "The Oramond Fury Dungeon is a fearsome place north of Rathleton to which access is gained during the Dark Trails Quest."
+  },
+  {
+    "t": "Oramond Hydra/Bog Raider Cave",
+    "c": "Rathleton",
+    "m": ["Hydra", "Bog Raider"]
+  },
+  {
+    "t": "Oramond Marshes",
+    "c": "Rathleton",
+    "m": ["Blood Beast", "Mooh'Tah Warrior", "Minotaur Hunter", "Worm Priestess"]
+  },
+  {
+    "t": "Otherworld",
+    "c": "Svargrond",
+    "m": ["Sparkion", "Breach Brood", "Reality Reaver", "Dread Intruder", "Charger", "Spark of Destruction", "Charged Anomaly", "Anomaly", "Crackler", "Depolarized Crackler", "Damage Resonance", "Rupture", "Unstable Spark", "Foreshock", "Aftershock", "Realityquake", "Eradicator", "Charging Outburst", "Outburst", "Greed", "The Hunger", "Disruption", "Charged Disruption", "Overcharged Disruption", "The Destruction", "Frenzy", "The Rage", "World Devourer"]
+  },
+  {
+    "t": "Poacher Caves/Game",
+    "c": "Venore",
+    "m": ["Wolf", "War Wolf", "Bear", "Boar", "Wyvern"]
+  },
+  {
+    "t": "Quara Grotto",
+    "c": "Liberty Bay",
+    "m": ["Crab", "Quara Mantassin Scout", "Quara Constrictor Scout", "Quara Predator Scout", "Quara Pincher Scout", "Quara Hydromancer Scout", "Quara Mantassin", "Quara Constrictor", "Quara Predator", "Quara Pincher", "Quara Hydromancer"]
+  },
+  {
+    "t": "Roshamuul Cistern",
+    "c": "Roshamuul",
+    "m": ["Terrorsleep", "Feversleep", "Shiversleep"],
+    "q": ["Roshamuul Quest/Spoiler#A Cup of Tea"],
+    "a": "* The A Cup of Tea task requires a Tea Spoon which can be found here."
+  },
+  {
+    "t": "Seacrest Grounds",
+    "c": "Rathleton",
+    "m": ["Abyssal Calamary", "Deepsea Blood Crab", "Shark", "Quara Mantassin", "Quara Constrictor", "Quara Hydromancer", "Quara Pincher", "Quara Predator", "Renegade Quara Mantassin", "Renegade Quara Constrictor", "Renegade Quara Hydromancer", "Renegade Quara Pincher", "Renegade Quara Predator", "Sea Serpent", "Seacrest Serpent", "Young Sea Serpent"],
+    "q": ["Twenty Miles Beneath the Sea Quest"],
+    "a": "There is a main quest, Twenty Miles Beneath the Sea Quest, which unlocks the Seacrest Grounds in parts."
+  },
+  {
+    "t": "Spider Caves",
+    "c": "Port Hope",
+    "m": ["Poison Spider", "Tarantula", "Giant Spider"]
+  },
+  {
+    "t": "Tainted Caves",
+    "c": "Venore",
+    "m": ["Tainted Soul", "Toad", "Gloom Wolf", "Witch", "Ekatrix"]
+  },
+  {
+    "t": "Terramite Breeding Tunnels",
+    "c": "Darashia",
+    "m": ["Terramite"]
+  },
+  {
+    "t": "Tyrsung Furrier Camp",
+    "c": "Svargrond",
+    "m": ["Polar Bear", "Smuggler", "Bandit", "Hunter", "Pirate Marauder", "Pirate Cutthroat", "Pirate Buccaneer"]
+  },
+  {
+    "t": "Underground Glooth Factory",
+    "c": "Rathleton",
+    "m": ["Glooth Blob", "Rot Elemental", "Bog Raider", "Metal Gargoyle", "Glooth Brigand", "Glooth Bandit", "Glooth Anemone", "Hydra", "Glooth Golem", "Rustheap Golem", "Walker"]
+  },
+  {
+    "t": "Vandura Wyrm Cave",
+    "c": "Liberty Bay",
+    "m": ["Wyrm", "Elder Wyrm", "Tyrn"]
+  },
+  {
+    "t": "Water Elemental Dungeon",
+    "c": "Port Hope",
+    "m": ["Water Elemental", "Quara Hydromancer Scout", "Quara Mantassin Scout", "Quara Pincher Scout", "Massive Water Elemental"]
+  },
+  {
+    "t": "Zao Palace Antechambers",
+    "c": "Farmine",
+    "m": ["Lizard Legionnaire", "Lizard Dragon Priest", "Lizard High Guard"],
+    "q": ["The New Frontier Quest", "Tomes of Knowledge Quest", "An Uneasy Alliance Quest/Spoiler#Mission 2 - The Maw of the Dragon", "An Uneasy Alliance Quest"],
+    "a": "These antechambers lead into the Zao Palace through two different entrances:  can only be accessed as part of a quest, and the  only after finishing that same quest and sufficiently helping Cael the sage in his quest (for knowledge). The  to the tower can only be accessed after starting a certain mi"
+  },
+  {
+    "t": "Abandoned Sewers",
+    "c": "Rathleton",
+    "m": ["Metal Gargoyle", "Grim Reaper", "Demon"],
+    "q": ["Dark Trails Quest"],
+    "a": "Access to this place is gained through the Dark Trails Quest."
+  },
+  {
+    "t": "Ancient Ancestorial Grounds",
+    "c": "Gray Beach",
+    "m": ["Deepling Warrior", "Deathling Scout", "Deathling Spellsinger"],
+    "q": ["The Secret Library Quest"],
+    "a": "Access to this place is obtained through The Secret Library Quest which partially takes place here."
+  },
+  {
+    "t": "Astral Shaper Dungeon",
+    "c": "Port Hope",
+    "m": ["Broken Shaper", "Twisted Shaper"]
+  },
+  {
+    "t": "Astral Shaper Ruins",
+    "c": "Port Hope",
+    "m": ["Shaper Matriarch", "Broken Shaper", "Twisted Shaper", "Stone Rhino"]
+  },
+  {
+    "t": "Caverna Exanima",
+    "c": "Darashia",
+    "m": ["Bonebeast", "Putrid Mummy", "Giant Spider"]
+  },
+  {
+    "t": "Corym Mines",
+    "c": "Venore",
+    "m": ["Corym Charlatan", "Corym Skirmisher", "Corym Vanguard", "Bat", "Cave Rat", "Tarantula", "Stonerefiner"]
+  },
+  {
+    "t": "Deep Desert",
+    "c": "Darashia",
+    "m": ["Sandcrawler", "Skeleton Elite Warrior", "Undead Elite Gladiator"],
+    "q": ["The Secret Library Quest"],
+    "a": "To be able to access all areas of the building check The Secret Library Quest which partially takes place here."
+  },
+  {
+    "t": "Desecrated Glade",
+    "c": "Kazordoon",
+    "m": ["Cave Parrot", "Orclops Doomhauler", "Orclops Ravager"]
+  },
+  {
+    "t": "Edron Lycanthropes Cave",
+    "c": "Edron",
+    "m": ["Werefox", "Werebadger", "Werewolf", "Wereboar", "Werebear", "Bloodback", "Sharpclaw", "Darkfang", "Black Vixen", "Shadowpelt"]
+  },
+  {
+    "t": "Falcon Bastion",
+    "c": "Farmine",
+    "m": ["Sandcrawler", "Falcon Paladin", "Falcon Knight", "Grand Commander Soeren", "Grand Chaplain Gaunder", "Preceptor Lazare", "Grand Canon Dominus", "Grand Master Oberon", "Dazed Leaf Golem", "Jailer", "Thawing Dragon Lord"],
+    "q": ["The Secret Library Quest"],
+    "a": "Part of The Secret Library Quest takes place here and you must be level 250 or higher to enter it."
+  },
+  {
+    "t": "Fenrock Dragon Lair",
+    "c": "Yalahar",
+    "m": ["Dragon Lord Hatchling", "Dragon Lord"],
+    "q": ["The Hidden City of Beregar Quest"],
+    "a": "You need to have started The Hidden City of Beregar Quest to be able to access Fenrock, as well as to gain access to Beregar and use the Ore Wagon shortcut."
+  },
+  {
+    "t": "Feyrist Meadows",
+    "c": "Feyrist",
+    "m": ["Butterfly (Blue)", "Butterfly (Purple)", "Faun", "Nymph", "Pixie", "Pooka", "Swan Maiden", "Boogy", "Dark Faun", "Twisted Pooka", "Enfeebled Silencer", "Weakened Frazzlemaw"],
+    "q": ["Threatened Dreams Quest"],
+    "a": "Access to the peninsula is gained through the Troubled Animals mission of Threatened Dreams Quest."
+  },
+  {
+    "t": "Forbidden Temple (Carlin)",
+    "c": "Carlin",
+    "m": ["Cult Believer", "Vicious Squire", "Renegade Knight", "Vile Grandmaster", "Cult Enforcer", "Cult Scholar"],
+    "q": ["Cults of Tibia Quest"],
+    "a": "For instructions on how to access it, check the Cults of Tibia Quest."
+  },
+  {
+    "t": "Gardens of Night",
+    "c": "Darashia",
+    "m": ["Pigeon", "Rat", "Bog Frog", "Scorpion", "Demon Skeleton", "Priestess", "Shadow Pupil"]
+  },
+  {
+    "t": "Gnome Deep Hub",
+    "c": "Kazordoon",
+    "m": ["Ravenous Lava Lurker", "Deepworm", "Lava Lurker", "Makeshift Home", "Diremaw", "Lost Exile"]
+  },
+  {
+    "t": "Grounds of Deceit",
+    "c": "Roshamuul",
+    "m": ["Nightmare", "Phantasm", "Vexclaw", "Grimeleech"]
+  },
+  {
+    "t": "Grounds of Undeath",
+    "c": "Roshamuul",
+    "m": ["Blightwalker", "Undead Dragon", "Vexclaw", "Hellflayer", "Death Dragon"]
+  },
+  {
+    "t": "Hell Hub",
+    "c": "Roshamuul",
+    "m": ["Demon", "Vexclaw", "Grimeleech", "Hellflayer"]
+  },
+  {
+    "t": "Jaccus Maxxen's Dungeon",
+    "c": "Rathleton",
+    "m": ["First Room", "Second Room", "Third Room", "Fourth Room"]
+  },
+  {
+    "t": "Krailos Ruins",
+    "c": "Rathleton",
+    "m": ["Undead Gladiator", "Nightmare scion", "Nightmare"]
+  },
+  {
+    "t": "Krailos Spider Lair",
+    "c": "Rathleton",
+    "m": ["Wailing Widow", "Brimstone Bug", "Giant Spider"]
+  },
+  {
+    "t": "Last Sanctum",
+    "c": "Edron",
+    "m": ["Werefox", "Werebadger", "Werewolf", "Wereboar", "Werebear"]
+  },
+  {
+    "t": "Lower Drainage Area",
+    "c": "Rathleton",
+    "m": ["Glooth Anemone", "Humongous Fungus", "Hideous Fungus"]
+  },
+  {
+    "t": "Lower Spike",
+    "c": "Kazordoon",
+    "m": ["Nightmare Scion", "Drillworm", "Vulcongra", "Enslaved Dwarf", "Lost Basher", "Lost Husher", "Lost Thrower", "Dragon Lord", "Wyrm", "Massive Earth Elemental", "Behemoth"]
+  },
+  {
+    "t": "Lycanthrope Grounds",
+    "c": "Edron",
+    "m": ["Werefox", "Werebadger", "Wereboar", "Werebear", "Werewolf", "Black Vixen", "Sharpclaw", "Bloodback", "Shadowpelt", "Darkfang"]
+  },
+  {
+    "t": "Minotaurs Cult Cave",
+    "c": "Thais",
+    "m": ["Minotaur Cult Follower", "Minotaur Cult Zealot", "Minotaur Cult Prophet"],
+    "q": ["The Postman Missions Quest"],
+    "a": "There is a Mailbox in Mintwallin,  (The Postman Missions Quest required)."
+  },
+  {
+    "t": "Misguided Camp",
+    "c": "Thais",
+    "m": ["Misguided Thief", "Misguided Bully"]
+  },
+  {
+    "t": "Museum of Tibian Arts",
+    "c": "Thais",
+    "m": ["Animated Rotworm", "Animated Mummy", "Animated Cyclops", "Museum Stone Golem", "Animated Clomp", "Animated Ogre Shaman", "Animated Ogre Brute", "Animated Ogre Savage", "Museum Stone Rhino", "Animated Guzzlemaw", "Goldhanded Cultist", "Goldhanded Cultist Bride"]
+  },
+  {
+    "t": "Old Masonry",
+    "c": "Ab'Dendriel",
+    "m": ["Necromancer", "Lich", "Undead Gladiator", "Vicious Squire", "Renegade Knight", "Vile Grandmaster", "Warlock", "Shaper Matriarch", "Broken Shaper", "Twisted Shaper"]
+  },
+  {
+    "t": "Oramond/Western Plains",
+    "c": "Rathleton",
+    "m": ["Glooth Blob", "Rot Elemental", "Blood Beast", "Devourer", "Quara Constrictor Scout", "Quara Pincher Scout", "Quara Predator Scout", "Quara Hydromancer Scout"]
+  },
+  {
+    "t": "Oramond Minotaur Camp",
+    "c": "Rathleton",
+    "m": ["Mooh'Tah Warrior", "Minotaur Hunter", "Worm Priestess", "Execowtioner", "Moohtant", "Minotaur Amazon"]
+  },
+  {
+    "t": "Otherworld (Dwarf Bridge)",
+    "c": "Thais",
+    "m": ["Burster", "Instable Breach Brood", "Instable Sparkion"]
+  },
+  {
+    "t": "Otherworld (Edron)",
+    "c": "Edron",
+    "m": ["Dreadful Disruptor", "Stabilizing Reality Reaver", "Stabilizing Dread Intruder"]
+  },
+  {
+    "t": "Pits of Inferno Dragon Lair",
+    "c": "Venore",
+    "m": ["Dragon Hatchling", "Dragon", "Dragon Lord"]
+  },
+  {
+    "t": "Poacher Caves/Gloomy",
+    "c": "Venore",
+    "m": ["Ghost Wolf", "Gloom Wolf", "Wyvern"]
+  },
+  {
+    "t": "Poacher Caves/Poachers",
+    "c": "Venore",
+    "m": ["Poacher", "Hunter", "Wolf", "Wyvern"]
+  },
+  {
+    "t": "Rathleton Ancient Sewers",
+    "c": "Rathleton",
+    "m": ["Glooth Blob", "Rot Elemental", "Glooth Anemone", "Glooth Golem", "Rustheap Golem"]
+  },
+  {
+    "t": "Rathleton New Sewers",
+    "c": "Rathleton",
+    "m": ["Devourer", "Glooth Anemone", "Glooth Golem", "Rustheap Golem", "Humongous Fungus", "Hideous Fungus", "Glooth Fairy"]
+  },
+  {
+    "t": "Replica Dungeon",
+    "c": "Port Hope",
+    "m": ["Iron Servant Replica", "Golden Servant Replica", "Diamond Servant Replica"]
+  },
+  {
+    "t": "Secret Library",
+    "c": "Carlin",
+    "m": ["Flying Book", "Ink Blob", "Guardian of Tales", "Rage Squid", "Burning Book", "Biting Book", "Knowledge Elemental", "Energuardian of Tales", "Brain Squid", "Energetic Book", "Librarian", "Animated Feather", "Squid Warden", "Icecold Book", "Cursed Book", "Lokathmor", "Mazzinor", "Ghulosh", "Gorzindel", "The Scourge of Oblivion"]
+  },
+  {
+    "t": "Stalker Cave",
+    "c": "Thais",
+    "m": ["Stalker", "Banshee", "Ghoul"]
+  },
+  {
+    "t": "Sunken Temple",
+    "c": "Port Hope",
+    "m": ["Deepling Warrior", "Deathling Scout", "Deathling Spellsinger"],
+    "q": ["The Secret Library Quest"],
+    "a": "Access to this place is obtained through The Secret Library Quest which partially takes place here."
+  },
+  {
+    "t": "Temple Complex",
+    "c": "Farmine",
+    "m": ["Mutated Bat", "Mutated Tiger", "Lizard Legionnaire", "Lizard Dragon Priest", "Lizard High Guard", "Lizard Chosen", "Draken Warmaster", "Draken Spellweaver", "Soulcatcher", "Corrupted Soul", "Dragonking Zyrtarch", "Soul of Dragonking Zyrtarch"]
+  },
+  {
+    "t": "Thais Bandit Cave",
+    "c": "Thais",
+    "m": ["Bandit", "Bat"]
+  },
+  {
+    "t": "The Extension Site",
+    "c": "Thais",
+    "m": ["Fury", "Retching Horror", "Floating Savant", "Demon", "Hellhound", "Lava Golem"]
+  },
+  {
+    "t": "The First Dragon's Lair",
+    "c": "Ankrahmun",
+    "m": ["Dragon", "Dragon Lord", "Ice Dragon", "Haunted Dragon", "Fallen Challenger", "Dragon Warden", "Spirit of Fertility", "Unbeatable Dragon", "Angry Plant", "Somewhat Beatable Dragon", "Dragon Essence", "The First Dragon"],
+    "q": ["First Dragon Quest"],
+    "a": "This place can only be reached when First Dragon Quest is active."
+  },
+  {
+    "t": "Vandura Bonelord Cave",
+    "c": "Liberty Bay",
+    "m": ["Gazer", "Bonelord", "Elder Bonelord", "Braindeath"]
+  },
+  {
+    "t": "Warzone 4",
+    "c": "Kazordoon",
+    "m": ["Mole", "Drillworm", "Elder Wyrm", "Lava Lurker", "Chasm Spawn", "Aggressive Lava", "Organic Matter", "The Baron From Below"]
+  },
+  {
+    "t": "Warzone 5",
+    "c": "Kazordoon",
+    "m": ["High Voltage Elemental", "Cave Devourer", "Tunnel Tyrant", "Ember Beast", "The Count Of The Core"]
+  },
+  {
+    "t": "Warzone 6",
+    "c": "Kazordoon",
+    "m": ["Mole", "Spit Nettle", "Deepworm", "Diremaw", "Humongous Fungus", "Aggressive Lava", "Fiery Blood", "Fiery Heart (Creature)", "The Duke Of The Depths"]
+  },
+  {
+    "t": "Antrum of the Fallen",
+    "c": "Kazordoon",
+    "m": ["Blemished Spawn", "Eyeless Devourer", "Afflicted Strider"]
+  },
+  {
+    "t": "Asura Vaults",
+    "c": "Port Hope",
+    "m": ["Hellspawn", "True Dawnfire Asura", "True Midnight Asura", "True Frost Flower Asura", "Hellhound"],
+    "q": ["Asura Palace Quest", "The Lost Brother Quest"],
+    "a": "To access the vault you must have completed the Asura Palace Quest and The Lost Brother Quest."
+  },
+  {
+    "t": "Barren Drift",
+    "c": "Edron",
+    "m": ["Wandering Prospector", "Cursed Prospector", "Evil Prospector"],
+    "q": ["Feaster of Souls Quest"],
+    "a": "The Barren Drift is accessed during the Feaster of Souls Quest."
+  },
+  {
+    "t": "Bounac",
+    "c": "Thais",
+    "m": ["Aggressive Chicken", "Agrestic Chicken", "Ancient Lion Knight", "Ancient Lion Archer", "Ancient Lion Warlock", "Bat", "Bear", "Cat", "Crypt Warrior", "Deer", "Dog", "Lion Knight", "Lion Archer", "Lion Warlock", "Monk of the Order", "Pig", "Usurper Knight", "Usurper Archer", "Usurper Warlock", "Drume", "Fugue", "Hardened Usurper Archer", "Hardened Usurper Knight", "Hardened Usurper Warlock", "Kesar", "Lion Commander", "Usurper Commander"],
+    "q": ["The Order of the Lion Quest"],
+    "a": "Part of The Order of the Lion Quest takes place here and you must be level 250 or higher to enter it."
+  },
+  {
+    "t": "Bounacean Lion",
+    "c": "Edron",
+    "m": ["Crypt Warrior"]
+  },
+  {
+    "t": "Brain Grounds",
+    "c": "Venore",
+    "m": ["Grim Reaper", "Flimsy Lost Soul", "Mean Lost Soul", "Freakish Lost Soul"],
+    "q": ["Feaster of Souls Quest"],
+    "a": "Access to this area is obtained as part of the Feaster of Souls Quest."
+  },
+  {
+    "t": "Buried Cathedral",
+    "c": "Roshamuul",
+    "m": ["Ripper Spectre", "Gazer Spectre", "Burster Spectre", "Arachnophobica"]
+  },
+  {
+    "t": "Carnivora's Rocks",
+    "c": "Port Hope",
+    "m": ["Lumbering Carnivor", "Spiky Carnivor", "Menacing Carnivor"]
+  },
+  {
+    "t": "Claustrophobic Inferno",
+    "c": "Kilmaresh",
+    "m": ["Brachiodemon", "Infernal Demon", "Infernal Phantom"]
+  },
+  {
+    "t": "Cobra Bastion",
+    "c": "Ankrahmun",
+    "m": ["Cobra Scout", "Cobra Assassin", "Cobra Vizier", "Clutter", "Cart Packed with Gold", "Strange Rat", "Ugly Monster", "Gaffir", "Custodian", "Guard Captain Quaid", "Scarlett Etzel"]
+  },
+  {
+    "t": "Court of Summer",
+    "c": "Feyrist",
+    "m": ["Lacewing Moth", "Crazed Summer Vanguard", "Crazed Summer Rearguard", "Insane Siren", "Arachnophobica", "Thanatursus"],
+    "q": ["The Dream Courts Quest"],
+    "a": "Access to the Summer Court is obtained via The Dream Courts Quest."
+  },
+  {
+    "t": "Court of Winter",
+    "c": "Svargrond",
+    "m": ["Hibernal Moth", "Crazed Winter Vanguard", "Crazed Winter Rearguard", "Soul-Broken Harbinger", "Arachnophobica", "Thanatursus"],
+    "q": ["The Dream Courts Quest"],
+    "a": "Access to this location is granted during The Dream Courts Quest."
+  },
+  {
+    "t": "Dream Labyrinth",
+    "c": "Feyrist",
+    "m": ["Hibernal Moth", "Lacewing Moth", "Crazed Summer Rearguard", "Crazed Summer Vanguard", "Crazed Winter Rearguard", "Crazed Winter Vanguard", "Arachnophobica", "Insane Siren", "Soul-Broken Harbinger", "Thanatursus"],
+    "q": ["The Dream Courts Quest"],
+    "a": "Access to and through the Dream Labyrinth is obtained during The Dream Courts Quest."
+  },
+  {
+    "t": "Dwelling of the Forgotten",
+    "c": "Kazordoon",
+    "m": ["Cave Chimera", "Varnished Diremaw", "Tremendous Tyrant"]
+  },
+  {
+    "t": "Ebb and Flow",
+    "c": "Kilmaresh",
+    "m": ["Bony Sea Devil", "Capricious Phantom", "Hazardous Phantom", "Turbulent Elemental"]
+  },
+  {
+    "t": "Exotic Cave",
+    "c": "Issavi",
+    "m": ["Exotic Cave Spider", "Exotic Bat"],
+    "q": ["A Pirate's Tail Quest/Spoiler"],
+    "a": "To gain access, you must gain 1500 points of reputation from Eustacio by completing the Pirat Raids (A Pirate's Tail quest)."
+  },
+  {
+    "t": "Forest of Life",
+    "c": "Edron",
+    "m": ["Dark Carnisylvan", "Poisonous Carnisylvan", "Hulking Carnisylvan"],
+    "q": ["Adventures of Galthen Quest"],
+    "a": "Access to the Forest of Life is granted through the Adventures of Galthen by completing the \"Galthen and the Lost Queen\" section."
+  },
+  {
+    "t": "Furious Crater",
+    "c": "Kilmaresh",
+    "m": ["Cloak of Terror", "Vibrant Phantom", "Courage Leech"]
+  },
+  {
+    "t": "Green Belt",
+    "c": "Issavi",
+    "m": ["Scorpion", "Flamingo", "Lion", "Young Goanna", "Adult Goanna", "Manticore", "Feral Sphinx"]
+  },
+  {
+    "t": "Grotto of the Lost",
+    "c": "Kazordoon",
+    "m": ["Lavafungus", "Lavaworm", "Streaked Devourer"]
+  },
+  {
+    "t": "Grounds of Damnation",
+    "c": "Roshamuul",
+    "m": ["Dark Torturer", "Vexclaw", "Grimeleech", "Hellflayer"]
+  },
+  {
+    "t": "Grounds of Despair",
+    "c": "Roshamuul",
+    "m": ["Spectre", "Hand of Cursed Fate", "Vexclaw", "Grimeleech", "Hellflayer"]
+  },
+  {
+    "t": "Grounds of Destruction",
+    "c": "Roshamuul",
+    "m": ["Destroyer", "Fury", "Vexclaw", "Hellflayer", "Juggernaut"]
+  },
+  {
+    "t": "Grounds of Fire",
+    "c": "Roshamuul",
+    "m": ["Fury", "Hellfire Fighter", "Hellhound", "Vexclaw", "Grimeleech", "Hellflayer"]
+  },
+  {
+    "t": "Grounds of Plague",
+    "c": "Farmine",
+    "m": ["Plaguesmith", "Defiler", "Grimeleech", "Hellflayer"]
+  },
+  {
+    "t": "Halls of Ascension",
+    "c": "Farmine",
+    "m": ["Plaguesmith", "Fury", "Dark Torturer", "Demon", "Hellhound", "Vexclaw", "Grimeleech", "Hellflayer", "Juggernaut"],
+    "q": ["Ferumbras' Ascension Quest"],
+    "a": "This is the area of the final part of the Ferumbras' Ascension Quest, and only players who have successfully slain the quest bosses before this part can access it."
+  },
+  {
+    "t": "Haunted Cellar",
+    "c": "Venore",
+    "m": ["Ripper Spectre", "Arachnophobica"]
+  },
+  {
+    "t": "Haunted Temple",
+    "c": "Port Hope",
+    "m": ["Gazer Spectre", "Thanatursus"]
+  },
+  {
+    "t": "Haunted Tomb",
+    "c": "Darashia",
+    "m": ["Burster Spectre"]
+  },
+  {
+    "t": "Hyaena Lairs",
+    "c": "Darashia",
+    "m": ["Lich", "Werehyaena", "Werehyaena Shaman"]
+  },
+  {
+    "t": "Issavi Sewers",
+    "c": "Issavi",
+    "m": ["Priestess of the Wild Sun", "Black Sphinx Acolyte", "Burning Gladiator"]
+  },
+  {
+    "t": "Kilmaresh Catacombs",
+    "c": "Issavi",
+    "m": ["Crypt Warden", "Sphinx", "Priestess of the Wild Sun", "Black Sphinx Acolyte", "Burning Gladiator"]
+  },
+  {
+    "t": "Kilmaresh Central Steppe",
+    "c": "Issavi",
+    "m": ["Seagull", "Flamingo", "Crocodile", "Hyaena", "Lion", "Scorpion", "Young Goanna", "Adult Goanna", "Feral Sphinx", "Manticore", "Ogre Sage", "Ogre Rowdy", "Ogre Ruffian", "Lamassu", "Sphinx"]
+  },
+  {
+    "t": "Kilmaresh Mountains",
+    "c": "Issavi",
+    "m": ["Priestess of the Wild Sun", "Black Sphinx Acolyte", "Burning Gladiator", "Lamassu", "Gryphon"]
+  },
+  {
+    "t": "Kilmaresh Southern Steppe",
+    "c": "Issavi",
+    "m": ["Young Goanna", "Adult Goanna", "Sphinx", "Lamassu", "Feral Sphinx"]
+  },
+  {
+    "t": "Lion Sanctum",
+    "c": "Darashia",
+    "m": ["White Lion", "Werelion", "Werelioness", "Katex Blood Tongue", "Srezz Yellow Eyes", "Utua Stone Sting", "Yirkas Blue Scales"]
+  },
+  {
+    "t": "Mirrored Nightmare",
+    "c": "Kilmaresh",
+    "m": ["Many Faces", "Distorted Phantom", "Mirror Image", "Druid's Apparition", "Knight's Apparition", "Monk's Apparition", "Paladin's Apparition", "Sorcerer's Apparition"]
+  },
+  {
+    "t": "Netherworld",
+    "c": "Venore",
+    "m": ["Flimsy Lost Soul", "Mean Lost Soul", "Freakish Lost Soul", "Unaz the Mean", "Irgix the Flimsy", "Vok the Freakish"],
+    "q": ["Feaster of Souls Quest"],
+    "a": "Access to this area is obtained as part of the Feaster of Souls Quest."
+  },
+  {
+    "t": "Nykri Delta",
+    "c": "Issavi",
+    "m": ["Sheep", "Seagull", "Flamingo", "Cobra", "Crab", "Sandcrawler", "Crocodile", "Scorpion", "Sphinx", "Lamassu"]
+  },
+  {
+    "t": "Percht Island",
+    "c": "Gray Beach",
+    "m": ["Bonny Bunny", "Baleful Bunny", "Schiach", "Percht"]
+  },
+  {
+    "t": "Pirat Mine",
+    "c": "Issavi",
+    "m": ["Pirat Cutthroat", "Pirat Scoundrel", "Pirat Bombardier"]
+  },
+  {
+    "t": "Rotten Wasteland",
+    "c": "Kilmaresh",
+    "m": ["Branchy Crawler", "Mould Phantom", "Rotten Golem"]
+  },
+  {
+    "t": "Ruins of Nuur",
+    "c": "Issavi",
+    "m": ["Venerable Girtablilu", "Girtablilu Warrior"]
+  },
+  {
+    "t": "Salt Caves",
+    "c": "Issavi",
+    "m": ["Juvenile Bashmu", "Bashmu"]
+  },
+  {
+    "t": "The Wreckoning",
+    "c": "Issavi",
+    "m": ["Pirat Scoundrel", "Pirat Bombardier", "Pirat Cutthroat", "Pirat Mate"]
+  },
+  {
+    "t": "Time Travel Dungeon",
+    "c": "Thais",
+    "m": ["Memory of a Carnisylvan", "Memory of a Manticore", "Memory of a Werelion", "Memory of a Book", "Memory of a Shaper", "Memory of a Faun", "Memory of an Ogre", "Memory of a Frazzlemaw", "Memory of a Fungus", "Memory of a Golem", "Memory of an Insectoid", "Memory of a Lizard", "Memory of a Mammoth", "Memory of a Pirate", "Memory of a Vampire", "Memory of a Yalahari", "Memory of a Banshee", "Memory of a Hydra", "Memory of a Scarab", "Memory of an Amazon", "Memory of a Dwarf", "Memory of a Hero", "Memory of an Elf", "Memory of a Wolf"]
+  },
+  {
+    "t": "Underground Nightmare Knights Base",
+    "c": "Venore",
+    "m": ["Ghost", "Demon Skeleton"]
+  },
+  {
+    "t": "Zarganash",
+    "c": "Issavi",
+    "m": ["Flimsy Lost Soul", "Mean Lost Soul", "Freakish Lost Soul"],
+    "q": ["Feaster of Souls Quest"],
+    "a": "Access to this area is obtained as part of the Feaster of Souls Quest."
+  },
+  {
+    "t": "Ambassador's Mind",
+    "c": "Issavi",
+    "m": ["Earworm"],
+    "q": ["Kilmaresh Quest"],
+    "a": "The Ambassador's Mind can be accessed during the Kilmaresh Quest."
+  },
+  {
+    "t": "Aragonia",
+    "c": "Thais",
+    "m": ["Pirate Navigator", "Pirate Gunner", "Pirate Cook", "Pirate Quartermaster", "Sea Captain"]
+  },
+  {
+    "t": "Asura Citadel",
+    "c": "Marapur",
+    "m": ["True Midnight Asura", "True Frost Flower Asura", "Winged Jaracal", "Silverfrost Sentinel", "Iceplume Strider"]
+  },
+  {
+    "t": "Azzilon Castle",
+    "c": "Edron",
+    "m": ["Broodrider Inferniarch", "Gorger Inferniarch", "Sineater Inferniarch"],
+    "q": ["No Rest for the Wicked Quest"],
+    "a": "Access granted through the No Rest for the Wicked Quest."
+  },
+  {
+    "t": "Azzilon Catacombs",
+    "c": "Edron",
+    "m": ["Hellhunter Inferniarch", "Spellreaper Inferniarch", "Brinebrute Inferniarch", "Gralvalon", "Twisterror", "Malvaroth"]
+  },
+  {
+    "t": "Barkless Cult Trial Zone",
+    "c": "Ab'dendriel",
+    "m": ["Barkless Devotee", "Barkless Fanatic"]
+  },
+  {
+    "t": "Bloodfire Gorge",
+    "c": "Roshamuul",
+    "m": ["Raubritter Skirmisher", "Raubritter Marksman", "Raubritter Chastener"],
+    "q": ["The Order of the Stag Quest"],
+    "a": "Accessed after 20 Night Harpy Beaks have been skinned in The Order of the Stag Quest."
+  },
+  {
+    "t": "Book World",
+    "c": "Edron",
+    "m": ["Bramble Wyrmling", "Hawk Hopper", "Bluebeak", "Lion Hydra", "Sir Leopold", "Crusader", "Headwalker", "Sir Leonard"]
+  },
+  {
+    "t": "Bulltaur Lair",
+    "c": "Venore",
+    "m": ["Bulltaur Brute", "Bulltaur Alchemist", "Bulltaur Forgepriest"],
+    "q": ["20 Years a Cook Quest"],
+    "a": "Access is gained through the 20 Years a Cook Quest."
+  },
+  {
+    "t": "Chocolate Mines",
+    "c": "Candia",
+    "m": ["Candy Horror", "Nibblemaw", "Honey Elemental", "Sugar Cube Worker", "Fruit Drop", "Sugar Daddy"]
+  },
+  {
+    "t": "Corrupted Mines",
+    "c": "Newhaven",
+    "m": ["Corrupted Ghost", "Corrupted Skeleton", "The Corruptor"]
+  },
+  {
+    "t": "Crimson Court",
+    "c": "Thais",
+    "m": ["Infernoid Blob", "Infernoid Hound", "Infernoid Soul", "Infernoid Spiritual", "Herald of Fire"],
+    "q": ["Targuna Quest"],
+    "a": "Access is granted through the Burning Heat mission of the Targuna Quest."
+  },
+  {
+    "t": "Crumbling Caverns",
+    "c": "Edron",
+    "m": ["Cinder Wyrmling", "Shell Drake"],
+    "q": ["Between the Lines Quest"],
+    "a": "To access the Crumbling Caverns you must complete the Between the Lines quest (Pen and Sword) section."
+  },
+  {
+    "t": "Crystal Enigma",
+    "c": "Edron",
+    "m": ["Headpecker", "Mantosaurus", "Mercurial Menace", "Noxious Ripptor", "Shrieking Cry-Stal"]
+  },
+  {
+    "t": "Darklight Core",
+    "c": "Northern Darama",
+    "m": ["Walking Pillar", "Darklight Source", "Darklight Striker", "Darklight Matter"]
+  },
+  {
+    "t": "Dessert Dungeons",
+    "c": "Candia",
+    "m": ["Angry Sugar Fairy", "Candy Floss Elemental", "Goggle Cake", "Truffle Cook"]
+  },
+  {
+    "t": "Forbidden Gardens",
+    "c": "Marapur",
+    "m": ["True Dawnfire Asura", "True Feverbloom Asura"],
+    "q": ["Shards of a Broken Moon Quest"],
+    "a": "To access the garden you must have completed the Shards of a Broken Moon Quest and have obtained the achievement Forbidden Fruit (Achievement)."
+  },
+  {
+    "t": "Forgotten Crypt",
+    "c": "Ab'Dendriel",
+    "m": ["Bone Bear", "Crypt Construct", "Haunted Hunter", "Walking Dread"],
+    "q": ["The Roost of the Graveborn Quest"],
+    "a": "Accessed via The Roost of the Graveborn Quest."
+  },
+  {
+    "t": "Forsaken Crypt",
+    "c": "Ab'Dendriel",
+    "m": ["Roaming Dread", "Cyclursus", "Crypt Mage"]
+  },
+  {
+    "t": "Gloom Pillars",
+    "c": "Northern Darama",
+    "m": ["Darklight Emitter", "Darklight Construct", "Wandering Pillar", "Converter"]
+  },
+  {
+    "t": "Great Pearl Fan Reef",
+    "c": "Marapur",
+    "m": ["Foam Stalker", "Two-Headed Turtle", "Venerable Foam Stalker"]
+  },
+  {
+    "t": "Hidden Lizard Temple",
+    "c": "Thais",
+    "m": ["Lizard Commander", "Lizard Executioner", "Lizard Henchman", "Lizard Magician", "Lizard Swordmaster"]
+  },
+  {
+    "t": "Iksupan",
+    "c": "Port Hope",
+    "m": ["Cursed Ape", "Iks Aucar", "Iks Pututu", "Iks Chuka", "Iks Churrascan", "Iks Ahpututu"],
+    "q": ["Adventures of Galthen Quest"],
+    "a": "Access to Iksupan is obtained through the Adventures of Galthen Quest."
+  },
+  {
+    "t": "Iksupan Last Stand",
+    "c": "Port Hope",
+    "m": ["Iks Yapunac", "Mitmah Seer", "Mitmah Scout"],
+    "q": ["Adventures_of_Galthen_Quest#Galthen_and_the_City_of_Gold_Part_II"],
+    "a": "Access to Iksupan Last Stand is obtained through the Galthen and the City of Gold Part II."
+  },
+  {
+    "t": "Iksupan Occupied Sanctuary",
+    "c": "Port Hope",
+    "m": ["Mitmah Seer", "Mitmah Scout", "Iks Yapunac"],
+    "q": ["Adventures_of_Galthen_Quest#Galthen_and_the_City_of_Gold_Part_II"],
+    "a": "Access to Iksupan Occupied Sanctuary is obtained through the Galthen and the City of Gold Part II."
+  },
+  {
+    "t": "Iksupan Undercity",
+    "c": "Port Hope",
+    "m": ["Iks Yapunac", "Mitmah Scout", "Mitmah Seer", "Cursed Ape", "Giant Spider", "Atab", "Mystic Jaguar"],
+    "q": ["Adventures_of_Galthen_Quest#Galthen_and_the_City_of_Gold_Part_II"],
+    "a": "Access to Iksupan Undercity is obtained through the Galthen and the City of Gold Part II."
+  },
+  {
+    "t": "Iksupan Waterways",
+    "c": "Port Hope",
+    "m": ["Iks Yapunac", "Mitmah Scout", "Mitmah Seer", "Cursed Ape"],
+    "q": ["Adventures_of_Galthen_Quest#Galthen_and_the_City_of_Gold_Part_II"],
+    "a": "Access to Iksupan Waterways is obtained through the Galthen and the City of Gold Part II."
+  },
+  {
+    "t": "Isle of Ada",
+    "c": "Edron",
+    "m": ["Deer", "Stag", "Raubritter Chastener", "Raubritter Marksman", "Raubritter Skirmisher", "Night Harpy", "Adlerauge", "Clavius", "Court Warlock", "Michael the Stalwart", "Overseer Osverger"]
+  },
+  {
+    "t": "Jaded Roots",
+    "c": "Northern Darama",
+    "m": ["Sopping Corpus", "Bloated Man-Maggot", "Mycobiontic Beetle", "Oozing Corpus", "Decaying Totem"]
+  },
+  {
+    "t": "Monster Graveyard",
+    "c": "Edron",
+    "m": ["Sulphider", "Sulphur Spouter", "Nighthunter", "Stalking Stalk", "Undertaker"]
+  },
+  {
+    "t": "Muglex Clan Camp",
+    "c": "Newhaven",
+    "m": ["Muglex Clan Footman", "Muglex Clan Assassin", "Deer", "Muglex Clan Chief"]
+  },
+  {
+    "t": "Murky Caverns",
+    "c": "Ankrahmun",
+    "m": ["Werepanther", "Feral Werecrocodile", "Werecrocodile"]
+  },
+  {
+    "t": "Nimmersatt's Breeding Ground",
+    "c": "Zao",
+    "m": ["Dragolisk", "Mega Dragon", "Wardragon"],
+    "q": ["20 Years a Cook Quest"],
+    "a": "Access is gained through the 20 Years a Cook Quest."
+  },
+  {
+    "t": "Norcferatu Dungeons",
+    "c": "Yalahar",
+    "m": ["Dworc Shadowstalker", "Gloom Maw", "Norcferatu Heartless", "Norcferatu Nightweaver", "Orclops Bloodbreaker", "Varg", "Vladrukh"]
+  },
+  {
+    "t": "Norcferatu Fortress",
+    "c": "Yalahar",
+    "m": ["Dworc Shadowstalker", "Gloom Maw", "Norcferatu Heartless", "Norcferatu Nightweaver", "Orclops Bloodbreaker", "Varg"]
+  },
+  {
+    "t": "Oskayaat Undercity",
+    "c": "Ankrahmun",
+    "m": ["Weretiger", "Cunning Werepanther", "White Weretiger"]
+  },
+  {
+    "t": "Podzilla",
+    "c": "Oramond",
+    "m": ["Grove Guardian", "Herd Weevil", "Common Beetle", "Rootthing Amber Shaper", "Rootthing Bug Tracker", "Rootthing Nutshell", "Quara Raider", "Quara Plunderer", "Quara Looter", "Shark", "The Rootkraken"]
+  },
+  {
+    "t": "Putrefactory",
+    "c": "Northern Darama",
+    "m": ["Oozing Carcass", "Sopping Carcass", "Rotten Man-Maggot", "Meandering Mushroom"]
+  },
+  {
+    "t": "Radiant Ascendancy",
+    "c": "Marapur",
+    "m": ["Radiant Templar", "Radiant Inquisitor", "Radiant Zealot", "Devoted Radiant Templar", "Devoted Radiant Inquisitor", "Devoted Radiant Zealot"]
+  },
+  {
+    "t": "Radiant Skyhold",
+    "c": "Marapur",
+    "m": ["Radiant Warden", "Radiant Paragon", "Radiant Acolyte", "Devoted Radiant Warden", "Devoted Radiant Paragon", "Devoted Radiant Acolyte"]
+  },
+  {
+    "t": "Rorc Plains",
+    "c": "Kazordoon",
+    "m": ["Deer", "Wasp", "Rorc"]
+  },
+  {
+    "t": "Sparkling Pools",
+    "c": "Edron",
+    "m": ["Emerald Tortoise", "Gore Horn", "Gorerilla", "Hulking Prehemoth", "Sabretooth (Creature)"]
+  },
+  {
+    "t": "Stag Bastion",
+    "c": "Edron",
+    "m": ["Deer", "Stag", "Raubritter Chastener", "Raubritter Marksman", "Raubritter Skirmisher", "Night Harpy", "Clavius", "Michael the Stalwart", "Overseer Osverger"]
+  },
+  {
+    "t": "Temple of the Moon Goddess",
+    "c": "Marapur",
+    "m": ["Naga Warrior", "Naga Archer", "Makara"]
+  },
+  {
+    "t": "Thais Wolf Den",
+    "c": "Thais",
+    "m": ["Cave Rat", "Rabid Wolf", "Ragged Rabid Wolf", "Trollwut"]
+  },
+  {
+    "t": "Unhallowed Crypt",
+    "c": "Ab'Dendriel",
+    "m": ["Crypt Fiend", "Creepy Crawler", "Crypt Construct"]
+  }
+]

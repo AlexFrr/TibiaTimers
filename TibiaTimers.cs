@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.17.11.0")]
+[assembly: System.Reflection.AssemblyVersion("1.18.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.18.0",
+                "Booked spawns: new option \"Your exp in that spawn\" - shows how much exp you made there (and exp/h) from TibiaLoot, for the last 24 hours, 7 days or 30 days.",
+                "Booked spawns: new option \"Creature pictures on the left\" - the spawn's creatures under each other, as many as fit next to the text." },
             new string[] { "1.17.11",
                 "Booked spawns: cards without picture, and just \"0:33:08 left\" instead of \"now \u00B7 0:33:08 left\"." },
             new string[] { "1.17.10",
@@ -678,6 +681,9 @@ namespace TibiaTimers
         public int BookOpacity = 0;               // see-through of the cards (0 = same as the timers)
         public int BookObsOpacity = 0;            // ... and in OBS (0 = same as on screen)
         public bool BookPrev = false, BookNext = false; // also show who has the spawn before / after you
+        public bool BookPic = false;              // creature pictures on the left of the card
+        public bool BookExp = false;              // your exp in that spawn (TibiaLoot stats)
+        public string BookExpDays = "30d";        // 24h / 7d / 30d
         public bool BookCountdown = false;        // h:mm:ss countdown instead of "1:34 h left"
         public bool BookFlash = true;             // blink the card at start / warning / end
         public string BookStartSound = "none", BookEndSound = "none", BookWarnSound = "none";
@@ -845,6 +851,9 @@ namespace TibiaTimers
                         }
                         else if (key == "BookingsOn") s.BookingsOn = val.Trim() == "1";
                         else if (key == "BookPrev") s.BookPrev = val.Trim() == "1";
+                        else if (key == "BookPic") s.BookPic = val.Trim() == "1";
+                        else if (key == "BookExp") s.BookExp = val.Trim() == "1";
+                        else if (key == "BookExpDays") { string d = val.Trim(); if (d == "24h" || d == "7d" || d == "30d") s.BookExpDays = d; }
                         else if (key == "BookScale") { float f; if (float.TryParse(val.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)) s.BookScale = Math.Max(0.6f, Math.Min(2.5f, f)); }
                         else if (key == "BookObsOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.BookObsOpacity = n <= 0 ? 0 : Math.Max(10, Math.Min(100, n)); }
                         else if (key == "BookOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.BookOpacity = n <= 0 ? 0 : Math.Max(10, Math.Min(100, n)); }
@@ -925,6 +934,9 @@ namespace TibiaTimers
                 lines.Add("Volume=" + Volume);
                 lines.Add("BookingsOn=" + (BookingsOn ? "1" : "0"));
                 lines.Add("BookPrev=" + (BookPrev ? "1" : "0"));
+                lines.Add("BookPic=" + (BookPic ? "1" : "0"));
+                lines.Add("BookExp=" + (BookExp ? "1" : "0"));
+                lines.Add("BookExpDays=" + BookExpDays);
                 lines.Add("BookScale=" + BookScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 lines.Add("BookOpacity=" + BookOpacity);
                 lines.Add("BookObsOpacity=" + BookObsOpacity);
@@ -4654,6 +4666,10 @@ namespace TibiaTimers
             bookingsChar = ch;
             bookingsReading = true;
             bool wantNeighbors = settings.BookPrev || settings.BookNext;
+            bool wantPic = settings.BookPic, wantExp = settings.BookExp;
+            string expDays = settings.BookExpDays;
+            string huntsFile = null;
+            try { huntsFile = BookingsPath(); } catch { }
             string spotDir = Path.Combine(IconStore.Folder, "spots");
             string bestiarySpots = null;
             try { string bf = BookingsPath(); if (bf != null) bestiarySpots = Path.Combine(Path.GetDirectoryName(bf), "cache", "spots"); } catch { }
@@ -4672,7 +4688,8 @@ namespace TibiaTimers
                     {
                         if (r.End <= now || !TibiaLoot.IsMine(r.Who, ch)) continue;
                         BookingInfo b = new BookingInfo();
-                        b.Spawn = r.Spawn; b.Who = r.Who; b.Start = r.Start; b.End = r.End;
+                        b.Spawn = r.Spawn; b.Who = r.Who; b.Start = r.Start; b.End = r.End; b.Slug = r.Slug;
+                        if (wantPic) b.Creatures = HuntPlaces.Creatures(r.Spawn, huntsFile);
                         System.Text.RegularExpressions.Match id = System.Text.RegularExpressions.Regex.Match(r.Img, "/spot-images/(\\d+)");
                         if (id.Success)
                         {
@@ -4698,6 +4715,8 @@ namespace TibiaTimers
                     }
                     l.Sort((x, y) => x.Start.CompareTo(y.Start));
                     if (wantNeighbors) FillNeighbors(l, server, ch);
+                    if (wantPic) FetchCreaturePics(l);
+                    if (wantExp) FillExp(l, server, ch, expDays);
                 }
                 catch (Exception ex) { err = ex.Message; l = null; }
                 try
@@ -4710,7 +4729,12 @@ namespace TibiaTimers
                         {
                             foreach (BookingInfo nb in l)
                                 foreach (BookingInfo ob in bookings)
-                                    if (ob.Key == nb.Key) { if (nb.Prev == null) nb.Prev = ob.Prev; if (nb.Next == null) nb.Next = ob.Next; }
+                                    if (ob.Key == nb.Key)
+                                    {
+                                        if (nb.Prev == null) nb.Prev = ob.Prev;
+                                        if (nb.Next == null) nb.Next = ob.Next;
+                                        if (nb.Exp < 0 && wantExp && ob.ExpDays == DaysText(expDays)) { nb.Exp = ob.Exp; nb.ExpH = ob.ExpH; nb.ExpDays = ob.ExpDays; }
+                                    }
                             bookings = l;
                             if (board != null) bookingsBoardName = board;
                             bookingsStatus = ch + ": " + (l.Count == 0 ? "no bookings coming up" : l.Count + " booking" + (l.Count == 1 ? "" : "s") + " coming up") +
@@ -4721,6 +4745,72 @@ namespace TibiaTimers
                 }
                 catch { bookingsReading = false; }
             });
+        }
+
+        // ---- your exp in the booked spawn (TibiaLoot's stats page of that spawn, read at most every 10 minutes) ----
+        readonly Dictionary<string, KeyValuePair<DateTime, long[]>> expCache = new Dictionary<string, KeyValuePair<DateTime, long[]>>();
+
+        static string DaysText(string d) { return d == "24h" ? "24 hours" : d == "7d" ? "7 days" : "30 days"; }
+
+        void FillExp(List<BookingInfo> mine, string server, string ch, string days)
+        {
+            foreach (BookingInfo b in mine)
+            {
+                if (string.IsNullOrEmpty(b.Slug)) continue;
+                string key = ch.ToLowerInvariant() + "|" + b.Slug + "|" + days;
+                KeyValuePair<DateTime, long[]> hit;
+                long[] v = null;
+                lock (expCache)
+                    if (expCache.TryGetValue(key, out hit) && (DateTime.UtcNow - hit.Key).TotalMinutes < 10) v = hit.Value;
+                if (v == null)
+                {
+                    try { v = TibiaLoot.SpotExp(server, b.Slug, ch, days); } catch { v = null; }
+                    if (v != null) lock (expCache) expCache[key] = new KeyValuePair<DateTime, long[]>(DateTime.UtcNow, v);
+                }
+                if (v != null) { b.Exp = v[0]; b.ExpH = v[1]; b.ExpDays = DaysText(days); }
+            }
+        }
+
+        // ---- creature pictures (TibiaWiki, downloaded once into the icons folder) ----
+        readonly Dictionary<string, Bitmap> creaturePics = new Dictionary<string, Bitmap>(StringComparer.OrdinalIgnoreCase);
+
+        void FetchCreaturePics(List<BookingInfo> mine)
+        {
+            foreach (BookingInfo b in mine)
+                foreach (string c in b.Creatures)
+                {
+                    if (Wiki.KnownMissing(c)) continue;
+                    if (File.Exists(Path.Combine(IconStore.Folder, Wiki.WikiFileFor(c)))) continue;
+                    using (Bitmap bi = Wiki.BuiltIn(c)) if (bi != null) continue;
+                    if (!Wiki.SavePicture(c, c)) Wiki.MarkMissing(c);
+                    else lock (creaturePics) creaturePics.Remove(c);
+                }
+        }
+
+        Bitmap CreaturePic(string name)
+        {
+            lock (creaturePics)
+            {
+                Bitmap b;
+                if (creaturePics.TryGetValue(name, out b)) return b;   // null = no picture (yet)
+                b = Wiki.CachedImage(name);
+                if (b != null) b = Trim(b);
+                creaturePics[name] = b;
+                return b;
+            }
+        }
+
+        // cut the empty border around a creature so it fills its little square
+        static Bitmap Trim(Bitmap b)
+        {
+            int x0 = b.Width, y0 = b.Height, x1 = -1, y1 = -1;
+            for (int y = 0; y < b.Height; y++)
+                for (int x = 0; x < b.Width; x++)
+                    if (b.GetPixel(x, y).A > 20) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+            if (x1 < 0) return b;
+            Bitmap c = b.Clone(new Rectangle(x0, y0, x1 - x0 + 1, y1 - y0 + 1), b.PixelFormat);
+            b.Dispose();
+            return c;
         }
 
         // ---- who has your spawns before / after you ----
@@ -4906,6 +4996,9 @@ namespace TibiaTimers
             bookWin.Items = live;
             bookWin.ShowPrev = settings.BookPrev;
             bookWin.ShowNext = settings.BookNext;
+            bookWin.ShowPic = settings.BookPic;
+            bookWin.ShowExp = settings.BookExp;
+            if (bookWin.CreaturePic == null) bookWin.CreaturePic = CreaturePic;
             if (!bookWin.Busy) bookWin.SetClickThrough(!grab);
             bookWin.ApplyOpacity(settings.BookOpacity > 0 ? settings.BookOpacity : Look.Opacity);
             bookWin.Place(new Point(client.X + settings.BookX, client.Y + settings.BookY), show && !client.IsEmpty);
