@@ -1254,6 +1254,9 @@ namespace TibiaTimers
                 wr.Controls.Add(wl); wr.Controls.Add(wm); wr.Controls.Add(wl2); wr.Controls.Add(wsp);
                 f.Controls.Add(wr);
                 soundRow("Sound when it ends", st.BookEndSound, v => st.BookEndSound = v);
+                AddToggle(f, "Blink when the person before / after you logs in or out", st.BookPeerFlash, "Needs 'Who has the spawn before / after you' switched on.",
+                    v => { st.BookPeerFlash = v; app.settings.Save(); });
+                soundRow("Sound when they log in / out", st.BookPeerSound, v => st.BookPeerSound = v);
                 f.Controls.Add(Note("Sounds use TibiaTimers' volume (Sounds page) and are off while sounds are switched off there."));
 
                 f.Controls.Add(Section("Reservation board"));

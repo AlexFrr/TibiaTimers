@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.17.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.17.6.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.17.6",
+                "Booked spawns: optional blink and / or sound when the person before or after you logs in or out (Bookings page > Alerts)." },
             new string[] { "1.17.5",
                 "Booked spawns: shorter 'Before:' / 'After:' lines - just the name (level + vocation), and 'last online 18:20' underneath." },
             new string[] { "1.17.4",
@@ -669,7 +671,9 @@ namespace TibiaTimers
         public bool BookCountdown = false;        // h:mm:ss countdown instead of "1:34 h left"
         public bool BookFlash = true;             // blink the card at start / warning / end
         public string BookStartSound = "none", BookEndSound = "none", BookWarnSound = "none";
-        public int BookWarnMin = 0;               // warning this many minutes before the end (0 = off)
+        public int BookWarnMin = 0;
+        public bool BookPeerFlash = false;        // blink when the person before / after you logs in or out
+        public string BookPeerSound = "none";     // ... and / or a sound               // warning this many minutes before the end (0 = off)
         public bool CopiesFixed = false; // v1.14.0 copied the setup onto every new character - asked once which keep it
 
         // the profile this character uses: its link, else a profile with the same name
@@ -840,6 +844,8 @@ namespace TibiaTimers
                         else if (key == "BookStartSound") s.BookStartSound = val.Trim();
                         else if (key == "BookEndSound") s.BookEndSound = val.Trim();
                         else if (key == "BookWarnSound") s.BookWarnSound = val.Trim();
+                        else if (key == "BookPeerFlash") s.BookPeerFlash = val.Trim() == "1";
+                        else if (key == "BookPeerSound") s.BookPeerSound = val.Trim();
                         else if (key == "BookWarnMin") { int n; if (int.TryParse(val.Trim(), out n)) s.BookWarnMin = Math.Max(0, Math.Min(120, n)); }
                         else if (key == "BookingsFile") s.BookingsFile = val.Trim();
                         else if (key == "LootServer") s.LootServer = val.Trim();
@@ -919,6 +925,8 @@ namespace TibiaTimers
                 lines.Add("BookEndSound=" + CleanName(BookEndSound));
                 lines.Add("BookWarnSound=" + CleanName(BookWarnSound));
                 lines.Add("BookWarnMin=" + BookWarnMin);
+                lines.Add("BookPeerFlash=" + (BookPeerFlash ? "1" : "0"));
+                lines.Add("BookPeerSound=" + CleanName(BookPeerSound));
                 lines.Add("BookingsFile=" + CleanName(BookingsFile));
                 lines.Add("LootServer=" + CleanName(LootServer));
                 lines.Add("BookX=" + BookX);
@@ -4810,6 +4818,33 @@ namespace TibiaTimers
             }
         }
 
+        // the person before / after you logged in or out
+        readonly Dictionary<string, bool> peerOnline = new Dictionary<string, bool>();
+
+        void PeerAlerts(List<BookingInfo> live, DateTime now)
+        {
+            bool flash = settings.BookPeerFlash, sound = !string.IsNullOrEmpty(settings.BookPeerSound) && settings.BookPeerSound != "none";
+            foreach (BookingInfo b in live)
+                foreach (Neighbor n in new Neighbor[] { settings.BookPrev ? b.Prev : null, settings.BookNext ? b.Next : null })
+                {
+                    if (n == null) continue;
+                    foreach (string nm0 in n.Who.Split('/'))
+                    {
+                        string nm = nm0.Trim().ToLowerInvariant();
+                        if (nm.Length == 0) continue;
+                        bool? on = Presence.IsOnline(nm);
+                        if (on == null) continue;
+                        bool was;
+                        if (peerOnline.TryGetValue(nm, out was) && was != on.Value && (flash || sound))
+                        {
+                            if (sound && settings.Sound) Sounds.Play(settings.BookPeerSound, settings.Volume);
+                            if (flash && bookWin != null) bookWin.FlashUntil[b.Key] = now.AddSeconds(4);
+                        }
+                        peerOnline[nm] = on.Value;
+                    }
+                }
+        }
+
         void Alert(BookingInfo b, string sound, DateTime now)
         {
             if (settings.Sound && !string.IsNullOrEmpty(sound) && sound != "none") Sounds.Play(sound, settings.Volume);
@@ -4849,6 +4884,7 @@ namespace TibiaTimers
                     settings.Save();
                 };
             }
+            PeerAlerts(live, now);
             bookWin.Items = live;
             bookWin.ShowPrev = settings.BookPrev;
             bookWin.ShowNext = settings.BookNext;
