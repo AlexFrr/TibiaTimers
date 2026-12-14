@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.18.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.18.5.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,10 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.18.5",
+                "Booked spawns: choose when \"before\" shows up (only while they're offline, only in the last hour before your hunt - both adjustable).",
+                "Booked spawns: choose when \"after\" shows up (only in the last 30 minutes of your hunt, optionally only while they're online).",
+                "Booked spawns: \"last online\" only shows in the last 30 minutes before it matters (adjustable, 0 = always)." },
             new string[] { "1.18.4",
                 "Booked spawns: exp in the spawn also counts reservations TibiaLoot lists under a slightly different name." },
             new string[] { "1.18.3",
@@ -690,6 +694,11 @@ namespace TibiaTimers
         public int BookOpacity = 0;               // see-through of the cards (0 = same as the timers)
         public int BookObsOpacity = 0;            // ... and in OBS (0 = same as on screen)
         public bool BookPrev = false, BookNext = false; // also show who has the spawn before / after you
+        public bool BookPrevOffline = true;       // "before" only while they're offline
+        public int BookPrevMin = 60;              // ... and only this many minutes before your hunt (0 = always)
+        public bool BookNextOnline = false;       // "after" only while they're online
+        public int BookNextMin = 30;              // ... and only this many minutes before your hunt ends (0 = always)
+        public int BookLastOnlineMin = 30;        // "last online ..." only this close to it (0 = always)
         public bool BookPic = false;              // creature pictures on the left of the card
         public bool BookExp = false;              // your exp in that spawn (TibiaLoot stats)
         public string BookExpDays = "30d";        // 7d / 30d / 90d / 365d / all
@@ -861,6 +870,11 @@ namespace TibiaTimers
                         else if (key == "BookingsOn") s.BookingsOn = val.Trim() == "1";
                         else if (key == "BookPrev") s.BookPrev = val.Trim() == "1";
                         else if (key == "BookPic") s.BookPic = val.Trim() == "1";
+                        else if (key == "BookPrevOffline") s.BookPrevOffline = val.Trim() == "1";
+                        else if (key == "BookNextOnline") s.BookNextOnline = val.Trim() == "1";
+                        else if (key == "BookPrevMin") { int n; if (int.TryParse(val.Trim(), out n)) s.BookPrevMin = Math.Max(0, Math.Min(1440, n)); }
+                        else if (key == "BookNextMin") { int n; if (int.TryParse(val.Trim(), out n)) s.BookNextMin = Math.Max(0, Math.Min(1440, n)); }
+                        else if (key == "BookLastOnlineMin") { int n; if (int.TryParse(val.Trim(), out n)) s.BookLastOnlineMin = Math.Max(0, Math.Min(1440, n)); }
                         else if (key == "BookExp") s.BookExp = val.Trim() == "1";
                         else if (key == "BookExpDays") { string d = val.Trim(); if (d == "7d" || d == "30d" || d == "90d" || d == "365d" || d == "all") s.BookExpDays = d; }
                         else if (key == "BookScale") { float f; if (float.TryParse(val.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)) s.BookScale = Math.Max(0.6f, Math.Min(2.5f, f)); }
@@ -944,6 +958,11 @@ namespace TibiaTimers
                 lines.Add("BookingsOn=" + (BookingsOn ? "1" : "0"));
                 lines.Add("BookPrev=" + (BookPrev ? "1" : "0"));
                 lines.Add("BookPic=" + (BookPic ? "1" : "0"));
+                lines.Add("BookPrevOffline=" + (BookPrevOffline ? "1" : "0"));
+                lines.Add("BookNextOnline=" + (BookNextOnline ? "1" : "0"));
+                lines.Add("BookPrevMin=" + BookPrevMin);
+                lines.Add("BookNextMin=" + BookNextMin);
+                lines.Add("BookLastOnlineMin=" + BookLastOnlineMin);
                 lines.Add("BookExp=" + (BookExp ? "1" : "0"));
                 lines.Add("BookExpDays=" + BookExpDays);
                 lines.Add("BookScale=" + BookScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -5046,6 +5065,11 @@ namespace TibiaTimers
             bookWin.ShowPrev = settings.BookPrev;
             bookWin.ShowNext = settings.BookNext;
             bookWin.ShowPic = settings.BookPic;
+            bookWin.PrevOfflineOnly = settings.BookPrevOffline;
+            bookWin.NextOnlineOnly = settings.BookNextOnline;
+            bookWin.PrevMin = settings.BookPrevMin;
+            bookWin.NextMin = settings.BookNextMin;
+            bookWin.LastOnlineMin = settings.BookLastOnlineMin;
             bookWin.ShowExp = settings.BookExp;
             if (bookWin.CreaturePic == null) bookWin.CreaturePic = CreaturePic;
             if (!bookWin.Busy) bookWin.SetClickThrough(!grab);

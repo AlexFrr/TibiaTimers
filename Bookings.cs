@@ -175,8 +175,41 @@ class BookingsWindow : Form
     float startScale;
     int startY;
 
-    int Lines(Neighbor n) { return n == null ? 0 : 1 + (InfoLine(n).Count > 0 ? 1 : 0); }
-    int Extra(BookingInfo b) { return (ShowPrev ? Lines(b.Prev) : 0) + (ShowNext ? Lines(b.Next) : 0) + (ExpLine(b).Length > 0 ? 1 : 0); }
+    int Lines(BookingInfo b, Neighbor n) { return n == null ? 0 : 1 + (Info(b, n).Count > 0 ? 1 : 0); }
+    List<Seg> Info(BookingInfo b, Neighbor n) { return InfoLine(n, LastOnlineDue(b, n)); }
+    int Extra(BookingInfo b) { return Lines(b, PrevOf(b)) + Lines(b, NextOf(b)) + (ExpLine(b).Length > 0 ? 1 : 0); }
+
+    // when "before" / "after" are shown (0 minutes = any time)
+    public bool PrevOfflineOnly = true, NextOnlineOnly = false;
+    public int PrevMin = 60, NextMin = 30, LastOnlineMin = 30;
+
+    Neighbor PrevOf(BookingInfo b)
+    {
+        Neighbor n = ShowPrev ? b.Prev : null;
+        if (n == null) return null;
+        if (PrevMin > 0 && (b.Start - DateTime.Now).TotalMinutes > PrevMin) return null;   // your hunt is still far away
+        if (PrevOfflineOnly && Presence.IsOnline(MainName(n)) == true) return null;
+        return n;
+    }
+
+    Neighbor NextOf(BookingInfo b)
+    {
+        Neighbor n = ShowNext ? b.Next : null;
+        if (n == null) return null;
+        if (NextMin > 0 && (b.End - DateTime.Now).TotalMinutes > NextMin) return null;     // your hunt isn't about to finish yet
+        if (NextOnlineOnly && Presence.IsOnline(MainName(n)) != true) return null;
+        return n;
+    }
+
+    static string MainName(Neighbor n) { return n.Who.Split('/')[0].Trim(); }
+
+    // "last online ..." only shortly before it matters (before: your start, after: your end)
+    bool LastOnlineDue(BookingInfo b, Neighbor n)
+    {
+        if (LastOnlineMin <= 0) return true;
+        DateTime at = n == b.Prev ? b.Start : b.End;
+        return (at - DateTime.Now).TotalMinutes <= LastOnlineMin;
+    }
 
     // "Exp here: 14.0kk  3.1kk/h  (30 days)"
     string ExpLine(BookingInfo b)
@@ -222,7 +255,7 @@ class BookingsWindow : Form
     }
 
     // second line: online -> "650 Elite Knight"; offline -> "650 EK  last online 16:57"
-    List<Seg> InfoLine(Neighbor n)
+    List<Seg> InfoLine(Neighbor n, bool withLastOnline)
     {
         List<Seg> l = new List<Seg>();
         string[] names = n.Who.Split('/');
@@ -245,7 +278,7 @@ class BookingsWindow : Form
             first = false;
         }
         string main = names[0].Trim();
-        if (Presence.IsOnline(main) != true)
+        if (withLastOnline && Presence.IsOnline(main) != true)
         {
             string note = Presence.ShortNote(main);
             if (note.Length > 0) l.Add(new Seg((l.Count > 0 ? "  " : "") + note, Grey, false, null));
@@ -392,12 +425,12 @@ class BookingsWindow : Form
             string w, s; bool a;
             Lines(b, now, out w, out s, out a);
             sb.Append(b.Spawn).Append('|').Append(w).Append('|').Append(s).Append('|').Append(ExpLine(b)).Append(ShowPic ? "P" + PicCount(b) : "");
-            foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
+            foreach (Neighbor nb in new Neighbor[] { PrevOf(b), NextOf(b) })
             {
                 if (nb == null) continue;
                 foreach (Seg sg in NeighborLine("x", nb)) sb.Append(sg.T).Append(sg.C.ToArgb());
                 sb.Append('/');
-                foreach (Seg sg in InfoLine(nb)) sb.Append(sg.T).Append(sg.C.ToArgb());
+                foreach (Seg sg in Info(b, nb)) sb.Append(sg.T).Append(sg.C.ToArgb());
             }
             sb.Append(FlashOn(b, now) ? "F" : "").Append('\n');
         }
@@ -421,11 +454,11 @@ class BookingsWindow : Form
                 w = Math.Max(w, tx + Math.Max(t, l) + pad);
                 string xl = ExpLine(b);
                 if (xl.Length > 0) w = Math.Max(w, tx + TextRenderer.MeasureText(g, xl, SmallFont, new Size(9999, 99), mf).Width + pad);
-                foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
+                foreach (Neighbor nb in new Neighbor[] { PrevOf(b), NextOf(b) })
                 {
                     if (nb == null) continue;
                     w = Math.Max(w, tx + SegWidth(g, NeighborLine(nb == b.Prev ? "Before" : "After", nb)) + pad + 2);
-                    w = Math.Max(w, tx + SegWidth(g, InfoLine(nb)) + pad + 2);
+                    w = Math.Max(w, tx + SegWidth(g, Info(b, nb)) + pad + 2);
                 }
             }
         int h = 0;
@@ -517,12 +550,12 @@ class BookingsWindow : Form
             }
 
             // before / after you
-            foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
+            foreach (Neighbor nb in new Neighbor[] { PrevOf(b), NextOf(b) })
             {
                 if (nb == null) continue;
                 DrawSegs(g, NeighborLine(nb == b.Prev ? "Before" : "After", nb), tx, ly, lh, full);
                 ly += lh;
-                List<Seg> info = InfoLine(nb);
+                List<Seg> info = Info(b, nb);
                 if (info.Count > 0) { DrawSegs(g, info, tx, ly, lh, full); ly += lh; }
             }
             y += ch + Gap;
