@@ -1200,8 +1200,8 @@ namespace TibiaTimers
             void BuildBookings(FlowLayoutPanel f)
             {
                 Settings st = app.settings;
-                f.Controls.Add(Note("Shows your booked spawns from Tibia Bestiary on top of Tibia: the spawn's picture, its name and your booking time - and whether it's on now or how long until it starts. " +
-                                    "It reads Tibia Bestiary's saved bookings (only the ones marked as yours) and updates by itself when they change."));
+                f.Controls.Add(Note("Shows the spawns booked for the character you're playing (on TibiaLoot.com's reservation board) on top of Tibia: the spawn's picture, its name and the booking time - and whether it's on now or how long until it starts. " +
+                                    "Checked every 3 minutes and right when you switch character."));
                 AddToggle(f, "Show my booked spawns", st.BookingsOn, "Hold Ctrl and drag the cards to move them.", v =>
                 {
                     st.BookingsOn = v; app.settings.Save();
@@ -1210,30 +1210,27 @@ namespace TibiaTimers
                 });
                 if (!st.BookingsOn) return;
 
-                f.Controls.Add(Section("Tibia Bestiary's data"));
-                string path = app.BookingsPath();
-                f.Controls.Add(Note(path ?? "Not found"));
+                f.Controls.Add(Section("Reservation board"));
+                string server = app.LootServer();
+                f.Controls.Add(Note(string.IsNullOrEmpty(server) ? "Not set yet - paste your Discord server's TibiaLoot board link." :
+                    (app.bookingsBoardName.Length > 0 ? app.bookingsBoardName + "   ·   " : "") + "tibialoot.com/servers/" + server +
+                    (st.LootServer.Length == 0 ? "   (taken from Tibia Bestiary)" : "")));
                 FlowLayoutPanel r = Row();
-                FlatBtn pick = new FlatBtn("Pick hunts.json...", false);
-                pick.Click += (s, e) =>
+                FlatBtn set = new FlatBtn("Change board...", string.IsNullOrEmpty(server));
+                set.Click += (s, e) =>
                 {
-                    using (OpenFileDialog d = new OpenFileDialog())
-                    {
-                        d.Title = "Tibia Bestiary: data\\hunts.json";
-                        d.Filter = "hunts.json|hunts.json|JSON|*.json";
-                        if (path != null) d.InitialDirectory = System.IO.Path.GetDirectoryName(path);
-                        if (d.ShowDialog(this) != DialogResult.OK) return;
-                        st.BookingsFile = d.FileName;
-                        app.settings.Save();
-                        app.RefreshBookings(true);
-                        RefreshPage();
-                    }
+                    string ans = InputForm.Ask("TibiaLoot board", "The address of your Discord server's reservation board on TibiaLoot.com\n(or just the number after /servers/ in it):",
+                        "https://tibialoot.com/servers/" + (server ?? "") + "/reservations");
+                    System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(ans ?? "", "(\\d{5,})");
+                    if (!m.Success) return;
+                    st.LootServer = m.Groups[1].Value;
+                    app.settings.Save();
+                    app.RefreshBookings(true);
+                    RefreshPage();
                 };
-                FlatBtn auto = new FlatBtn("Find it by itself", st.BookingsFile.Length == 0);
-                auto.Click += (s, e) => { st.BookingsFile = ""; app.settings.Save(); app.RefreshBookings(true); RefreshPage(); };
-                FlatBtn now = new FlatBtn("Read again now", false);
-                now.Click += (s, e) => { app.RefreshBookings(true); };
-                r.Controls.Add(pick); r.Controls.Add(auto); r.Controls.Add(now);
+                FlatBtn now = new FlatBtn("Check now", false);
+                now.Click += (s, e) => app.RefreshBookings(true);
+                r.Controls.Add(set); r.Controls.Add(now);
                 f.Controls.Add(r);
 
                 f.Controls.Add(Section("Coming up"));
@@ -1242,6 +1239,7 @@ namespace TibiaTimers
                 status.Size = new Size(640, 22);
                 status.Font = Theme.F(10f, FontStyle.Bold);
                 status.ForeColor = Theme.Text;
+                status.UseMnemonic = false;
                 f.Controls.Add(status);
                 Label list = new Label();
                 list.AutoSize = false;
@@ -1262,7 +1260,7 @@ namespace TibiaTimers
                         if (b.End <= nw) continue;
                         string w, stt; bool a;
                         BookingsWindow.Lines(b, nw, out w, out stt, out a);
-                        sb.Append(b.Spawn).Append("    ").Append(w).Append("    (").Append(stt).Append(")").Append(b.Who.Length > 0 ? "    " + b.Who : "").Append("\n");
+                        sb.Append(b.Spawn).Append("    ").Append(w).Append("    (").Append(stt).Append(")\n");
                     }
                     string txt = sb.ToString();
                     if (list.Text != txt) list.Text = txt;

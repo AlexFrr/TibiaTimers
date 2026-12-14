@@ -1,0 +1,189 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Text;
+using System.Text.RegularExpressions;
+
+// Reads a character's spawn reservations from TibiaLoot.com's reservation board, the same way Tibia Bestiary does.
+// Board: https://tibialoot.com/servers/<discord server id>/reservations?q=<character>
+static class TibiaLoot
+{
+    static readonly Regex LiSpot = new Regex("<li id=\"spot-\\d+\"");
+    static readonly Regex SpotName = new Regex("data-board-spot-link[^>]*>([^<]+)</a>");
+    static readonly Regex Day = new Regex(">\\s*(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\\s+(\\d{1,2})\\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\\s*<");
+    static readonly Regex Res = new Regex("<li id=\"reservation-\\d+\"");
+    static readonly Regex Time = new Regex("(\\d{1,2}):(\\d{2})\\s*[\\u2013-]\\s*(\\d{1,2}):(\\d{2})");
+    static readonly Regex Author = new Regex("data-author-link[^>]*>([^<]+)</a>");
+    static readonly Regex Img = new Regex("src=\"(/spot-images/\\d+\\?[^\"]*)\"");
+    static readonly Regex Title = new Regex("<title>\\s*Reservations\\s*-\\s*([^<]+?)\\s*</title>");
+    const string Months = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    public const string UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36 TibiaTimers";
+
+    // the board's times are German time
+    static TimeZoneInfo berlin;
+    static TimeZoneInfo Berlin
+    {
+        get
+        {
+            if (berlin == null)
+            {
+                try { berlin = TimeZoneInfo.FindSystemTimeZoneById("W. Europe Standard Time"); }
+                catch { berlin = TimeZoneInfo.Local; }
+            }
+            return berlin;
+        }
+    }
+
+    public static string Unesc(string s)
+    {
+        return s.Replace("&amp;", "&").Replace("&#39;", "'").Replace("&#039;", "'").Replace("&quot;", "\"").Replace("&lt;", "<").Replace("&gt;", ">").Replace("&#x2060;", "");
+    }
+
+    public static string BoardUrl(string server, string character)
+    {
+        return "https://tibialoot.com/servers/" + server + "/reservations?q=" + Uri.EscapeDataString(character);
+    }
+
+    public static string Get(string url)
+    {
+        ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
+        HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+        req.UserAgent = UA;
+        req.Accept = "text/html,*/*";
+        req.Timeout = 15000;
+        req.ReadWriteTimeout = 15000;
+        req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+        using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+        using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+            return sr.ReadToEnd();
+    }
+
+    public static byte[] GetBytes(string url)
+    {
+        ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+        using (WebClient wc = new WebClient())
+        {
+            wc.Headers.Add("User-Agent", UA);
+            return wc.DownloadData(url);
+        }
+    }
+
+    public static string ServerName(string html)
+    {
+        Match m = Title.Match(html);
+        return m.Success ? Unesc(m.Groups[1].Value) : null;
+    }
+
+    // midnight (German time) of the given day/month nearest to now
+    static DateTime DayOf(int day, int month0, DateTime nowBerlin)
+    {
+        DateTime best = DateTime.MinValue;
+        for (int y = nowBerlin.Year - 1; y <= nowBerlin.Year + 1; y++)
+        {
+            DateTime d;
+            try { d = new DateTime(y, month0 + 1, day); } catch { continue; }
+            if (best == DateTime.MinValue || Math.Abs((d - nowBerlin).TotalDays) < Math.Abs((best - nowBerlin).TotalDays)) best = d;
+        }
+        return best;
+    }
+
+    // German day + minutes -> your local time
+    static DateTime At(DateTime dayBerlin, int minutes)
+    {
+        DateTime t = dayBerlin.Date.AddDays(minutes / 1440).AddHours(minutes % 1440 / 60).AddMinutes(minutes % 60);
+        DateTime utc;
+        try { utc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(t, DateTimeKind.Unspecified), Berlin); }
+        catch { utc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(t.AddHours(1), DateTimeKind.Unspecified), Berlin); } // a time skipped by the clock change
+        return utc.ToLocalTime();
+    }
+
+    static int Dist(string a, string b)
+    {
+        int[] prev = new int[b.Length + 1], cur = new int[b.Length + 1];
+        for (int j = 0; j <= b.Length; j++) prev[j] = j;
+        for (int i = 1; i <= a.Length; i++)
+        {
+            cur[0] = i;
+            for (int j = 1; j <= b.Length; j++)
+                cur[j] = Math.Min(Math.Min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + (a[i - 1] == b[j - 1] ? 0 : 1));
+            int[] t = prev; prev = cur; cur = t;
+        }
+        return prev[b.Length];
+    }
+
+    // same rule as Tibia Bestiary: one of the names in "A/B/C" is the character (small typos allowed for long names)
+    public static bool IsMine(string who, string character)
+    {
+        string c = (character ?? "").Trim().ToLowerInvariant();
+        if (c.Length == 0) return false;
+        foreach (string part in who.Split('/'))
+        {
+            string p = part.Trim().ToLowerInvariant();
+            if (p.Length == 0) continue;
+            if (p == c) return true;
+            if (c.Length >= 6 && Math.Abs(c.Length - p.Length) <= 2 && Dist(p, c) <= 2) return true;
+        }
+        return false;
+    }
+
+    public class Reservation
+    {
+        public string Spawn = "", Who = "", Img = "";
+        public DateTime Start, End;   // local time
+    }
+
+    // every reservation on the (filtered) board page
+    public static List<Reservation> Parse(string html)
+    {
+        List<Reservation> list = new List<Reservation>();
+        DateTime nowBerlin = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, Berlin);
+        List<int> starts = new List<int>();
+        foreach (Match m in LiSpot.Matches(html)) starts.Add(m.Index);
+        for (int i = 0; i < starts.Count; i++)
+        {
+            string spot = html.Substring(starts[i], (i + 1 < starts.Count ? starts[i + 1] : html.Length) - starts[i]);
+            Match nm = SpotName.Match(spot);
+            if (!nm.Success) continue;
+            string name = Unesc(nm.Groups[1].Value).Trim();
+            Match im = Img.Match(spot);
+            string img = im.Success ? Unesc(im.Groups[1].Value) : "";
+            int sched = spot.IndexOf("data-schedule");
+            if (sched < 0) continue;
+            string s = spot.Substring(sched);
+
+            List<int[]> marks = new List<int[]>();
+            foreach (Match m in Day.Matches(s)) marks.Add(new int[] { m.Index, 0 });
+            foreach (Match m in Res.Matches(s)) marks.Add(new int[] { m.Index, 1 });
+            marks.Sort((a, b) => a[0].CompareTo(b[0]));
+            DateTime day = DateTime.MinValue;
+            for (int j = 0; j < marks.Count; j++)
+            {
+                int end = j + 1 < marks.Count ? marks[j + 1][0] : s.Length;
+                string part = s.Substring(marks[j][0], end - marks[j][0]);
+                if (marks[j][1] == 0)
+                {
+                    Match dm = Day.Match(part);
+                    if (dm.Success) day = DayOf(int.Parse(dm.Groups[2].Value), Months.IndexOf(dm.Groups[3].Value) / 3, nowBerlin);
+                    continue;
+                }
+                if (day == DateTime.MinValue) continue;
+                Match tm = Time.Match(part);
+                if (!tm.Success) continue;
+                int a1 = int.Parse(tm.Groups[1].Value) * 60 + int.Parse(tm.Groups[2].Value);
+                int a2 = int.Parse(tm.Groups[3].Value) * 60 + int.Parse(tm.Groups[4].Value);
+                if (a2 <= a1) a2 += 1440;
+                List<string> who = new List<string>();
+                foreach (Match am in Author.Matches(part)) who.Add(Unesc(am.Groups[1].Value).Trim());
+                Reservation r = new Reservation();
+                r.Spawn = name;
+                r.Img = img;
+                r.Start = At(day, a1);
+                r.End = At(day, a2);
+                r.Who = string.Join("/", who.ToArray());
+                list.Add(r);
+            }
+        }
+        return list;
+    }
+}

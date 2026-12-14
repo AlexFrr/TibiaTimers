@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.16.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.16.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.16.1",
+                "Booked spawns now come straight from TibiaLoot for the character you're playing (checked every 3 minutes and right when you switch character) - Tibia Bestiary doesn't need to be open." },
             new string[] { "1.16.0",
                 "New: your booked spawns from Tibia Bestiary on top of Tibia - picture, spawn name and your booking time (now / in ...). Switch it on in the new Bookings page. Hold Ctrl and drag it where you want it." },
             new string[] { "1.15.7",
@@ -644,7 +646,8 @@ namespace TibiaTimers
         public int ObsOpacity = 0;                 // see-through level in OBS (0 = same as on screen)
         // booked spawns from Tibia Bestiary
         public bool BookingsOn = false;
-        public string BookingsFile = "";          // empty = find it by itself
+        public string BookingsFile = "";          // (old) Tibia Bestiary file - only used to find your TibiaLoot board
+        public string LootServer = "";            // TibiaLoot board: the number after /servers/ (empty = take it from Tibia Bestiary)
         public int BookX = 8, BookY = 120;        // relative to Tibia's game area
         public bool CopiesFixed = false; // v1.14.0 copied the setup onto every new character - asked once which keep it
 
@@ -807,6 +810,7 @@ namespace TibiaTimers
                         }
                         else if (key == "BookingsOn") s.BookingsOn = val.Trim() == "1";
                         else if (key == "BookingsFile") s.BookingsFile = val.Trim();
+                        else if (key == "LootServer") s.LootServer = val.Trim();
                         else if (key == "BookX") { int n; if (int.TryParse(val.Trim(), out n)) s.BookX = n; }
                         else if (key == "BookY") { int n; if (int.TryParse(val.Trim(), out n)) s.BookY = n; }
                         else if (key == "ObsBadge") s.ObsBadge = val.Trim() == "1";
@@ -873,6 +877,7 @@ namespace TibiaTimers
                 lines.Add("Volume=" + Volume);
                 lines.Add("BookingsOn=" + (BookingsOn ? "1" : "0"));
                 lines.Add("BookingsFile=" + CleanName(BookingsFile));
+                lines.Add("LootServer=" + CleanName(LootServer));
                 lines.Add("BookX=" + BookX);
                 lines.Add("BookY=" + BookY);
                 lines.Add("ObsBadge=" + (ObsBadge ? "1" : "0"));
@@ -3055,6 +3060,7 @@ namespace TibiaTimers
         readonly Dictionary<string, bool> keyWas = new Dictionary<string, bool>();
         bool mouseWas, hideWas;
         string lastCharacter;
+        string playingChar;   // the character in Tibia's title, always kept up to date
         ToolStripMenuItem hideItem, hideKeyItem, volumeMenu;
         public static int CurrentVolume = 80;
         ToolStripMenuItem profileMenu;
@@ -3208,6 +3214,8 @@ namespace TibiaTimers
                 if (!tw.IsDisposed && !tw.Busy && tw.ClickThrough == grab) tw.SetClickThrough(!grab);
             UpdateBadge(client, show, grab);
             UpdateBookings(client, show, grab);
+
+            if (tibiaFg) { string pc = TibiaWindow.Character(fg); if (pc != null || playingChar == null) playingChar = pc; }
 
             // switch to the profile named like the character you're playing
             if (tibiaFg && settings.AutoProfile && !setupOpen && !moveMode)
@@ -4531,37 +4539,118 @@ namespace TibiaTimers
             return BestiaryBookings.FindFile();
         }
 
-        // look at the Bestiary's file every few seconds; read it again (in the background) when it changed
+        // which TibiaLoot board: yours, or the one Tibia Bestiary uses
+        public string LootServer()
+        {
+            if (settings.LootServer.Length > 0) return settings.LootServer;
+            if (bestiaryServer == null)
+            {
+                bestiaryServer = "";
+                try
+                {
+                    string f = BookingsPath();
+                    if (f != null)
+                    {
+                        string txt;
+                        using (FileStream fs = new FileStream(f, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                        using (StreamReader sr = new StreamReader(fs, Encoding.UTF8)) txt = sr.ReadToEnd();
+                        System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(txt, "\"bookingServer\"\\s*:\\s*\"(\\d+)\"");
+                        if (m.Success) bestiaryServer = m.Groups[1].Value;
+                    }
+                }
+                catch { }
+            }
+            return bestiaryServer;
+        }
+        string bestiaryServer;
+        public string bookingsBoardName = "";
+        string bookingsChar = "";
+        public string BookingsCharacter { get { return playingChar; } }
+
+        // ask TibiaLoot for the character you're playing: every 3 minutes, and right away when you switch character
         public void RefreshBookings(bool force)
         {
             if (!settings.BookingsOn || bookingsReading) return;
-            if (!force && (DateTime.UtcNow - bookingsChecked).TotalSeconds < 5) return;
+            string ch = playingChar;
+            bool changed = (ch ?? "") != bookingsChar;
+            if (!force && !changed && (DateTime.UtcNow - bookingsChecked).TotalMinutes < 3) return;
+            if (!force && !changed && bookingsStatus.StartsWith("Couldn't") && (DateTime.UtcNow - bookingsChecked).TotalMinutes < 1) return;
             bookingsChecked = DateTime.UtcNow;
-            string file = BookingsPath();
-            if (file == null) { bookings = new List<BookingInfo>(); bookingsStatus = "Couldn't find Tibia Bestiary's data - pick its hunts.json below"; return; }
-            DateTime t;
-            try { t = File.GetLastWriteTimeUtc(file); } catch { return; }
-            if (!force && t == bookingsFileTime && file == bookingsReadFrom) return;
+            if (string.IsNullOrEmpty(ch))
+            {
+                bookings = new List<BookingInfo>();
+                bookingsChar = "";
+                bookingsStatus = "Log in with a character (and click into Tibia once)";
+                return;
+            }
+            string server = LootServer();
+            if (string.IsNullOrEmpty(server))
+            {
+                bookingsStatus = "Set your TibiaLoot reservation board below";
+                return;
+            }
+            if (changed) bookings = new List<BookingInfo>();
+            bookingsChar = ch;
             bookingsReading = true;
+            string spotDir = Path.Combine(IconStore.Folder, "spots");
+            string bestiarySpots = null;
+            try { string bf = BookingsPath(); if (bf != null) bestiarySpots = Path.Combine(Path.GetDirectoryName(bf), "cache", "spots"); } catch { }
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 List<BookingInfo> l = null;
-                string err = null;
-                try { l = BestiaryBookings.Read(file); }
-                catch (Exception ex) { err = ex.Message; }
+                string err = null, board = null;
+                try
+                {
+                    string html = TibiaLoot.Get(TibiaLoot.BoardUrl(server, ch));
+                    board = TibiaLoot.ServerName(html);
+                    if (board == null) throw new Exception("the page looked different");
+                    l = new List<BookingInfo>();
+                    DateTime now = DateTime.Now;
+                    foreach (TibiaLoot.Reservation r in TibiaLoot.Parse(html))
+                    {
+                        if (r.End <= now || !TibiaLoot.IsMine(r.Who, ch)) continue;
+                        BookingInfo b = new BookingInfo();
+                        b.Spawn = r.Spawn; b.Who = r.Who; b.Start = r.Start; b.End = r.End;
+                        System.Text.RegularExpressions.Match id = System.Text.RegularExpressions.Regex.Match(r.Img, "/spot-images/(\\d+)");
+                        if (id.Success)
+                        {
+                            string mine = Path.Combine(spotDir, id.Groups[1].Value + ".png");
+                            string theirs = bestiarySpots != null ? Path.Combine(bestiarySpots, id.Groups[1].Value + ".png") : null;
+                            if (File.Exists(mine)) b.ImageFile = mine;
+                            else if (theirs != null && File.Exists(theirs)) b.ImageFile = theirs;
+                            else
+                            {
+                                try
+                                {
+                                    byte[] png = TibiaLoot.GetBytes("https://tibialoot.com" + r.Img);
+                                    Directory.CreateDirectory(spotDir);
+                                    File.WriteAllBytes(mine, png);
+                                    b.ImageFile = mine;
+                                }
+                                catch { }
+                            }
+                        }
+                        bool dup = false;
+                        foreach (BookingInfo o in l) if (o.Spawn == b.Spawn && o.Start == b.Start) dup = true;
+                        if (!dup) l.Add(b);
+                    }
+                    l.Sort((x, y) => x.Start.CompareTo(y.Start));
+                }
+                catch (Exception ex) { err = ex.Message; l = null; }
                 try
                 {
                     invoker.BeginInvoke((Action)(() =>
                     {
                         bookingsReading = false;
+                        if (bookingsChar != ch) return; // switched character meanwhile
                         if (l != null)
                         {
                             bookings = l;
-                            bookingsFileTime = t;
-                            bookingsReadFrom = file;
-                            bookingsStatus = l.Count == 0 ? "No bookings of yours coming up" : l.Count + " booking" + (l.Count == 1 ? "" : "s") + " of yours coming up";
+                            if (board != null) bookingsBoardName = board;
+                            bookingsStatus = ch + ": " + (l.Count == 0 ? "no bookings coming up" : l.Count + " booking" + (l.Count == 1 ? "" : "s") + " coming up") +
+                                             "   (checked " + DateTime.Now.ToString("HH:mm") + ")";
                         }
-                        else if (err != null) bookingsStatus = "Couldn't read it yet (" + err + ") - trying again";
+                        else bookingsStatus = "Couldn't read TibiaLoot (" + err + ") - trying again in a minute";
                     }));
                 }
                 catch { bookingsReading = false; }
