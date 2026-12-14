@@ -1218,13 +1218,13 @@ namespace TibiaTimers
 
                 f.Controls.Add(Section("Alerts"));
                 AddToggle(f, "Blink the card when an alert goes off", st.BookFlash, null, v => { st.BookFlash = v; app.settings.Save(); });
-                Action<string, string, Action<string>> soundRow = (label, val, set) =>
+                Action<string, string, Action<string>> soundRow = (label, val, setSound) =>
                 {
                     FlowLayoutPanel sr = Row();
                     Label sl = new Label(); sl.Text = label; sl.AutoSize = false; sl.Size = new Size(190, 26); sl.ForeColor = Theme.Text; sl.Font = Theme.F(10f); sl.TextAlign = ContentAlignment.MiddleLeft;
                     SoundPicker sp = new SoundPicker(val, false);
                     sp.Volume = () => App.CurrentVolume;
-                    sp.Changed += (s, e) => { set(sp.Value); app.settings.Save(); };
+                    sp.Changed += (s, e) => { setSound(sp.Value); app.settings.Save(); };
                     sr.Controls.Add(sl); sr.Controls.Add(sp);
                     f.Controls.Add(sr);
                 };
