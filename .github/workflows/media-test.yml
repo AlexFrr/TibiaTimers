@@ -27,6 +27,7 @@ jobs:
           & $csc /nologo /nowarn:1701 /out:musicrender.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$($winmd.FullName)" "/r:$fw\System.Runtime.WindowsRuntime.dll" "/r:$($fac.FullName)\Facades\System.Runtime.dll" "/r:$($fac.FullName)\Facades\System.Threading.Tasks.dll" "/r:$($fac.FullName)\Facades\System.IO.dll" NowPlaying.cs Music.cs tests\MusicRender.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
           ./musicrender.exe
+          Get-ChildItem music*.png | ForEach-Object { Write-Host "PNG $($_.Name) $([Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)))" }
       - uses: actions/upload-artifact@v4
         with:
           name: music-render

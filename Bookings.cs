@@ -240,6 +240,18 @@ class BookingsWindow : Form
     static readonly Color Grey = Color.FromArgb(120, 120, 130);
 
     // first line: "After: Superego Thora" (name green online / red offline)
+    // "After 20:00:" / "Before until 18:25:" - when they start after you / stop before you (day added if it isn't the same day)
+    static string Label(BookingInfo b, Neighbor n)
+    {
+        bool prev = n == b.Prev;
+        DateTime t = prev ? n.End : n.Start;
+        if (t == DateTime.MinValue) return prev ? "Before" : "After";
+        DateTime mine = prev ? b.Start : b.End;
+        string when = t.ToString("HH:mm");
+        if (t.Date != mine.Date) when = t.ToString("ddd", System.Globalization.CultureInfo.InvariantCulture) + " " + when;
+        return prev ? "Before until " + when : "After " + when;
+    }
+
     List<Seg> NeighborLine(string label, Neighbor n)
     {
         List<Seg> l = new List<Seg>();
@@ -430,7 +442,7 @@ class BookingsWindow : Form
             foreach (Neighbor nb in new Neighbor[] { PrevOf(b), NextOf(b) })
             {
                 if (nb == null) continue;
-                foreach (Seg sg in NeighborLine("x", nb)) sb.Append(sg.T).Append(sg.C.ToArgb());
+                foreach (Seg sg in NeighborLine(Label(b, nb), nb)) sb.Append(sg.T).Append(sg.C.ToArgb());
                 sb.Append('/');
                 foreach (Seg sg in Info(b, nb)) sb.Append(sg.T).Append(sg.C.ToArgb());
             }
@@ -459,7 +471,7 @@ class BookingsWindow : Form
                 foreach (Neighbor nb in new Neighbor[] { PrevOf(b), NextOf(b) })
                 {
                     if (nb == null) continue;
-                    w = Math.Max(w, tx + SegWidth(g, NeighborLine(nb == b.Prev ? "Before" : "After", nb)) + pad + 2);
+                    w = Math.Max(w, tx + SegWidth(g, NeighborLine(Label(b, nb), nb)) + pad + 2);
                     w = Math.Max(w, tx + SegWidth(g, Info(b, nb)) + pad + 2);
                 }
             }
@@ -555,7 +567,7 @@ class BookingsWindow : Form
             foreach (Neighbor nb in new Neighbor[] { PrevOf(b), NextOf(b) })
             {
                 if (nb == null) continue;
-                DrawSegs(g, NeighborLine(nb == b.Prev ? "Before" : "After", nb), tx, ly, lh, full);
+                DrawSegs(g, NeighborLine(Label(b, nb), nb), tx, ly, lh, full);
                 ly += lh;
                 List<Seg> info = Info(b, nb);
                 if (info.Count > 0) { DrawSegs(g, info, tx, ly, lh, full); ly += lh; }

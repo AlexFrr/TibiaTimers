@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.19.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.19.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.19.1",
+                "Booked spawns: \"After\" shows when that person starts (\"After 20:00: Name\"), \"Before\" when they stop - so someone hours later doesn't look like they're right behind you." },
             new string[] { "1.19.0",
                 "New: Music page - a \"now playing\" card on top of Tibia with Spotify's cover, song, artist, a progress bar and the time left (read from Windows' own media controls, no Spotify login).",
                 "The music card can be moved (Ctrl + drag), resized (Alt + drag) and made see-through like the other cards." },
