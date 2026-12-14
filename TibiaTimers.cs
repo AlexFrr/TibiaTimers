@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.18.8.0")]
+[assembly: System.Reflection.AssemblyVersion("1.19.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.19.0",
+                "New: Music page - a \"now playing\" card on top of Tibia with Spotify's cover, song, artist, a progress bar and the time left (read from Windows' own media controls, no Spotify login).",
+                "The music card can be moved (Ctrl + drag), resized (Alt + drag) and made see-through like the other cards." },
             new string[] { "1.18.8",
                 "Booked spawns: new or moved bookings show up within a minute and are no longer held back while exp, pictures or who's before / after you are still being looked up." },
             new string[] { "1.18.7",
@@ -713,6 +716,13 @@ namespace TibiaTimers
         public int BookNextMin = 30;
         public bool BookNextLastTimed = true;     // its "last online" only shortly before your hunt ends
         public int BookNextLastMin = 30;
+        public bool MusicOn = false;              // "now playing" card (Spotify)
+        public bool MusicOnlySpotify = true;      // false: any player Windows knows about (browser, ...)
+        public bool MusicHidePaused = false;      // hide the card while paused
+        public bool MusicElapsed = true;          // "1:23  -2:22" instead of just "-2:22"
+        public int MusicX = 8, MusicY = 40;
+        public float MusicScale = 1f;
+        public int MusicOpacity = 0, MusicObsOpacity = 0;
         public bool BookPic = false;              // creature pictures on the left of the card
         public bool BookExp = false;              // your exp in that spawn (TibiaLoot stats)
         public string BookExpDays = "30d";        // 7d / 30d / 90d / 365d / all
@@ -884,6 +894,15 @@ namespace TibiaTimers
                         else if (key == "BookingsOn") s.BookingsOn = val.Trim() == "1";
                         else if (key == "BookPrev") s.BookPrev = val.Trim() == "1";
                         else if (key == "BookPic") s.BookPic = val.Trim() == "1";
+                        else if (key == "MusicOn") s.MusicOn = val.Trim() == "1";
+                        else if (key == "MusicOnlySpotify") s.MusicOnlySpotify = val.Trim() == "1";
+                        else if (key == "MusicHidePaused") s.MusicHidePaused = val.Trim() == "1";
+                        else if (key == "MusicElapsed") s.MusicElapsed = val.Trim() == "1";
+                        else if (key == "MusicX") { int n; if (int.TryParse(val.Trim(), out n)) s.MusicX = n; }
+                        else if (key == "MusicY") { int n; if (int.TryParse(val.Trim(), out n)) s.MusicY = n; }
+                        else if (key == "MusicScale") { float f; if (float.TryParse(val.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)) s.MusicScale = Math.Max(0.6f, Math.Min(2.5f, f)); }
+                        else if (key == "MusicOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.MusicOpacity = n <= 0 ? 0 : Math.Max(10, Math.Min(100, n)); }
+                        else if (key == "MusicObsOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.MusicObsOpacity = n <= 0 ? 0 : Math.Max(10, Math.Min(100, n)); }
                         else if (key == "BookPrevOffline") s.BookPrevOffline = val.Trim() == "1";
                         else if (key == "BookNextOnline") s.BookNextOnline = val.Trim() == "1";
                         else if (key == "BookPrevTimed") s.BookPrevTimed = val.Trim() == "1";
@@ -977,6 +996,15 @@ namespace TibiaTimers
                 lines.Add("BookingsOn=" + (BookingsOn ? "1" : "0"));
                 lines.Add("BookPrev=" + (BookPrev ? "1" : "0"));
                 lines.Add("BookPic=" + (BookPic ? "1" : "0"));
+                lines.Add("MusicOn=" + (MusicOn ? "1" : "0"));
+                lines.Add("MusicOnlySpotify=" + (MusicOnlySpotify ? "1" : "0"));
+                lines.Add("MusicHidePaused=" + (MusicHidePaused ? "1" : "0"));
+                lines.Add("MusicElapsed=" + (MusicElapsed ? "1" : "0"));
+                lines.Add("MusicX=" + MusicX);
+                lines.Add("MusicY=" + MusicY);
+                lines.Add("MusicScale=" + MusicScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                lines.Add("MusicOpacity=" + MusicOpacity);
+                lines.Add("MusicObsOpacity=" + MusicObsOpacity);
                 lines.Add("BookPrevOffline=" + (BookPrevOffline ? "1" : "0"));
                 lines.Add("BookNextOnline=" + (BookNextOnline ? "1" : "0"));
                 lines.Add("BookPrevTimed=" + (BookPrevTimed ? "1" : "0"));
@@ -3369,6 +3397,8 @@ namespace TibiaTimers
             Perf.Mark("badge");
             UpdateBookings(client, show, grab);
             Perf.Mark("bookings");
+            UpdateMusic(client, show, grab);
+            Perf.Mark("music");
 
             if (tibiaFg) { string pc = TibiaWindow.Character(fg); if (pc != null || playingChar == null) playingChar = pc; }
 
@@ -5142,6 +5172,82 @@ namespace TibiaTimers
             bookWin.Place(new Point(client.X + settings.BookX, client.Y + settings.BookY), show && !client.IsEmpty);
         }
 
+        // ================= now playing (Spotify, via Windows' media controls) =================
+        MusicWindow musicWin;
+        NowPlaying.Info song;
+        volatile bool musicReading;
+        DateTime musicReadAt = DateTime.MinValue, musicUpdAt = DateTime.MinValue;
+        public string MusicStatus = "";
+
+        void ReadMusic()
+        {
+            if (musicReading || (DateTime.UtcNow - musicReadAt).TotalMilliseconds < 1500) return;
+            musicReadAt = DateTime.UtcNow;
+            musicReading = true;
+            bool onlySpotify = settings.MusicOnlySpotify;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                NowPlaying.Info i = null;
+                string err = "";
+                try { i = ReadNow(onlySpotify); err = NowPlaying.LastError; }
+                catch (Exception ex) { err = ex.GetType().Name + ": " + ex.Message; }   // e.g. Windows too old for media controls
+                try
+                {
+                    invoker.BeginInvoke((Action)(() =>
+                    {
+                        song = i;
+                        MusicStatus = i != null ? (i.Playing ? "Playing: " : "Paused: ") + i.Title + " \u2013 " + i.Artist
+                                    : err.Length > 0 ? "Can't read the media controls (" + err + ")"
+                                    : onlySpotify ? "Spotify isn't playing anything (or isn't open)" : "Nothing is playing";
+                        musicReading = false;
+                    }));
+                }
+                catch { musicReading = false; }
+            });
+        }
+
+        // own method, so a Windows without media controls only fails here (caught above)
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static NowPlaying.Info ReadNow(bool onlySpotify) { return NowPlaying.Read(onlySpotify); }
+
+        void UpdateMusic(Rectangle client, bool show, bool grab)
+        {
+            if (!settings.MusicOn)
+            {
+                if (musicWin != null && !musicWin.IsDisposed && musicWin.Visible) musicWin.Hide();
+                song = null;
+                return;
+            }
+            if ((DateTime.UtcNow - musicUpdAt).TotalMilliseconds < 200 && !grab) return;
+            musicUpdAt = DateTime.UtcNow;
+            ReadMusic();
+            if (musicWin == null || musicWin.IsDisposed)
+            {
+                musicWin = new MusicWindow();
+                musicWin.Scale = settings.MusicScale;
+                musicWin.Resized = sc => { settings.MusicScale = sc; settings.Save(); };
+                musicWin.Dropped = p =>
+                {
+                    Rectangle c = TibiaWindow.ClientArea(tibiaHwnd);
+                    if (c.IsEmpty) return;
+                    settings.MusicX = p.X - c.X; settings.MusicY = p.Y - c.Y;
+                    settings.Save();
+                };
+            }
+            NowPlaying.Info i = song;
+            if (i != null && !i.Playing && settings.MusicHidePaused) i = null;
+            musicWin.Song = i;
+            musicWin.ShowElapsed = settings.MusicElapsed;
+            if (!musicWin.Busy) musicWin.SetClickThrough(!grab);
+            musicWin.ApplyOpacity(settings.MusicOpacity > 0 ? settings.MusicOpacity : Look.Opacity);
+            musicWin.Place(new Point(client.X + settings.MusicX, client.Y + settings.MusicY), show && !client.IsEmpty);
+        }
+
+        public void ResetMusicSize()
+        {
+            if (musicWin != null && !musicWin.IsDisposed) { musicWin.Scale = settings.MusicScale; musicWin.Version++; musicWin.Invalidate(); }
+        }
+
         // ================= OBS =================
         public readonly ObsLink obs = new ObsLink();
         public readonly OverlayServer overlay = new OverlayServer();
@@ -5240,6 +5346,13 @@ namespace TibiaTimers
                 int bop = Math.Max(10, Math.Min(100, settings.BookObsOpacity > 0 ? settings.BookObsOpacity : settings.BookOpacity > 0 ? settings.BookOpacity : Look.Opacity));
                 AddBox(sb, ref first, alive, "bookings", bk.Version + "_" + bk.Width + "x" + bk.Height + "_" + bop, bk.Left - c.X + dx, bk.Top - c.Y + dy, bk.Width, bk.Height,
                        g => bk.PaintTo(g), bop);
+            }
+            if (musicWin != null && !musicWin.IsDisposed && musicWin.Visible)
+            {
+                MusicWindow mw = musicWin;
+                int mop = Math.Max(10, Math.Min(100, settings.MusicObsOpacity > 0 ? settings.MusicObsOpacity : settings.MusicOpacity > 0 ? settings.MusicOpacity : Look.Opacity));
+                AddBox(sb, ref first, alive, "music", mw.Version + "_" + mw.Width + "x" + mw.Height + "_" + mop, mw.Left - c.X + dx, mw.Top - c.Y + dy, mw.Width, mw.Height,
+                       g => mw.PaintTo(g), mop);
             }
             if (badge != null && !badge.IsDisposed && badge.Visible)
             {

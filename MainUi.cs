@@ -544,6 +544,7 @@ namespace TibiaTimers
                 AddNav(navPanel, "\uE767", "Sounds", "sounds");
                 AddNav(navPanel, "\uE77B", "Profiles", "profiles");
                 AddNav(navPanel, "\uE787", "Bookings", "bookings");
+                AddNav(navPanel, "\uE8D6", "Music", "music");
                 AddNav(navPanel, "\uE714", "OBS", "obs");
                 AddNav(navPanel, "\uE713", "App & updates", "app");
                 AddNav(navPanel, "\uE897", "How to use", "help");
@@ -651,6 +652,7 @@ namespace TibiaTimers
                     case "profiles": pageTitle.Text = "Profiles"; BuildProfiles(f); break;
                     case "obs": pageTitle.Text = "OBS"; BuildObs(f); break;
                     case "bookings": pageTitle.Text = "Booked spawns"; BuildBookings(f); break;
+                    case "music": pageTitle.Text = "Music"; BuildMusic(f); break;
                     case "app": pageTitle.Text = "App & updates"; BuildApp(f); break;
                     case "help": pageTitle.Text = "How to use"; BuildHelp(f); break;
                     default: pageTitle.Text = "Timers"; BuildTimers(f); break;
@@ -1197,11 +1199,62 @@ namespace TibiaTimers
             }
 
             // ---------- Bookings ----------
+            void BuildMusic(FlowLayoutPanel f)
+            {
+                Settings st = app.settings;
+                f.Controls.Add(Note("Shows what Spotify is playing on top of Tibia: cover, song, artist, a progress bar and the time left. " +
+                                    "It's read from Windows' own media controls (the same ones that show the song next to the volume pop-up) - no Spotify login, nothing is sent anywhere."));
+                AddToggle(f, "Show what's playing", st.MusicOn, "Hold Ctrl and drag the card to move it, Alt and drag to resize it.", v =>
+                {
+                    st.MusicOn = v; app.settings.Save();
+                    RefreshPage();
+                });
+                if (!st.MusicOn) return;
+
+                Label now = new Label();
+                now.AutoSize = true; now.ForeColor = Theme.Muted; now.Font = Theme.F(9.5f); now.Margin = new Padding(0, 0, 0, 8);
+                now.Text = app.MusicStatus.Length > 0 ? app.MusicStatus : "Looking...";
+                f.Controls.Add(now);
+                System.Windows.Forms.Timer nt = new System.Windows.Forms.Timer();
+                nt.Interval = 1000;
+                nt.Tick += (s, e) => { if (now.IsDisposed) { nt.Stop(); nt.Dispose(); return; } now.Text = app.MusicStatus.Length > 0 ? app.MusicStatus : "Looking..."; };
+                nt.Start();
+
+                AddToggle(f, "Only Spotify", st.MusicOnlySpotify, "Off: also other players Windows knows about (browser, YouTube, ...) when Spotify isn't playing.",
+                    v => { st.MusicOnlySpotify = v; app.settings.Save(); });
+                AddToggle(f, "Hide the card while paused", st.MusicHidePaused, null, v => { st.MusicHidePaused = v; app.settings.Save(); });
+                AddToggle(f, "Show the time played too (1:23  -2:22)", st.MusicElapsed, "Off: only the time left (-2:22).", v => { st.MusicElapsed = v; app.settings.Save(); });
+
+                f.Controls.Add(Section("Look"));
+                int mcur = st.MusicOpacity > 0 ? st.MusicOpacity : st.BoxOpacity;
+                Label mol = new Label();
+                mol.AutoSize = true; mol.ForeColor = Theme.Text; mol.Font = Theme.F(10f); mol.Margin = new Padding(0, 0, 0, 2);
+                mol.Text = "Card is " + mcur + "% visible" + (st.MusicOpacity > 0 ? "" : "  (same as the timers)");
+                f.Controls.Add(mol);
+                Slider msl = new Slider(10, 100, mcur);
+                msl.ValueChanged += (s, e) => { st.MusicOpacity = msl.Value; mol.Text = "Card is " + msl.Value + "% visible"; app.settings.Save(); };
+                f.Controls.Add(msl);
+                FlatBtn msize = new FlatBtn("Reset size", false);
+                msize.Click += (s, e) => { st.MusicScale = 1f; app.settings.Save(); app.ResetMusicSize(); };
+                f.Controls.Add(msize);
+
+                f.Controls.Add(Section("In OBS"));
+                f.Controls.Add(Note("With the OBS overlay switched on (OBS page), the card shows up there too, in the same place."));
+                int ocur = st.MusicObsOpacity > 0 ? st.MusicObsOpacity : (st.MusicOpacity > 0 ? st.MusicOpacity : st.BoxOpacity);
+                Label ool = new Label();
+                ool.AutoSize = true; ool.ForeColor = Theme.Text; ool.Font = Theme.F(10f); ool.Margin = new Padding(0, 0, 0, 2);
+                ool.Text = "In OBS it's " + ocur + "% visible" + (st.MusicObsOpacity > 0 ? "" : "  (same as on your screen)");
+                f.Controls.Add(ool);
+                Slider osl = new Slider(10, 100, ocur);
+                osl.ValueChanged += (s, e) => { st.MusicObsOpacity = osl.Value; ool.Text = "In OBS it's " + osl.Value + "% visible"; app.settings.Save(); };
+                f.Controls.Add(osl);
+            }
+
             void BuildBookings(FlowLayoutPanel f)
             {
                 Settings st = app.settings;
                 f.Controls.Add(Note("Shows the spawns booked for the character you're playing (on TibiaLoot.com's reservation board) on top of Tibia: the spawn's picture, its name and the booking time - and whether it's on now or how long until it starts. " +
-                                    "Checked every 3 minutes and right when you switch character."));
+                                    "Checked every minute and right when you switch character."));
                 AddToggle(f, "Show my booked spawns", st.BookingsOn, "Hold Ctrl and drag the cards to move them.", v =>
                 {
                     st.BookingsOn = v; app.settings.Save();
