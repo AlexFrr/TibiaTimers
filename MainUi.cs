@@ -1221,11 +1221,12 @@ namespace TibiaTimers
                 {
                     f.Controls.Add(Note("How is Tibia captured in your OBS?"));
                     FlowLayoutPanel mr = Row();
-                    FlatBtn mScreen = new FlatBtn("Display Capture (whole screen)", st.OverlayArea != "tibia");
-                    mScreen.Click += (s, e) => { st.OverlayArea = "screen"; app.settings.Save(); RefreshPage(); };
-                    FlatBtn mTibia = new FlatBtn("Game / Window Capture (Tibia)", st.OverlayArea == "tibia");
-                    mTibia.Click += (s, e) => { st.OverlayArea = "tibia"; app.settings.Save(); RefreshPage(); };
-                    mr.Controls.Add(mScreen); mr.Controls.Add(mTibia);
+                    bool screenMode = st.OverlayAreaPicked && st.OverlayArea == "screen";
+                    FlatBtn mTibia = new FlatBtn("Game / Window Capture (only the game, no title bar)", !screenMode);
+                    mTibia.Click += (s, e) => { st.OverlayArea = "tibia"; st.OverlayAreaPicked = true; app.settings.Save(); RefreshPage(); };
+                    FlatBtn mScreen = new FlatBtn("Display Capture (whole screen)", screenMode);
+                    mScreen.Click += (s, e) => { st.OverlayArea = "screen"; st.OverlayAreaPicked = true; app.settings.Save(); RefreshPage(); };
+                    mr.Controls.Add(mTibia); mr.Controls.Add(mScreen);
                     f.Controls.Add(mr);
 
                     Rectangle area = app.OverlayRect();
@@ -1249,11 +1250,11 @@ namespace TibiaTimers
 
                     f.Controls.Add(Note("In OBS:\n" +
                         "1.   Sources  >  +  >  Browser.   URL: paste the link.   Width / Height: exactly the numbers above.\n" +
-                        "2.   Right-click your Tibia " + (st.OverlayArea == "tibia" ? "Game / Window Capture" : "Display Capture") + "  >  Transform  >  Copy Transform.\n" +
+                        "2.   Right-click your Tibia " + (!screenMode ? "Game / Window Capture" : "Display Capture") + "  >  Transform  >  Copy Transform.\n" +
                         "3.   Right-click the new Browser source  >  Transform  >  Paste Transform.\n" +
                         "4.   Keep the Browser source above the Tibia capture in the Sources list.\n\n" +
                         "Now it sits exactly on top of the game. To check it, press the button below: all your timers show as blue preview boxes - in OBS too." +
-                        (st.OverlayArea == "tibia" ? "" : "\nIf you resize the Tibia window later, nothing to do - the overlay covers your whole screen.")));
+                        (!screenMode ? "" : "\nIf you resize the Tibia window later, nothing to do - the overlay covers your whole screen.")));
                     f.Controls.Add(Note("Off by a few pixels? Nudge it (in pixels of your screen). About 30 px too low/high usually means you picked the wrong capture type above."));
                     FlowLayoutPanel nr = Row();
                     Label off = new Label();
