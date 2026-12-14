@@ -1225,33 +1225,42 @@ namespace TibiaTimers
                 f.Controls.Add(Note("Size: hold Alt and drag the cards (down = bigger, up = smaller). Move: hold Ctrl and drag."));
 
                 f.Controls.Add(Section("Also show"));
-                // "only N minutes before ..." row (0 = any time)
-                Action<string, int, Action<int>> minRow = (label, val, setMin) =>
+                // a switch indented under its main option, optionally with "[ 30 ] min" right after it
+                Action<string, bool, Action<bool>, int, Action<int>> subOption = (label, on, setOn, minutes, setMin) =>
                 {
-                    FlowLayoutPanel mr = Row();
-                    mr.Margin = new Padding(24, 0, 0, 4);
-                    Label ml = new Label(); ml.Text = label; ml.AutoSize = false; ml.Size = new Size(260, 26); ml.ForeColor = Theme.Text; ml.Font = Theme.F(9.5f); ml.TextAlign = ContentAlignment.MiddleLeft;
-                    NumericUpDown mn = new NumericUpDown(); mn.Minimum = 0; mn.Maximum = 1440; mn.Increment = 5; mn.Width = 64; mn.Value = Math.Max(0, Math.Min(1440, val));
-                    mn.ValueChanged += (s, e) => { setMin((int)mn.Value); app.settings.Save(); };
-                    Label ml2 = new Label(); ml2.Text = "min (0 = always)"; ml2.AutoSize = true; ml2.ForeColor = Theme.Muted; ml2.Font = Theme.F(9.5f); ml2.Margin = new Padding(6, 6, 0, 0);
-                    mr.Controls.Add(ml); mr.Controls.Add(mn); mr.Controls.Add(ml2);
-                    f.Controls.Add(mr);
+                    FlowLayoutPanel sr = Row();
+                    sr.Margin = new Padding(28, 0, 0, 2);
+                    Toggle t = new Toggle(label, on, null);
+                    t.Width = 54 + TextRenderer.MeasureText(label, Theme.F(10f)).Width + 12;
+                    t.Margin = new Padding(0);
+                    sr.Controls.Add(t);
+                    NumericUpDown mn = null;
+                    if (setMin != null)
+                    {
+                        mn = new NumericUpDown(); mn.Minimum = 1; mn.Maximum = 1440; mn.Increment = 5; mn.Width = 64;
+                        mn.Value = Math.Max(1, Math.Min(1440, minutes)); mn.Enabled = on; mn.Margin = new Padding(0, 6, 0, 0);
+                        mn.ValueChanged += (s, e) => { setMin((int)mn.Value); app.settings.Save(); };
+                        Label ml = new Label(); ml.Text = "min"; ml.AutoSize = true; ml.ForeColor = Theme.Muted; ml.Font = Theme.F(9.5f); ml.Margin = new Padding(6, 9, 0, 0);
+                        sr.Controls.Add(mn); sr.Controls.Add(ml);
+                    }
+                    t.CheckedChanged += (s, e) => { setOn(t.Checked); if (mn != null) mn.Enabled = t.Checked; app.settings.Save(); };
+                    f.Controls.Add(sr);
                 };
                 AddToggle(f, "Who has the spawn right before you", st.BookPrev, null, v => { st.BookPrev = v; app.settings.Save(); app.RefreshBookings(true); RefreshPage(); });
                 if (st.BookPrev)
                 {
-                    AddToggle(f, "    Only while they're offline", st.BookPrevOffline, null, v => { st.BookPrevOffline = v; app.settings.Save(); });
-                    minRow("Only this long before your hunt starts", st.BookPrevMin, v => st.BookPrevMin = v);
+                    subOption("Only while they're offline", st.BookPrevOffline, v => st.BookPrevOffline = v, 0, null);
+                    subOption("Only shortly before your hunt starts:", st.BookPrevTimed, v => st.BookPrevTimed = v, st.BookPrevMin, v => st.BookPrevMin = v);
+                    subOption("\"Last online\" only shortly before your hunt starts:", st.BookPrevLastTimed, v => st.BookPrevLastTimed = v, st.BookPrevLastMin, v => st.BookPrevLastMin = v);
                 }
                 AddToggle(f, "Who has the spawn right after you", st.BookNext, "With online (green) / offline (red), level and vocation in its colour, and when they were last online.",
                     v => { st.BookNext = v; app.settings.Save(); app.RefreshBookings(true); RefreshPage(); });
                 if (st.BookNext)
                 {
-                    AddToggle(f, "    Only while they're online", st.BookNextOnline, null, v => { st.BookNextOnline = v; app.settings.Save(); });
-                    minRow("Only this long before your hunt ends", st.BookNextMin, v => st.BookNextMin = v);
+                    subOption("Only while they're online", st.BookNextOnline, v => st.BookNextOnline = v, 0, null);
+                    subOption("Only shortly before your hunt ends:", st.BookNextTimed, v => st.BookNextTimed = v, st.BookNextMin, v => st.BookNextMin = v);
+                    subOption("\"Last online\" only shortly before your hunt ends:", st.BookNextLastTimed, v => st.BookNextLastTimed = v, st.BookNextLastMin, v => st.BookNextLastMin = v);
                 }
-                if (st.BookPrev || st.BookNext)
-                    minRow("\"Last online\" only this long before", st.BookLastOnlineMin, v => st.BookLastOnlineMin = v);
                 AddToggle(f, "Countdown with seconds (1:34:12 left)", st.BookCountdown, null, v => { st.BookCountdown = v; app.settings.Save(); });
                 AddToggle(f, "Creature pictures on the left", st.BookPic, "The spawn's creatures under each other, as many as fit next to the text (pictures come from TibiaWiki).",
                     v => { st.BookPic = v; app.settings.Save(); app.RefreshBookings(true); });

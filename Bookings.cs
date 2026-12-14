@@ -181,7 +181,7 @@ class BookingsWindow : Form
 
     // when "before" / "after" are shown (0 minutes = any time)
     public bool PrevOfflineOnly = true, NextOnlineOnly = false;
-    public int PrevMin = 60, NextMin = 30, LastOnlineMin = 30;
+    public int PrevMin = 60, NextMin = 30, PrevLastMin = 30, NextLastMin = 30;
 
     Neighbor PrevOf(BookingInfo b)
     {
@@ -206,9 +206,11 @@ class BookingsWindow : Form
     // "last online ..." only shortly before it matters (before: your start, after: your end)
     bool LastOnlineDue(BookingInfo b, Neighbor n)
     {
-        if (LastOnlineMin <= 0) return true;
-        DateTime at = n == b.Prev ? b.Start : b.End;
-        return (at - DateTime.Now).TotalMinutes <= LastOnlineMin;
+        bool prev = n == b.Prev;
+        int min = prev ? PrevLastMin : NextLastMin;
+        if (min <= 0) return true;
+        DateTime at = prev ? b.Start : b.End;
+        return (at - DateTime.Now).TotalMinutes <= min;
     }
 
     // "Exp here: 14.0kk  3.1kk/h  (30 days)"
