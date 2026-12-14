@@ -140,7 +140,8 @@ class BookingsWindow : Form
     float fontScale = -1f;
     Font TitleFont, LineFont, SmallFont, SmallBold;
     int titleH, lineH, smallH, pad, picSize, textX;
-    int CardH { get { Fonts(); return Math.Max(picSize + 2 * pad, pad + titleH + 2 + lineH + pad); } }
+    int CardH { get { Fonts(); return pad + titleH + 2 + lineH + pad; } }      // name + time; the picture sits bottom right
+    int PicCol { get { Fonts(); return picSize + Math.Max(6, (int)Math.Round(8 * Scale)); } }  // space kept free for it on the right
     int LineH { get { Fonts(); return smallH + 2; } }
     int Gap { get { return Math.Max(3, (int)Math.Round(6 * Scale)); } }
 
@@ -159,7 +160,7 @@ class BookingsWindow : Form
         smallH = TextRenderer.MeasureText("Ag", SmallFont, new Size(999, 999), nf).Height;
         pad = Math.Max(4, (int)Math.Round(7 * Scale));
         picSize = Math.Max(24, titleH + lineH + 2);
-        textX = 8 + picSize + Math.Max(6, (int)Math.Round(8 * Scale));
+        textX = pad + 3;
     }
 
     public Action<float> Resized;  // new size when you let go
@@ -170,7 +171,11 @@ class BookingsWindow : Form
     int Lines(Neighbor n) { return n == null ? 0 : 1 + (NoteOf(n).Length > 0 ? 1 : 0); }
     int Extra(BookingInfo b) { return (ShowPrev ? Lines(b.Prev) : 0) + (ShowNext ? Lines(b.Next) : 0); }
     static string NoteOf(Neighbor n) { return Presence.ShortNote(n.Who.Split('/')[0].Trim()); }
-    int Height(BookingInfo b) { return CardH + Extra(b) * LineH + (Extra(b) > 0 ? 4 : 0); }
+    int Height(BookingInfo b)
+    {
+        int ex = Extra(b);
+        return Math.Max(CardH + ex * LineH + (ex > 0 ? 4 : 0), picSize + 2 * pad);
+    }
 
     // "Before  Name (712 EK)  16:00 - 18:25  last online ..." pieces: text + colour
     List<KeyValuePair<string, Color>> NeighborLine(string label, Neighbor n)
@@ -327,17 +332,17 @@ class BookingsWindow : Form
                 Lines(b, now, out when, out status, out active);
                 int t = TextRenderer.MeasureText(g, b.Spawn, TitleFont).Width;
                 int l = TextRenderer.MeasureText(g, when + "   " + status, LineFont).Width;
-                w = Math.Max(w, textX + Math.Max(t, l) + 14);
+                w = Math.Max(w, textX + Math.Max(t, l) + 8 + PicCol + pad);
                 foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
                 {
                     if (nb == null) continue;
                     int lw = 0;
                     foreach (var piece in NeighborLine(nb == b.Prev ? "Before" : "After", nb))
                         lw += TextRenderer.MeasureText(g, piece.Key, SmallFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
-                    w = Math.Max(w, textX + lw + 12);
+                    w = Math.Max(w, textX + lw + 8 + PicCol + pad);
                     string nt = NoteOf(nb);
                     if (nt.Length > 0)
-                        w = Math.Max(w, textX + TextRenderer.MeasureText(g, nt, SmallFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + 12);
+                        w = Math.Max(w, textX + TextRenderer.MeasureText(g, nt, SmallFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + 8 + PicCol + pad);
                 }
             }
         int h = 0;
@@ -399,7 +404,8 @@ class BookingsWindow : Form
 
             // picture
             int cardH = CardH;
-            Rectangle pr = new Rectangle(8, y + (cardH - picSize) / 2, picSize, picSize);
+            int right = w - pad - PicCol;   // text stops here, the picture has the corner
+            Rectangle pr = new Rectangle(w - 1 - pad - picSize, y + ch - pad - picSize, picSize, picSize);
             Bitmap pic = Pic(b.ImageFile);
             if (pic != null)
             {
@@ -411,13 +417,13 @@ class BookingsWindow : Form
 
             // name, then your time (and how long until / left)
             TextFormatFlags f = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
-            int ty = y + (cardH - (titleH + 2 + lineH)) / 2;
+            int ty = y + pad;
             TextFormatFlags tf = f | TextFormatFlags.NoPadding;
-            TextRenderer.DrawText(g, b.Spawn, TitleFont, new Rectangle(textX, ty, w - textX - 8, titleH), Color.White, tf);
+            TextRenderer.DrawText(g, b.Spawn, TitleFont, new Rectangle(textX, ty, Math.Max(10, right - textX), titleH), Color.White, tf);
             int ww = TextRenderer.MeasureText(g, when, LineFont, new Size(9999, 99), tf).Width;
             int sp = TextRenderer.MeasureText(g, "  ", LineFont, new Size(9999, 99), tf).Width;
-            TextRenderer.DrawText(g, when, LineFont, new Rectangle(textX, ty + titleH + 2, w - textX - 8, lineH), Color.FromArgb(170, 170, 180), tf);
-            TextRenderer.DrawText(g, status, LineFont, new Rectangle(textX + ww + sp, ty + titleH + 2, Math.Max(10, w - textX - 8 - ww - sp), lineH),
+            TextRenderer.DrawText(g, when, LineFont, new Rectangle(textX, ty + titleH + 2, Math.Max(10, right - textX), lineH), Color.FromArgb(170, 170, 180), tf);
+            TextRenderer.DrawText(g, status, LineFont, new Rectangle(textX + ww + sp, ty + titleH + 2, Math.Max(10, right - textX - ww - sp), lineH),
                 active ? Color.FromArgb(242, 160, 70) : Color.FromArgb(120, 190, 140), tf);
 
             // before / after you
@@ -434,7 +440,7 @@ class BookingsWindow : Form
                     Font pf = isName ? SmallBold : SmallFont;
                     TextFormatFlags nf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
                     Size sz = TextRenderer.MeasureText(g, piece.Key, pf, new Size(9999, 99), nf);
-                    if (lx + sz.Width > w - 6) { TextRenderer.DrawText(g, piece.Key, pf, new Rectangle(lx, ly, Math.Max(0, w - 6 - lx), lh), piece.Value, nf | TextFormatFlags.EndEllipsis); break; }
+                    if (lx + sz.Width > right) { TextRenderer.DrawText(g, piece.Key, pf, new Rectangle(lx, ly, Math.Max(0, right - lx), lh), piece.Value, nf | TextFormatFlags.EndEllipsis); break; }
                     TextRenderer.DrawText(g, piece.Key, pf, new Point(lx, ly), piece.Value, nf);
                     lx += sz.Width;
                 }
@@ -444,7 +450,7 @@ class BookingsWindow : Form
                 {
                     // "last online 18:20" on its own line, under "After:"
                     int indent = 0;
-                    TextRenderer.DrawText(g, note, SmallFont, new Rectangle(textX + indent, ly, Math.Max(0, w - 6 - textX - indent), lh), Color.FromArgb(120, 120, 130),
+                    TextRenderer.DrawText(g, note, SmallFont, new Rectangle(textX + indent, ly, Math.Max(0, right - textX - indent), lh), Color.FromArgb(120, 120, 130),
                         TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
                     ly += lh;
                 }
