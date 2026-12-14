@@ -19,7 +19,7 @@ jobs:
           $mock = Start-Process python -ArgumentList 'tests/mock_obs.py' -PassThru -RedirectStandardOutput mock.txt -RedirectStandardError mockerr.txt
           Start-Sleep -Seconds 3
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          & $csc /nologo /out:obstest.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll Obs.cs tests/ObsTest.cs
+          & $csc /nologo /out:obstest.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll Obs.cs tests\ObsTest.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
           ./obstest.exe
           $code = $LASTEXITCODE
