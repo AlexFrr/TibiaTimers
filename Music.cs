@@ -132,10 +132,13 @@ class MusicWindow : Form
     string TimeText(NowPlaying.Info i)
     {
         if (i.Duration <= TimeSpan.Zero) return i.Playing ? "" : "paused";
+        // whole seconds once, so played and left change at the same moment (played + left = length)
+        int len = (int)Math.Round(i.Duration.TotalSeconds);
+        int played = Math.Min(len, (int)Math.Floor(i.Now.TotalSeconds));
         string t = "";
-        if (ShowElapsed) t = Clock(i.Now);
-        if (ShowLength) t += (t.Length > 0 ? " / " : "") + Clock(i.Duration);
-        if (ShowLeft) t += (t.Length > 0 ? "  " : "") + "-" + Clock(i.Left);
+        if (ShowElapsed) t = Clock(TimeSpan.FromSeconds(played));
+        if (ShowLength) t += (t.Length > 0 ? " / " : "") + Clock(TimeSpan.FromSeconds(len));
+        if (ShowLeft) t += (t.Length > 0 ? "  " : "") + "-" + Clock(TimeSpan.FromSeconds(len - played));
         return i.Playing ? t : ("paused  " + t).Trim();
     }
 
