@@ -93,30 +93,32 @@ static class HuntPlaces
             try { if (bestiaryHuntsFile != null) dir = Path.GetDirectoryName(bestiaryHuntsFile); } catch { }
             Load(dir);
             LoadOverrides(bestiaryHuntsFile);
-            Place p = Find(spawn);
-            return p == null ? new List<string>() : new List<string>(p.Monsters);
+            List<string> l = new List<string>();
+            foreach (string m in Find(spawn))
+                if (!m.EndsWith(" Key", StringComparison.OrdinalIgnoreCase)) l.Add(m);   // prison keys etc. aren't creatures
+            return l;
         }
     }
 
-    static Place Find(string spawn)
+    static List<string> Find(string spawn)
     {
+        List<string> none = new List<string>();
         string s = (spawn ?? "").ToLowerInvariant().Trim();
-        if (s.Length == 0) return null;
+        if (s.Length == 0) return none;
         string ov;
         if (overrides.TryGetValue(s, out ov))
-            foreach (Place p in all) if (string.Equals(p.Title, ov, StringComparison.OrdinalIgnoreCase)) return p;
+            foreach (Place p in all) if (string.Equals(p.Title, ov, StringComparison.OrdinalIgnoreCase)) return p.Monsters;
         string o4 = Regex.Replace(Regex.Replace(s, "\\s*-\\d+\\s*$", ""), "\\s*-\\d+\\s*(?=\\()", " ").Trim();
         string s3 = Regex.Replace(Regex.Replace(o4, "\\(.*?\\)", ""), "\\s+", " ").Trim();
         foreach (Place p in all)
-            if (string.Equals(p.Title, s3, StringComparison.OrdinalIgnoreCase) || string.Equals(p.Title, o4, StringComparison.OrdinalIgnoreCase)) return p;
+            if (string.Equals(p.Title, s3, StringComparison.OrdinalIgnoreCase) || string.Equals(p.Title, o4, StringComparison.OrdinalIgnoreCase)) return p.Monsters;
 
         List<string> words = new List<string>();
         foreach (string w in Regex.Split(Regex.Replace(o4, "[()]", " "), "[^a-z']+"))
             if (w.Length >= 3 && !Stop.Contains(w)) words.Add(w);
-        if (words.Count == 0) return null;
-        Place best = null;
+        if (words.Count == 0) return none;
+        List<Place> best = new List<Place>();
         double bestScore = 0;
-        bool tie = false;
         foreach (Place p in all)
         {
             string[] tw = Regex.Split(p.Title.ToLowerInvariant(), "[^a-z']+");
@@ -129,9 +131,13 @@ static class HuntPlaces
                 }
             if (sc == 0) continue;
             sc -= 0.01 * tw.Length;
-            if (sc > bestScore + 0.001) { bestScore = sc; best = p; tie = false; }
-            else if (Math.Abs(sc - bestScore) <= 0.001) tie = true;
+            if (sc > bestScore + 0.001) { bestScore = sc; best.Clear(); best.Add(p); }
+            else if (Math.Abs(sc - bestScore) <= 0.001) best.Add(p);
         }
-        return tie || bestScore < 0.9 ? null : best;
+        if (bestScore < 0.9 || best.Count == 0) return none;
+        // several places fit equally well ("Norcferatu West": Dungeons or Fortress) - the creatures they all share
+        List<string> common = new List<string>(best[0].Monsters);
+        for (int i = 1; i < best.Count; i++) common.RemoveAll(c => !best[i].Monsters.Contains(c));
+        return best.Count > 3 ? none : common;
     }
 }

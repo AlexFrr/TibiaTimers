@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.18.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.18.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.18.1",
+                "Booked spawns: creature pictures are found for more spawns (e.g. Norcferatu West), prison keys left out." },
             new string[] { "1.18.0",
                 "Booked spawns: new option \"Your exp in that spawn\" - shows how much exp you made there (and exp/h) from TibiaLoot, for the last 24 hours, 7 days or 30 days.",
                 "Booked spawns: new option \"Creature pictures on the left\" - the spawn's creatures under each other, as many as fit next to the text." },
