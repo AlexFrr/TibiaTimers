@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.18.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.18.4.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.18.4",
+                "Booked spawns: exp in the spawn also counts reservations TibiaLoot lists under a slightly different name." },
             new string[] { "1.18.3",
                 "Booked spawns: exp in the spawn can now cover 7 days, 30 days, 3 months, 1 year or everything TibiaLoot has, and only shows your exp (no exp/h)." },
             new string[] { "1.18.2",
@@ -4762,6 +4764,12 @@ namespace TibiaTimers
         readonly Dictionary<string, DateTime> huntsAt = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
         readonly object huntsGate = new object();
 
+        static bool SameSpawn(TibiaLoot.Hunt h, BookingInfo b)
+        {
+            if (h.Slug.Length > 0 && b.Slug.Length > 0) return h.Slug == b.Slug;
+            return string.Equals(h.Spawn, b.Spawn, StringComparison.OrdinalIgnoreCase);
+        }
+
         static string DaysText(string d)
         {
             return d == "7d" ? "7 days" : d == "90d" ? "3 months" : d == "365d" ? "1 year" : d == "all" ? "all time" : "30 days";
@@ -4807,7 +4815,7 @@ namespace TibiaTimers
             {
                 long sum = 0;
                 foreach (TibiaLoot.Hunt h in hunts)
-                    if (h.Exp > 0 && h.Start >= since && string.Equals(h.Spawn, b.Spawn, StringComparison.OrdinalIgnoreCase)) sum += h.Exp;
+                    if (h.Exp > 0 && h.Start >= since && SameSpawn(h, b)) sum += h.Exp;
                 b.Exp = sum; b.ExpH = -1; b.ExpDays = DaysText(days);
             }
         }

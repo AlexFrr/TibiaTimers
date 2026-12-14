@@ -187,14 +187,14 @@ static class TibiaLoot
     // ---- your own past reservations with the exp TibiaLoot worked out for each (character page, any date range) ----
     public class Hunt
     {
-        public string Spawn = "";
+        public string Spawn = "", Slug = "";
         public DateTime Start;   // local time
         public long Exp = -1;    // -1 = not known yet ("Pending" / "No data")
-        public string Key { get { return Spawn.ToLowerInvariant() + "|" + Start.Ticks; } }
+        public string Key { get { return (Slug.Length > 0 ? Slug : Spawn.ToLowerInvariant()) + "|" + Start.Ticks; } }
     }
 
     static readonly Regex HuntWhen = new Regex(">\\s*(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\\s+(\\d{1,2})\\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)(?:\\s+(\\d{4}))?\\s+(\\d{1,2}):(\\d{2})");
-    static readonly Regex HuntSpot = new Regex("/stats/spots/[^\"]*\"[^>]*>([^<]+)</a>");
+    static readonly Regex HuntSpot = new Regex("/stats/spots/([^\"/?#]*)\"[^>]*>([^<]+)</a>");
     static readonly Regex HuntExp = new Regex(">Experience</span>\\s*<span[^>]*>([^<]*)</span>");
 
     // the page lists at most 20, so a range with 20 is split in halves until every reservation is seen
@@ -238,7 +238,8 @@ static class TibiaLoot
             try { d = new DateTime(year, mon, day); } catch { continue; }
             if (!w.Groups[4].Success && d > toDay.AddDays(1)) { try { d = new DateTime(year - 1, mon, day); } catch { continue; } }
             Hunt h = new Hunt();
-            h.Spawn = Unesc(sp.Groups[1].Value).Trim();
+            h.Slug = sp.Groups[1].Value;
+            h.Spawn = Unesc(sp.Groups[2].Value).Trim();
             h.Start = At(d, int.Parse(w.Groups[5].Value) * 60 + int.Parse(w.Groups[6].Value));
             long v;
             string e = ex.Success ? ex.Groups[1].Value.Replace(",", "").Replace(".", "").Trim() : "";

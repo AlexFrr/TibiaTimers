@@ -45,10 +45,10 @@ static class LootTest
             foreach (TibiaLoot.Hunt h in hs)
             {
                 if (h.Exp > 0) all += h.Exp;
-                if (h.Exp > 0 && h.Spawn == "Norcferatu Fortress") { fort += h.Exp; if (h.Start >= DateTime.Now.AddDays(-30)) fort30 += h.Exp; }
+                if (h.Exp > 0 && h.Slug == "norcferatu-fortress") { fort += h.Exp; if (h.Start >= DateTime.Now.AddDays(-30)) fort30 += h.Exp; }
             }
             Console.WriteLine("hunts: " + hs.Count + "  first " + (hs.Count > 0 ? hs[0].Start.ToString("yyyy-MM-dd HH:mm") + " " + hs[0].Spawn : "-") +
-                              "  last " + (hs.Count > 0 ? hs[hs.Count - 1].Start.ToString("yyyy-MM-dd HH:mm") + " " + hs[hs.Count - 1].Spawn + " " + hs[hs.Count - 1].Exp : "-"));
+                              "  last " + (hs.Count > 0 ? hs[hs.Count - 1].Start.ToString("yyyy-MM-dd HH:mm") + " " + hs[hs.Count - 1].Spawn + " [" + hs[hs.Count - 1].Slug + "] " + hs[hs.Count - 1].Exp : "-"));
             Console.WriteLine("exp all " + all + "  Norcferatu Fortress all " + fort + " / 30 days " + fort30);
             if (hs.Count < 21) { Console.WriteLine("FAIL hunts (expected more than one page)"); ok = false; }
         }
