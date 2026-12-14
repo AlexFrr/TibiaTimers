@@ -141,7 +141,7 @@ class BookingsWindow : Form
     Font TitleFont, LineFont, SmallFont, SmallBold;
     int titleH, lineH, smallH, pad, picSize, textX;
     int CardH { get { Fonts(); return pad + titleH + 2 + lineH + pad; } }      // name + time; the picture sits bottom right
-    int PicCol { get { Fonts(); return picSize + Math.Max(4, (int)Math.Round(6 * Scale)); } }  // space kept free for it on the right
+    int PicCol { get { return 0; } }   // no picture on the card  // space kept free for it on the right
     int LineH { get { Fonts(); return smallH + 2; } }
     int Gap { get { return Math.Max(3, (int)Math.Round(6 * Scale)); } }
 
@@ -298,10 +298,10 @@ class BookingsWindow : Form
             TimeSpan d = active ? b.End - now : b.Start - now;
             if (d < TimeSpan.Zero) d = TimeSpan.Zero;
             string c = (int)d.TotalHours + ":" + d.Minutes.ToString("00") + ":" + d.Seconds.ToString("00");
-            status = active ? "now \u00B7 " + c + " left" : (now >= b.End ? "over" : "starts in " + c);
+            status = active ? c + " left" : (now >= b.End ? "over" : "starts in " + c);
         }
         else if (now >= b.End) status = "over";
-        else if (active) status = "now \u00B7 " + Left(b.End - now) + " left";
+        else if (active) status = Left(b.End - now) + " left";
         else status = "in " + Left(b.Start - now);
     }
 
@@ -418,7 +418,7 @@ class BookingsWindow : Form
             int nameW = TextRenderer.MeasureText(g, b.Spawn, TitleFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
             nameW = Math.Min(nameW, Math.Max(10, full - PicCol - textX));
             Rectangle pr = new Rectangle(textX + nameW + (PicCol - picSize), tyTop + (titleH - picSize) / 2, picSize, picSize);
-            Bitmap pic = Pic(b.ImageFile);
+            Bitmap pic = null;   // cards show no picture
             if (pic != null)
             {
                 g.InterpolationMode = InterpolationMode.NearestNeighbor;
