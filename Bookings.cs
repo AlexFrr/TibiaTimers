@@ -14,6 +14,14 @@ class BookingInfo
 {
     public string Spawn = "", Who = "", ImageFile = "";
     public DateTime Start, End;   // local time
+    public Neighbor Prev, Next;   // who has the spawn right before / after you (optional)
+    public string Key { get { return Spawn + "|" + Start.Ticks; } }
+}
+
+class Neighbor
+{
+    public string Who = "";
+    public DateTime Start, End;
 }
 
 static class BestiaryBookings
@@ -56,8 +64,13 @@ static class BestiaryBookings
         try { return o == null ? 0 : Convert.ToInt64(o); } catch { return 0; }
     }
 
+    // every booking Tibia Bestiary keeps (anyone's, last 2 days + upcoming) - used to know who had a spawn before you
+    public static List<BookingInfo> ReadAll(string file) { return Read(file, true); }
+
     // your bookings that haven't ended yet, soonest first
-    public static List<BookingInfo> Read(string file)
+    public static List<BookingInfo> Read(string file) { return Read(file, false); }
+
+    static List<BookingInfo> Read(string file, bool everyone)
     {
         List<BookingInfo> list = new List<BookingInfo>();
         string json;
@@ -84,7 +97,7 @@ static class BestiaryBookings
             if (m == null) continue;
             object v;
             bool mine = m.TryGetValue("mine", out v) && v is bool && (bool)v;
-            if (!mine) continue;
+            if (!mine && !everyone) continue;
             BookingInfo b = new BookingInfo();
             b.Spawn = m.TryGetValue("spawn", out v) && v != null ? v.ToString() : "?";
             b.Who = m.TryGetValue("who", out v) && v != null ? v.ToString() : "";
@@ -92,7 +105,7 @@ static class BestiaryBookings
             if (s <= 0 || e <= s) continue;
             b.Start = DateTimeOffset.FromUnixTimeMilliseconds(s).LocalDateTime;
             b.End = DateTimeOffset.FromUnixTimeMilliseconds(e).LocalDateTime;
-            if (b.End <= now) continue;
+            if (b.End <= now && !everyone) continue;
             string img = m.TryGetValue("img", out v) && v != null ? v.ToString() : "";
             Match id = Regex.Match(img, "/spot-images/(\\d+)");
             if (id.Success) b.ImageFile = Path.Combine(spots, id.Groups[1].Value + ".png");
@@ -113,6 +126,8 @@ class BookingsWindow : Form
     Point grab;
     int appliedAlpha = -1;
     public int Version;   // changes whenever the cards look different
+    public bool ShowPrev, ShowNext, Countdown;
+    public readonly Dictionary<string, DateTime> FlashUntil = new Dictionary<string, DateTime>(); // booking key -> blink until
 
     const int GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOPMOST = 0x8, WS_EX_LAYERED = 0x80000;
     [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int idx);
@@ -120,9 +135,41 @@ class BookingsWindow : Form
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
 
-    public const int CardH = 58, Gap = 6;
+    public const int CardH = 58, Gap = 6, LineH = 18;
     static readonly Font TitleFont = new Font("Segoe UI", 11f, FontStyle.Bold);
     static readonly Font LineFont = new Font("Segoe UI", 9f);
+    static readonly Font SmallFont = new Font("Segoe UI", 8.5f);
+    static readonly Font SmallBold = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+
+    int Extra(BookingInfo b) { return ((ShowPrev && b.Prev != null) ? 1 : 0) + ((ShowNext && b.Next != null) ? 1 : 0); }
+    int Height(BookingInfo b) { return CardH + Extra(b) * LineH + (Extra(b) > 0 ? 4 : 0); }
+
+    // "Before  Name (712 EK)  16:00 - 18:25  last online ..." pieces: text + colour
+    List<KeyValuePair<string, Color>> NeighborLine(string label, Neighbor n)
+    {
+        List<KeyValuePair<string, Color>> l = new List<KeyValuePair<string, Color>>();
+        l.Add(new KeyValuePair<string, Color>(label + "  ", Color.FromArgb(120, 120, 130)));
+        string[] names = n.Who.Split('/');
+        for (int i = 0; i < names.Length; i++)
+        {
+            string nm = names[i].Trim();
+            if (nm.Length == 0) continue;
+            if (i > 0) l.Add(new KeyValuePair<string, Color>(" / ", Color.FromArgb(120, 120, 130)));
+            l.Add(new KeyValuePair<string, Color>(nm, Presence.StatusColor(nm)));
+            string[] inf = Presence.Info(nm);
+            if (inf != null)
+            {
+                string vs = Presence.VocShort(inf[1]);
+                string lv = inf[0] == "0" ? "" : inf[0];
+                string tag = (lv + (vs.Length > 0 ? " " + vs : "")).Trim();
+                if (tag.Length > 0) l.Add(new KeyValuePair<string, Color>(" (" + tag + ")", Presence.VocColor(vs)));
+            }
+        }
+        l.Add(new KeyValuePair<string, Color>("   " + Hm(n.Start) + " \u2013 " + Hm(n.End), Color.FromArgb(150, 150, 160)));
+        string note = Presence.Note(names[0].Trim());
+        if (note.Length > 0) l.Add(new KeyValuePair<string, Color>("   " + note, Color.FromArgb(120, 120, 130)));
+        return l;
+    }
 
     public BookingsWindow()
     {
@@ -207,6 +254,8 @@ class BookingsWindow : Form
     }
 
     // "17:25 - 18:59" (+ day if not today) and a short status
+    public static bool CountdownOn;
+
     public static void Lines(BookingInfo b, DateTime now, out string when, out string status, out bool active)
     {
         string day = "";
@@ -214,7 +263,15 @@ class BookingsWindow : Form
         else if (b.Start.Date != now.Date) day = b.Start.ToString("ddd dd.MM. ", System.Globalization.CultureInfo.InvariantCulture);
         when = day + Hm(b.Start) + " \u2013 " + Hm(b.End);
         active = now >= b.Start && now < b.End;
-        if (active) status = "now \u00B7 " + Left(b.End - now) + " left";
+        if (CountdownOn)
+        {
+            TimeSpan d = active ? b.End - now : b.Start - now;
+            if (d < TimeSpan.Zero) d = TimeSpan.Zero;
+            string c = (int)d.TotalHours + ":" + d.Minutes.ToString("00") + ":" + d.Seconds.ToString("00");
+            status = active ? "now \u00B7 " + c + " left" : (now >= b.End ? "over" : "starts in " + c);
+        }
+        else if (now >= b.End) status = "over";
+        else if (active) status = "now \u00B7 " + Left(b.End - now) + " left";
         else status = "in " + Left(b.Start - now);
     }
 
@@ -225,7 +282,10 @@ class BookingsWindow : Form
         {
             string w, s; bool a;
             Lines(b, now, out w, out s, out a);
-            sb.Append(b.Spawn).Append('|').Append(w).Append('|').Append(s).Append('\n');
+            sb.Append(b.Spawn).Append('|').Append(w).Append('|').Append(s);
+            if (ShowPrev && b.Prev != null) foreach (var piece in NeighborLine("Before", b.Prev)) sb.Append(piece.Key).Append(piece.Value.ToArgb());
+            if (ShowNext && b.Next != null) foreach (var piece in NeighborLine("After", b.Next)) sb.Append(piece.Key).Append(piece.Value.ToArgb());
+            sb.Append(FlashOn(b, now) ? "F" : "").Append('\n');
         }
         return sb.ToString();
     }
@@ -242,12 +302,29 @@ class BookingsWindow : Form
                 int t = TextRenderer.MeasureText(g, b.Spawn, TitleFont).Width;
                 int l = TextRenderer.MeasureText(g, when + "   " + status, LineFont).Width;
                 w = Math.Max(w, 62 + Math.Max(t, l) + 14);
+                foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
+                {
+                    if (nb == null) continue;
+                    int lw = 0;
+                    foreach (var piece in NeighborLine(nb == b.Prev ? "Before" : "After", nb))
+                        lw += TextRenderer.MeasureText(g, piece.Key, SmallFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+                    w = Math.Max(w, 10 + lw + 12);
+                }
             }
-        int n = Math.Max(1, Items.Count);
-        return new Size(Math.Min(w, 520), n * CardH + (n - 1) * Gap);
+        int h = 0;
+        foreach (BookingInfo b in Items) h += Height(b) + Gap;
+        h = Math.Max(CardH, h - Gap);
+        return new Size(Math.Min(w, 640), h);
     }
 
     string lastSig = "";
+
+    bool FlashOn(BookingInfo b, DateTime now)
+    {
+        DateTime until;
+        if (!FlashUntil.TryGetValue(b.Key, out until) || now >= until) return false;
+        return ((int)((until - now).TotalMilliseconds / 350)) % 2 == 0;
+    }
 
     public void Place(Point p, bool visible)
     {
@@ -271,11 +348,13 @@ class BookingsWindow : Form
         int y = 0, w = ClientSize.Width;
         foreach (BookingInfo b in Items)
         {
-            Rectangle card = new Rectangle(0, y, w - 1, CardH - 1);
-            using (SolidBrush bg = new SolidBrush(Color.FromArgb(30, 30, 35))) g.FillRectangle(bg, card);
+            int ch = Height(b);
+            Rectangle card = new Rectangle(0, y, w - 1, ch - 1);
+            bool flash = FlashOn(b, now);
+            using (SolidBrush bg = new SolidBrush(flash ? Color.FromArgb(120, 30, 25) : Color.FromArgb(30, 30, 35))) g.FillRectangle(bg, card);
             string when, status; bool active;
             Lines(b, now, out when, out status, out active);
-            using (Pen p = new Pen(active ? Color.FromArgb(242, 140, 40) : Color.FromArgb(58, 58, 66))) g.DrawRectangle(p, card);
+            using (Pen p = new Pen(flash ? Color.FromArgb(235, 80, 60) : active ? Color.FromArgb(242, 140, 40) : Color.FromArgb(58, 58, 66), flash ? 2f : 1f)) g.DrawRectangle(p, card);
 
             // picture
             Rectangle pr = new Rectangle(8, y + (CardH - 44) / 2, 44, 44);
@@ -295,7 +374,27 @@ class BookingsWindow : Form
             TextRenderer.DrawText(g, when, LineFont, new Rectangle(61, y + 31, w - 68, 18), Color.FromArgb(170, 170, 180), f);
             TextRenderer.DrawText(g, status, LineFont, new Rectangle(61 + ww + 4, y + 31, Math.Max(10, w - 72 - ww), 18),
                 active ? Color.FromArgb(242, 160, 70) : Color.FromArgb(120, 190, 140), f);
-            y += CardH + Gap;
+
+            // before / after you
+            int ly = y + CardH - 2;
+            foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
+            {
+                if (nb == null) continue;
+                int lx = 10;
+                bool firstName = true;
+                foreach (var piece in NeighborLine(nb == b.Prev ? "Before" : "After", nb))
+                {
+                    bool isName = piece.Value != Color.FromArgb(120, 120, 130) && piece.Value != Color.FromArgb(150, 150, 160) && firstName && !piece.Key.StartsWith(" (");
+                    Font pf = isName ? SmallBold : SmallFont;
+                    TextFormatFlags nf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+                    Size sz = TextRenderer.MeasureText(g, piece.Key, pf, new Size(9999, 99), nf);
+                    if (lx + sz.Width > w - 6) { TextRenderer.DrawText(g, piece.Key, pf, new Rectangle(lx, ly, Math.Max(0, w - 6 - lx), LineH), piece.Value, nf | TextFormatFlags.EndEllipsis); break; }
+                    TextRenderer.DrawText(g, piece.Key, pf, new Point(lx, ly), piece.Value, nf);
+                    lx += sz.Width;
+                }
+                ly += LineH;
+            }
+            y += ch + Gap;
         }
     }
 

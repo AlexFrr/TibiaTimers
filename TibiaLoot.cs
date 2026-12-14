@@ -47,10 +47,59 @@ static class TibiaLoot
 
     public static string Get(string url)
     {
+        try { return Get0(url); }
+        catch (WebException)
+        {
+            string viaCurl = Curl(url);
+            if (viaCurl != null) return viaCurl;
+            throw;
+        }
+    }
+
+    // Windows' own curl (like Tibia Bestiary does when the normal way is refused)
+    static string Curl(string url)
+    {
+        try
+        {
+            string curl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "curl.exe");
+            if (!File.Exists(curl)) return null;
+            System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(curl,
+                "-sSL --max-time 20 --fail --compressed -A \"" + UA + "\" \"" + url + "\"");
+            psi.UseShellExecute = false;
+            psi.CreateNoWindow = true;
+            psi.RedirectStandardOutput = true;
+            psi.StandardOutputEncoding = Encoding.UTF8;
+            using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi))
+            {
+                string outp = p.StandardOutput.ReadToEnd();
+                if (!p.WaitForExit(25000)) { try { p.Kill(); } catch { } return null; }
+                return p.ExitCode == 0 && outp.Length > 0 ? outp : null;
+            }
+        }
+        catch { return null; }
+    }
+
+    static string Get0(string url)
+    {
         ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
         HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
         req.UserAgent = UA;
         req.Accept = "text/html,*/*";
+        req.Timeout = 15000;
+        req.ReadWriteTimeout = 15000;
+        req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;
+        using (HttpWebResponse resp = (HttpWebResponse)req.GetResponse())
+        using (StreamReader sr = new StreamReader(resp.GetResponseStream(), Encoding.UTF8))
+            return sr.ReadToEnd();
+    }
+
+    // JSON APIs (TibiaData)
+    public static string GetApi(string url)
+    {
+        ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072;
+        HttpWebRequest req = (HttpWebRequest)WebRequest.Create(url);
+        req.UserAgent = UA;
+        req.Accept = "application/json";
         req.Timeout = 15000;
         req.ReadWriteTimeout = 15000;
         req.AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate;

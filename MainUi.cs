@@ -1210,10 +1210,42 @@ namespace TibiaTimers
                 });
                 if (!st.BookingsOn) return;
 
+                f.Controls.Add(Section("Also show"));
+                AddToggle(f, "Who has the spawn right before you", st.BookPrev, null, v => { st.BookPrev = v; app.settings.Save(); app.RefreshBookings(true); });
+                AddToggle(f, "Who has the spawn right after you", st.BookNext, "With online (green) / offline (red), level and vocation in its colour, and when they were last online.",
+                    v => { st.BookNext = v; app.settings.Save(); app.RefreshBookings(true); });
+                AddToggle(f, "Countdown with seconds (1:34:12 left)", st.BookCountdown, null, v => { st.BookCountdown = v; app.settings.Save(); });
+
+                f.Controls.Add(Section("Alerts"));
+                AddToggle(f, "Blink the card when an alert goes off", st.BookFlash, null, v => { st.BookFlash = v; app.settings.Save(); });
+                Action<string, string, Action<string>> soundRow = (label, val, set) =>
+                {
+                    FlowLayoutPanel sr = Row();
+                    Label sl = new Label(); sl.Text = label; sl.AutoSize = false; sl.Size = new Size(190, 26); sl.ForeColor = Theme.Text; sl.Font = Theme.F(10f); sl.TextAlign = ContentAlignment.MiddleLeft;
+                    SoundPicker sp = new SoundPicker(val, false);
+                    sp.Volume = () => App.CurrentVolume;
+                    sp.Changed += (s, e) => { set(sp.Value); app.settings.Save(); };
+                    sr.Controls.Add(sl); sr.Controls.Add(sp);
+                    f.Controls.Add(sr);
+                };
+                soundRow("Sound when it starts", st.BookStartSound, v => st.BookStartSound = v);
+                FlowLayoutPanel wr = Row();
+                Label wl = new Label(); wl.Text = "Warning before the end"; wl.AutoSize = false; wl.Size = new Size(190, 26); wl.ForeColor = Theme.Text; wl.Font = Theme.F(10f); wl.TextAlign = ContentAlignment.MiddleLeft;
+                NumericUpDown wm = new NumericUpDown(); wm.Minimum = 0; wm.Maximum = 120; wm.Width = 60; wm.Value = st.BookWarnMin;
+                wm.ValueChanged += (s, e) => { st.BookWarnMin = (int)wm.Value; app.settings.Save(); };
+                Label wl2 = new Label(); wl2.Text = "min (0 = off)"; wl2.AutoSize = true; wl2.ForeColor = Theme.Muted; wl2.Font = Theme.F(9.5f); wl2.Margin = new Padding(6, 6, 10, 0);
+                SoundPicker wsp = new SoundPicker(st.BookWarnSound, false);
+                wsp.Volume = () => App.CurrentVolume;
+                wsp.Changed += (s, e) => { st.BookWarnSound = wsp.Value; app.settings.Save(); };
+                wr.Controls.Add(wl); wr.Controls.Add(wm); wr.Controls.Add(wl2); wr.Controls.Add(wsp);
+                f.Controls.Add(wr);
+                soundRow("Sound when it ends", st.BookEndSound, v => st.BookEndSound = v);
+                f.Controls.Add(Note("Sounds use TibiaTimers' volume (Sounds page) and are off while sounds are switched off there."));
+
                 f.Controls.Add(Section("Reservation board"));
                 string server = app.LootServer();
                 f.Controls.Add(Note(string.IsNullOrEmpty(server) ? "Not set yet - paste your Discord server's TibiaLoot board link." :
-                    (app.bookingsBoardName.Length > 0 ? app.bookingsBoardName + "   ·   " : "") + "tibialoot.com/servers/" + server +
+                    (app.bookingsBoardName.Length > 0 ? app.bookingsBoardName + "   \u00B7   " : "") + "tibialoot.com/servers/" + server +
                     (st.LootServer.Length == 0 ? "   (taken from Tibia Bestiary)" : "")));
                 FlowLayoutPanel r = Row();
                 FlatBtn set = new FlatBtn("Change board...", string.IsNullOrEmpty(server));

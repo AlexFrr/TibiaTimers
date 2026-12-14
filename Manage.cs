@@ -25,6 +25,7 @@ namespace TibiaTimers
         readonly ComboBox box;
         string custom;
         public Func<int> Volume = () => 80;
+        public event EventHandler Changed;
 
         public SoundPicker(string value, bool allowDefault)
         {
@@ -42,7 +43,11 @@ namespace TibiaTimers
             test.Text = "\u25B6";
             test.Width = 30;
             test.Click += (s, e) => Sounds.Play(Value, Volume());
-            box.SelectionChangeCommitted += (s, e) => { if (box.SelectedItem.ToString().StartsWith("Your own")) Browse(); };
+            box.SelectionChangeCommitted += (s, e) =>
+            {
+                if (box.SelectedItem.ToString().StartsWith("Your own")) Browse();
+                if (Changed != null) Changed(this, EventArgs.Empty);
+            };
             Controls.Add(box);
             Controls.Add(test);
             Value = value;

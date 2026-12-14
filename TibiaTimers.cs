@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.16.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.17.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.17.0",
+                "Booked spawns: optionally also show who has your spawn right before and after you - with online (green) / offline (red), level + vocation in its colour and when they were last online, like Tibia Bestiary.",
+                "Booked spawns: sound alerts when a booking starts, a few minutes before it ends and when it ends, the card blinks, and an optional h:mm:ss countdown." },
             new string[] { "1.16.1",
                 "Booked spawns now come straight from TibiaLoot for the character you're playing (checked every 3 minutes and right when you switch character) - Tibia Bestiary doesn't need to be open." },
             new string[] { "1.16.0",
@@ -649,6 +652,11 @@ namespace TibiaTimers
         public string BookingsFile = "";          // (old) Tibia Bestiary file - only used to find your TibiaLoot board
         public string LootServer = "";            // TibiaLoot board: the number after /servers/ (empty = take it from Tibia Bestiary)
         public int BookX = 8, BookY = 120;        // relative to Tibia's game area
+        public bool BookPrev = false, BookNext = false; // also show who has the spawn before / after you
+        public bool BookCountdown = false;        // h:mm:ss countdown instead of "1:34 h left"
+        public bool BookFlash = true;             // blink the card at start / warning / end
+        public string BookStartSound = "none", BookEndSound = "none", BookWarnSound = "none";
+        public int BookWarnMin = 0;               // warning this many minutes before the end (0 = off)
         public bool CopiesFixed = false; // v1.14.0 copied the setup onto every new character - asked once which keep it
 
         // the profile this character uses: its link, else a profile with the same name
@@ -809,6 +817,14 @@ namespace TibiaTimers
                             if (t > 0) s.CharProfile[val.Substring(0, t).Trim().ToLowerInvariant()] = val.Substring(t + 1).Trim();
                         }
                         else if (key == "BookingsOn") s.BookingsOn = val.Trim() == "1";
+                        else if (key == "BookPrev") s.BookPrev = val.Trim() == "1";
+                        else if (key == "BookNext") s.BookNext = val.Trim() == "1";
+                        else if (key == "BookCountdown") s.BookCountdown = val.Trim() == "1";
+                        else if (key == "BookFlash") s.BookFlash = val.Trim() == "1";
+                        else if (key == "BookStartSound") s.BookStartSound = val.Trim();
+                        else if (key == "BookEndSound") s.BookEndSound = val.Trim();
+                        else if (key == "BookWarnSound") s.BookWarnSound = val.Trim();
+                        else if (key == "BookWarnMin") { int n; if (int.TryParse(val.Trim(), out n)) s.BookWarnMin = Math.Max(0, Math.Min(120, n)); }
                         else if (key == "BookingsFile") s.BookingsFile = val.Trim();
                         else if (key == "LootServer") s.LootServer = val.Trim();
                         else if (key == "BookX") { int n; if (int.TryParse(val.Trim(), out n)) s.BookX = n; }
@@ -876,6 +892,14 @@ namespace TibiaTimers
                 foreach (KeyValuePair<string, string> kv in CharProfile) lines.Add("CharProfile=" + CleanName(kv.Key) + "\t" + CleanName(kv.Value));
                 lines.Add("Volume=" + Volume);
                 lines.Add("BookingsOn=" + (BookingsOn ? "1" : "0"));
+                lines.Add("BookPrev=" + (BookPrev ? "1" : "0"));
+                lines.Add("BookNext=" + (BookNext ? "1" : "0"));
+                lines.Add("BookCountdown=" + (BookCountdown ? "1" : "0"));
+                lines.Add("BookFlash=" + (BookFlash ? "1" : "0"));
+                lines.Add("BookStartSound=" + CleanName(BookStartSound));
+                lines.Add("BookEndSound=" + CleanName(BookEndSound));
+                lines.Add("BookWarnSound=" + CleanName(BookWarnSound));
+                lines.Add("BookWarnMin=" + BookWarnMin);
                 lines.Add("BookingsFile=" + CleanName(BookingsFile));
                 lines.Add("LootServer=" + CleanName(LootServer));
                 lines.Add("BookX=" + BookX);
@@ -4592,6 +4616,7 @@ namespace TibiaTimers
             if (changed) bookings = new List<BookingInfo>();
             bookingsChar = ch;
             bookingsReading = true;
+            bool wantNeighbors = settings.BookPrev || settings.BookNext;
             string spotDir = Path.Combine(IconStore.Folder, "spots");
             string bestiarySpots = null;
             try { string bf = BookingsPath(); if (bf != null) bestiarySpots = Path.Combine(Path.GetDirectoryName(bf), "cache", "spots"); } catch { }
@@ -4635,6 +4660,7 @@ namespace TibiaTimers
                         if (!dup) l.Add(b);
                     }
                     l.Sort((x, y) => x.Start.CompareTo(y.Start));
+                    if (wantNeighbors) FillNeighbors(l, server, ch);
                 }
                 catch (Exception ex) { err = ex.Message; l = null; }
                 try
@@ -4645,6 +4671,9 @@ namespace TibiaTimers
                         if (bookingsChar != ch) return; // switched character meanwhile
                         if (l != null)
                         {
+                            foreach (BookingInfo nb in l)
+                                foreach (BookingInfo ob in bookings)
+                                    if (ob.Key == nb.Key) { if (nb.Prev == null) nb.Prev = ob.Prev; if (nb.Next == null) nb.Next = ob.Next; }
                             bookings = l;
                             if (board != null) bookingsBoardName = board;
                             bookingsStatus = ch + ": " + (l.Count == 0 ? "no bookings coming up" : l.Count + " booking" + (l.Count == 1 ? "" : "s") + " coming up") +
@@ -4657,6 +4686,117 @@ namespace TibiaTimers
             });
         }
 
+        // ---- who has your spawns before / after you ----
+        // reservations seen on the boards (TibiaLoot only lists upcoming ones, so earlier ones are remembered here)
+        readonly List<TibiaLoot.Reservation> seenRes = new List<TibiaLoot.Reservation>();
+
+        void FillNeighbors(List<BookingInfo> mine, string server, string ch)
+        {
+            List<TibiaLoot.Reservation> all = new List<TibiaLoot.Reservation>();
+            HashSet<string> spawns = new HashSet<string>();
+            foreach (BookingInfo b in mine) spawns.Add(b.Spawn);
+            foreach (string sp in spawns)
+            {
+                try
+                {
+                    foreach (TibiaLoot.Reservation r in TibiaLoot.Parse(TibiaLoot.Get(TibiaLoot.BoardUrl(server, sp))))
+                        if (string.Equals(r.Spawn, sp, StringComparison.OrdinalIgnoreCase)) all.Add(r);
+                }
+                catch { }
+            }
+            // add what Tibia Bestiary saw (it keeps the last 2 days) and what we saw earlier
+            try
+            {
+                string f = BookingsPath();
+                if (f != null)
+                    foreach (BookingInfo o in BestiaryBookings.ReadAll(f))
+                        if (spawns.Contains(o.Spawn)) { TibiaLoot.Reservation r = new TibiaLoot.Reservation(); r.Spawn = o.Spawn; r.Who = o.Who; r.Start = o.Start; r.End = o.End; all.Add(r); }
+            }
+            catch { }
+            lock (seenRes)
+            {
+                DateTime cut = DateTime.Now.AddDays(-2);
+                seenRes.RemoveAll(r => r.End < cut);
+                foreach (TibiaLoot.Reservation r in all)
+                    if (!seenRes.Exists(x => x.Spawn == r.Spawn && x.Start == r.Start)) seenRes.Add(r);
+                all = new List<TibiaLoot.Reservation>(seenRes);
+            }
+            foreach (BookingInfo b in mine)
+            {
+                TibiaLoot.Reservation prev = null, next = null;
+                foreach (TibiaLoot.Reservation r in all)
+                {
+                    if (!string.Equals(r.Spawn, b.Spawn, StringComparison.OrdinalIgnoreCase) || TibiaLoot.IsMine(r.Who, ch)) continue;
+                    if (r.End <= b.Start.AddMinutes(1) && (prev == null || r.End > prev.End)) prev = r;
+                    if (r.Start >= b.End.AddMinutes(-1) && (next == null || r.Start < next.Start)) next = r;
+                }
+                if (prev != null) { b.Prev = new Neighbor(); b.Prev.Who = prev.Who; b.Prev.Start = prev.Start; b.Prev.End = prev.End; }
+                if (next != null) { b.Next = new Neighbor(); b.Next.Who = next.Who; b.Next.Start = next.Start; b.Next.End = next.End; }
+                // vocation / level of the names
+                foreach (Neighbor n in new Neighbor[] { b.Prev, b.Next })
+                    if (n != null)
+                        foreach (string nm in n.Who.Split('/'))
+                            if (nm.Trim().Length > 0 && !Presence.Known(nm)) Presence.Lookup(nm.Trim());
+            }
+        }
+
+        // the world's online list, once a minute while before/after is shown
+        DateTime presenceAt = DateTime.MinValue;
+        volatile bool presenceBusy;
+
+        void PollPresence()
+        {
+            if (presenceBusy || (DateTime.UtcNow - presenceAt).TotalSeconds < 60) return;
+            presenceAt = DateTime.UtcNow;
+            presenceBusy = true;
+            string ch = playingChar;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    if (string.IsNullOrEmpty(Presence.SeenFile))
+                    {
+                        Presence.SeenFile = Path.Combine(Settings.Dir, "online_seen.json");
+                        string bf = null;
+                        try { string f = BookingsPath(); if (f != null) bf = Path.Combine(Path.GetDirectoryName(f), "online_seen.json"); } catch { }
+                        Presence.Load(bf);
+                    }
+                    string world = Presence.World;
+                    if (string.IsNullOrEmpty(world) && !string.IsNullOrEmpty(ch))
+                    {
+                        string[] me = Presence.Lookup(ch);
+                        if (me != null && me.Length > 2 && me[2].Length > 0) world = me[2];
+                    }
+                    if (string.IsNullOrEmpty(world)) world = "Celesta";
+                    Presence.Poll(world);
+                    Presence.Save();
+                }
+                catch { }
+                presenceBusy = false;
+            });
+        }
+
+        // ---- alerts: booking starts / ends soon / ended ----
+        readonly HashSet<string> alerted = new HashSet<string>();
+
+        void BookingAlerts(DateTime now)
+        {
+            foreach (BookingInfo b in bookings)
+            {
+                string k = b.Key;
+                if (now >= b.Start && now < b.Start.AddMinutes(2) && alerted.Add(k + "|start")) Alert(b, settings.BookStartSound, now);
+                if (settings.BookWarnMin > 0 && now >= b.End.AddMinutes(-settings.BookWarnMin) && now < b.End && b.End.AddMinutes(-settings.BookWarnMin) > b.Start && alerted.Add(k + "|warn"))
+                    Alert(b, settings.BookWarnSound, now);
+                if (now >= b.End && now < b.End.AddMinutes(2) && alerted.Add(k + "|end")) Alert(b, settings.BookEndSound, now);
+            }
+        }
+
+        void Alert(BookingInfo b, string sound, DateTime now)
+        {
+            if (settings.Sound && !string.IsNullOrEmpty(sound) && sound != "none") Sounds.Play(sound, settings.Volume);
+            if (settings.BookFlash && bookWin != null) bookWin.FlashUntil[b.Key] = now.AddSeconds(6);
+        }
+
         void UpdateBookings(Rectangle client, bool show, bool grab)
         {
             if (!settings.BookingsOn)
@@ -4666,7 +4806,11 @@ namespace TibiaTimers
             }
             RefreshBookings(false);
             DateTime now = DateTime.Now;
-            List<BookingInfo> live = bookings.FindAll(b => b.End > now);
+            if (settings.BookPrev || settings.BookNext) PollPresence();
+            BookingsWindow.CountdownOn = settings.BookCountdown;
+            BookingAlerts(now);
+            List<BookingInfo> live = bookings.FindAll(b => b.End > now ||
+                (bookWin != null && bookWin.FlashUntil.ContainsKey(b.Key) && bookWin.FlashUntil[b.Key] > now)); // stays while it blinks at the end
             if (live.Count > 5) live = live.GetRange(0, 5);
             if (bookWin == null || bookWin.IsDisposed)
             {
@@ -4680,6 +4824,8 @@ namespace TibiaTimers
                 };
             }
             bookWin.Items = live;
+            bookWin.ShowPrev = settings.BookPrev;
+            bookWin.ShowNext = settings.BookNext;
             if (!bookWin.Busy) bookWin.SetClickThrough(!grab);
             bookWin.ApplyOpacity(Look.Opacity);
             bookWin.Place(new Point(client.X + settings.BookX, client.Y + settings.BookY), show && !client.IsEmpty);

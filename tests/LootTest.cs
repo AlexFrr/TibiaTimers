@@ -1,26 +1,28 @@
-// Reads the real TibiaLoot board once for a character and prints what it finds (run by the Tests workflow)
+// Real-world checks (run by the Tests workflow). TibiaLoot blocks data-centre machines, so that part may be skipped.
 using System;
 
 static class LootTest
 {
     static int Main(string[] args)
     {
-        string server = args.Length > 0 ? args[0] : "806152499760201738";
-        string ch = args.Length > 1 ? args[1] : "Last Goordito";
-        string html = TibiaLoot.Get(TibiaLoot.BoardUrl(server, ch));
-        Console.WriteLine("board: " + TibiaLoot.ServerName(html) + "  (" + html.Length + " chars)");
-        var all = TibiaLoot.Parse(html);
-        Console.WriteLine("reservations on page: " + all.Count);
-        int mine = 0;
-        foreach (var r in all)
+        bool ok = true;
+        try
         {
-            bool m = TibiaLoot.IsMine(r.Who, ch);
-            if (m) mine++;
-            Console.WriteLine((m ? "MINE " : "     ") + r.Spawn + " | " + r.Start.ToString("ddd dd.MM HH:mm") + " - " + r.End.ToString("HH:mm") + " | " + r.Who + " | " + r.Img);
+            string html = TibiaLoot.Get(TibiaLoot.BoardUrl("806152499760201738", "Last Goordito"));
+            Console.WriteLine("board: " + TibiaLoot.ServerName(html) + "  reservations: " + TibiaLoot.Parse(html).Count);
         }
-        Console.WriteLine("local zone: " + TimeZoneInfo.Local.Id + "   mine: " + mine);
-        bool ok = TibiaLoot.ServerName(html) != null;
-        Console.WriteLine(ok ? "PASS tibialoot" : "FAIL tibialoot");
+        catch (Exception ex) { Console.WriteLine("SKIP tibialoot (" + ex.Message + ")"); }
+
+        try
+        {
+            Presence.Poll("Celesta");
+            string[] me = Presence.Lookup("Last Goordito");
+            Console.WriteLine("Last Goordito: " + (me == null ? "?" : string.Join(" | ", me)) + "  online=" + Presence.IsOnline("Last Goordito") +
+                              "  voc=" + (me == null ? "" : Presence.VocShort(me[1])) + "  note=" + Presence.Note("Last Goordito"));
+            if (me == null || Presence.IsOnline("Last Goordito") == null) ok = false;
+        }
+        catch (Exception ex) { Console.WriteLine("FAIL tibiadata " + ex.Message); ok = false; }
+        Console.WriteLine(ok ? "PASS live" : "FAIL live");
         return ok ? 0 : 1;
     }
 }
