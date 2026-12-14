@@ -2,7 +2,7 @@ name: Media test
 on:
   push:
     branches: [main]
-    paths: ['tests/MediaTest.cs', 'tests/NowPlaying.cs', 'NowPlaying.cs', '.github/workflows/media-test.yml']
+    paths: ['tests/MediaTest.cs', 'tests/MusicRender.cs', 'NowPlaying.cs', 'Music.cs', '.github/workflows/media-test.yml']
   workflow_dispatch:
 jobs:
   test:
@@ -24,3 +24,10 @@ jobs:
           & $csc /nologo /out:mediatest.exe "/r:$($winmd.FullName)" "/r:$fw\System.Runtime.WindowsRuntime.dll" "/r:$($fac.FullName)\Facades\System.Runtime.dll" "/r:$($fac.FullName)\Facades\System.Threading.Tasks.dll" "/r:$($fac.FullName)\Facades\System.IO.dll" $src tests\MediaTest.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
           ./mediatest.exe
+          & $csc /nologo /nowarn:1701 /out:musicrender.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$($winmd.FullName)" "/r:$fw\System.Runtime.WindowsRuntime.dll" "/r:$($fac.FullName)\Facades\System.Runtime.dll" "/r:$($fac.FullName)\Facades\System.Threading.Tasks.dll" "/r:$($fac.FullName)\Facades\System.IO.dll" NowPlaying.cs Music.cs tests\MusicRender.cs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./musicrender.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: music-render
+          path: music*.png
