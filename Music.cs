@@ -222,7 +222,8 @@ class MusicWindow : Form
         else
         {
             using (SolidBrush b = new SolidBrush(Color.FromArgb(45, 45, 52))) g.FillRectangle(b, cr);
-            TextRenderer.DrawText(g, "\u266B", TitleFont, cr, Color.FromArgb(30, 215, 96), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            using (Font nf = new Font("Segoe UI Symbol", Math.Max(8f, coverSize * 0.55f), FontStyle.Regular, GraphicsUnit.Pixel))
+                TextRenderer.DrawText(g, "\u266B", nf, cr, Color.FromArgb(30, 215, 96), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
 
         int tx = pad + CoverW, right = w - pad;
