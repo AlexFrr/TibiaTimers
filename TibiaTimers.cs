@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.15.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.15.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.15.2",
+                "Bug fixes." },
             new string[] { "1.15.1",
                 "Bug fixes." },
             new string[] { "1.15.0",
@@ -624,6 +626,7 @@ namespace TibiaTimers
         public int BadgeX = 8, BadgeY = 8;       // relative to Tibia's game area
         public bool OverlayOn = false;           // Browser Source page for OBS
         public int OverlayPort = 47811;
+        public string OverlayArea = "screen";    // screen = the whole monitor Tibia is on | tibia = only Tibia's game area
         public bool CopiesFixed = false; // v1.14.0 copied the setup onto every new character - asked once which keep it
 
         // the profile this character uses: its link, else a profile with the same name
@@ -789,6 +792,7 @@ namespace TibiaTimers
                         else if (key == "BadgeX") { int n; if (int.TryParse(val.Trim(), out n)) s.BadgeX = n; }
                         else if (key == "BadgeY") { int n; if (int.TryParse(val.Trim(), out n)) s.BadgeY = n; }
                         else if (key == "OverlayOn") s.OverlayOn = val.Trim() == "1";
+                        else if (key == "OverlayArea") s.OverlayArea = val.Trim() == "tibia" ? "tibia" : "screen";
                         else if (key == "OverlayPort") { int n; if (int.TryParse(val.Trim(), out n) && n > 1024 && n < 65536) s.OverlayPort = n; }
                         else if (key == "Volume") { int n; if (int.TryParse(val.Trim(), out n)) s.Volume = Math.Max(0, Math.Min(100, n)); }
                         else if (key == "Style") { string v = val.Trim(); s.Style = v == "bar" || v == "boxbar" ? v : "box"; }
@@ -846,6 +850,7 @@ namespace TibiaTimers
                 lines.Add("BadgeX=" + BadgeX);
                 lines.Add("BadgeY=" + BadgeY);
                 lines.Add("OverlayOn=" + (OverlayOn ? "1" : "0"));
+                lines.Add("OverlayArea=" + OverlayArea);
                 lines.Add("OverlayPort=" + OverlayPort);
                 lines.Add("Style=" + Style);
                 lines.Add("BoxOpacity=" + BoxOpacity);
@@ -4539,9 +4544,18 @@ namespace TibiaTimers
             return png;
         }
 
+        // the area the OBS overlay picture covers: the whole monitor Tibia is on, or only Tibia's game area
+        public Rectangle OverlayRect()
+        {
+            Rectangle client = TibiaWindow.ClientArea(tibiaHwnd);
+            if (settings.OverlayArea == "tibia") return client;
+            if (tibiaHwnd != IntPtr.Zero) return Screen.FromHandle(tibiaHwnd).Bounds;
+            return Screen.PrimaryScreen.Bounds;
+        }
+
         byte[] RenderFrame()
         {
-            Rectangle c = TibiaWindow.ClientArea(tibiaHwnd);
+            Rectangle c = OverlayRect();
             if (c.IsEmpty || c.Width < 50 || c.Height < 50) return null;
             using (Bitmap b = new Bitmap(c.Width, c.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
             {
@@ -4555,7 +4569,7 @@ namespace TibiaTimers
                         ia.SetColorMatrix(cm);
                         foreach (TimerWindow w in AllWindows())
                         {
-                            if (w.IsDisposed || !w.Visible || w.Preview || w.Width <= 0 || w.Height <= 0) continue;
+                            if (w.IsDisposed || !w.Visible || w.Width <= 0 || w.Height <= 0) continue; // (previews too: lining it up in OBS)
                             using (Bitmap wb = new Bitmap(w.Width, w.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
                             {
                                 using (Graphics wg = Graphics.FromImage(wb)) w.PaintTo(wg);

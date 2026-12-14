@@ -1219,20 +1219,44 @@ namespace TibiaTimers
                 AddToggle(f, "OBS overlay link", st.OverlayOn, null, v => { st.OverlayOn = v; app.settings.Save(); app.ApplyObsSettings(); RefreshPage(); });
                 if (st.OverlayOn)
                 {
+                    f.Controls.Add(Note("How is Tibia captured in your OBS?"));
+                    FlowLayoutPanel mr = Row();
+                    FlatBtn mScreen = new FlatBtn("Display Capture (whole screen)", st.OverlayArea != "tibia");
+                    mScreen.Click += (s, e) => { st.OverlayArea = "screen"; app.settings.Save(); RefreshPage(); };
+                    FlatBtn mTibia = new FlatBtn("Game / Window Capture (Tibia)", st.OverlayArea == "tibia");
+                    mTibia.Click += (s, e) => { st.OverlayArea = "tibia"; app.settings.Save(); RefreshPage(); };
+                    mr.Controls.Add(mScreen); mr.Controls.Add(mTibia);
+                    f.Controls.Add(mr);
+
+                    Rectangle area = app.OverlayRect();
+                    string w = area.IsEmpty ? "?" : area.Width.ToString(), h = area.IsEmpty ? "?" : area.Height.ToString();
+
                     FlowLayoutPanel ur = Row();
-                    TextBox url = Field(app.overlay.Url, 260, false);
+                    TextBox url = Field(app.overlay.Url, 220, false);
                     url.ReadOnly = true;
                     FlatBtn copy = new FlatBtn("Copy link", true);
                     copy.Click += (s, e) => { try { Clipboard.SetText(app.overlay.Url); copy.Text = "Copied!"; } catch { } };
                     ur.Controls.Add(url); ur.Controls.Add(copy);
                     f.Controls.Add(ur);
-                    Rectangle c = TibiaWindow.ClientArea(app.tibiaHwnd);
-                    string size = c.IsEmpty ? "the size of your Tibia game area (open Tibia to see it here)" : c.Width + " x " + c.Height;
+
+                    Label size = new Label();
+                    size.AutoSize = true;
+                    size.Font = Theme.F(13f, FontStyle.Bold);
+                    size.ForeColor = Theme.Accent;
+                    size.Margin = new Padding(0, 2, 0, 8);
+                    size.Text = area.IsEmpty ? "Open Tibia once to see the size" : "Width  " + w + "     Height  " + h;
+                    f.Controls.Add(size);
+
                     f.Controls.Add(Note("In OBS:\n" +
-                        "1.  Sources  >  +  >  Browser\n" +
-                        "2.  URL: paste the link.   Width x Height: " + size + "\n" +
-                        "3.  Drag it over your Tibia capture so it covers the game area exactly.\n" +
-                        "Timers show in OBS exactly where they are on your screen."));
+                        "1.   Sources  >  +  >  Browser.   URL: paste the link.   Width / Height: exactly the numbers above.\n" +
+                        "2.   Right-click your Tibia " + (st.OverlayArea == "tibia" ? "Game / Window Capture" : "Display Capture") + "  >  Transform  >  Copy Transform.\n" +
+                        "3.   Right-click the new Browser source  >  Transform  >  Paste Transform.\n" +
+                        "4.   Keep the Browser source above the Tibia capture in the Sources list.\n\n" +
+                        "Now it sits exactly on top of the game. To check it, press the button below: all your timers show as blue preview boxes - in OBS too." +
+                        (st.OverlayArea == "tibia" ? "" : "\nIf you resize the Tibia window later, nothing to do - the overlay covers your whole screen.")));
+                    FlatBtn test = new FlatBtn(app.moveMode ? "Done - hide the preview boxes" : "Show preview boxes to line it up", app.moveMode);
+                    test.Click += (s, e) => { app.ToggleMove(); RefreshPage(); };
+                    f.Controls.Add(test);
                     if (!app.overlay.Running) f.Controls.Add(Note(app.overlay.Status));
                 }
 

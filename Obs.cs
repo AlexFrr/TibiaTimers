@@ -282,7 +282,7 @@ using System.Windows.Forms;
         {
             return "<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + Title + "</title><style>" +
                    "html,body{margin:0;padding:0;background:transparent;overflow:hidden;width:100%;height:100%}" +
-                   "img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill}</style></head><body>" +
+                   "img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain}</style></head><body>" +
                    "<img id='f' alt=''><script>" +
                    "var img=document.getElementById('f'),last=null;" +
                    "function next(){fetch('/frame?'+Date.now(),{cache:'no-store'}).then(function(r){return r.blob();})" +
