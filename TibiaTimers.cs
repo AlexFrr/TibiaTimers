@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.18.7.0")]
+[assembly: System.Reflection.AssemblyVersion("1.18.8.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.18.8",
+                "Booked spawns: new or moved bookings show up within a minute and are no longer held back while exp, pictures or who's before / after you are still being looked up." },
             new string[] { "1.18.7",
                 "Runs lighter: box sizes are worked out once instead of many times a second, and TibiaTimers gives Tibia priority for the CPU.",
                 "Slow moments of TibiaTimers itself are written to lag.log in its settings folder, so lag can be traced." },
@@ -4727,7 +4729,7 @@ namespace TibiaTimers
             if (!settings.BookingsOn || bookingsReading) return;
             string ch = playingChar;
             bool changed = (ch ?? "") != bookingsChar;
-            if (!force && !changed && (DateTime.UtcNow - bookingsChecked).TotalMinutes < 3) return;
+            if (!force && !changed && (DateTime.UtcNow - bookingsChecked).TotalSeconds < 60) return;   // new / moved bookings show up within a minute
             if (!force && !changed && bookingsStatus.StartsWith("Couldn't") && (DateTime.UtcNow - bookingsChecked).TotalMinutes < 1) return;
             bookingsChecked = DateTime.UtcNow;
             if (string.IsNullOrEmpty(ch))
@@ -4795,38 +4797,47 @@ namespace TibiaTimers
                         if (!dup) l.Add(b);
                     }
                     l.Sort((x, y) => x.Start.CompareTo(y.Start));
-                    if (wantNeighbors) FillNeighbors(l, server, ch);
-                    if (wantPic) FetchCreaturePics(l);
-                    if (wantExp) FillExp(l, server, ch, expDays);
                 }
                 catch (Exception ex) { err = ex.Message; l = null; }
+
+                // show the bookings right away; who's before / after, exp and pictures are filled in afterwards
+                // (those can take a while and must never hold back a new or changed booking)
+                Action publish = () =>
+                {
+                    if (bookingsChar != ch) return; // switched character meanwhile
+                    if (l != null)
+                    {
+                        foreach (BookingInfo nb in l)
+                            foreach (BookingInfo ob in bookings)
+                                if (ob.Key == nb.Key && ob != nb)
+                                {
+                                    if (nb.Prev == null) nb.Prev = ob.Prev;
+                                    if (nb.Next == null) nb.Next = ob.Next;
+                                    if (nb.Exp < 0 && wantExp && ob.ExpDays == DaysText(expDays)) { nb.Exp = ob.Exp; nb.ExpH = ob.ExpH; nb.ExpDays = ob.ExpDays; }
+                                }
+                        bookings = l;
+                        if (board != null) bookingsBoardName = board;
+                        bookingsStatus = ch + ": " + (l.Count == 0 ? "no bookings coming up" : l.Count + " booking" + (l.Count == 1 ? "" : "s") + " coming up") +
+                                         "   (checked " + DateTime.Now.ToString("HH:mm") + ")";
+                    }
+                    else bookingsStatus = "Couldn't read TibiaLoot (" + err + ") - trying again in a minute";
+                };
+                try { invoker.Invoke((Action)(() => { publish(); bookingsReading = false; })); }
+                catch { bookingsReading = false; }
+
+                if (l == null || l.Count == 0 || bookingsExtrasBusy) return;
+                bookingsExtrasBusy = true;
                 try
                 {
-                    invoker.BeginInvoke((Action)(() =>
-                    {
-                        bookingsReading = false;
-                        if (bookingsChar != ch) return; // switched character meanwhile
-                        if (l != null)
-                        {
-                            foreach (BookingInfo nb in l)
-                                foreach (BookingInfo ob in bookings)
-                                    if (ob.Key == nb.Key)
-                                    {
-                                        if (nb.Prev == null) nb.Prev = ob.Prev;
-                                        if (nb.Next == null) nb.Next = ob.Next;
-                                        if (nb.Exp < 0 && wantExp && ob.ExpDays == DaysText(expDays)) { nb.Exp = ob.Exp; nb.ExpH = ob.ExpH; nb.ExpDays = ob.ExpDays; }
-                                    }
-                            bookings = l;
-                            if (board != null) bookingsBoardName = board;
-                            bookingsStatus = ch + ": " + (l.Count == 0 ? "no bookings coming up" : l.Count + " booking" + (l.Count == 1 ? "" : "s") + " coming up") +
-                                             "   (checked " + DateTime.Now.ToString("HH:mm") + ")";
-                        }
-                        else bookingsStatus = "Couldn't read TibiaLoot (" + err + ") - trying again in a minute";
-                    }));
+                    if (wantNeighbors) { try { FillNeighbors(l, server, ch); } catch { } }
+                    if (wantPic) { try { FetchCreaturePics(l); } catch { } }
+                    if (wantExp) { try { FillExp(l, server, ch, expDays); } catch { } }
                 }
-                catch { bookingsReading = false; }
+                finally { bookingsExtrasBusy = false; }
             });
         }
+
+        volatile bool bookingsExtrasBusy;
 
         // ---- your exp in the booked spawn (TibiaLoot's stats page of that spawn, read at most every 10 minutes) ----
         // all your reservations TibiaLoot knows (read once, then only the last few days again every 10 minutes)
