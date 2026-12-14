@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.15.7.0")]
+[assembly: System.Reflection.AssemblyVersion("1.16.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.16.0",
+                "New: your booked spawns from Tibia Bestiary on top of Tibia - picture, spawn name and your booking time (now / in ...). Switch it on in the new Bookings page. Hold Ctrl and drag it where you want it." },
             new string[] { "1.15.7",
                 "Bug fixes." },
             new string[] { "1.15.6",
@@ -640,6 +642,10 @@ namespace TibiaTimers
         public bool OverlayAreaPicked = false;   // picked by hand on the OBS page
         public int OverlayDX = 0, OverlayDY = 0;   // nudge, in pixels
         public int ObsOpacity = 0;                 // see-through level in OBS (0 = same as on screen)
+        // booked spawns from Tibia Bestiary
+        public bool BookingsOn = false;
+        public string BookingsFile = "";          // empty = find it by itself
+        public int BookX = 8, BookY = 120;        // relative to Tibia's game area
         public bool CopiesFixed = false; // v1.14.0 copied the setup onto every new character - asked once which keep it
 
         // the profile this character uses: its link, else a profile with the same name
@@ -799,6 +805,10 @@ namespace TibiaTimers
                             int t = val.IndexOf('\t');
                             if (t > 0) s.CharProfile[val.Substring(0, t).Trim().ToLowerInvariant()] = val.Substring(t + 1).Trim();
                         }
+                        else if (key == "BookingsOn") s.BookingsOn = val.Trim() == "1";
+                        else if (key == "BookingsFile") s.BookingsFile = val.Trim();
+                        else if (key == "BookX") { int n; if (int.TryParse(val.Trim(), out n)) s.BookX = n; }
+                        else if (key == "BookY") { int n; if (int.TryParse(val.Trim(), out n)) s.BookY = n; }
                         else if (key == "ObsBadge") s.ObsBadge = val.Trim() == "1";
                         else if (key == "ObsPort") { int n; if (int.TryParse(val.Trim(), out n) && n > 0 && n < 65536) s.ObsPort = n; }
                         else if (key == "ObsPassword") s.ObsPassword = Unhide(val.Trim());
@@ -861,6 +871,10 @@ namespace TibiaTimers
                 lines.Add("CopiesFixed=" + (CopiesFixed ? "1" : "0"));
                 foreach (KeyValuePair<string, string> kv in CharProfile) lines.Add("CharProfile=" + CleanName(kv.Key) + "\t" + CleanName(kv.Value));
                 lines.Add("Volume=" + Volume);
+                lines.Add("BookingsOn=" + (BookingsOn ? "1" : "0"));
+                lines.Add("BookingsFile=" + CleanName(BookingsFile));
+                lines.Add("BookX=" + BookX);
+                lines.Add("BookY=" + BookY);
                 lines.Add("ObsBadge=" + (ObsBadge ? "1" : "0"));
                 lines.Add("ObsPort=" + ObsPort);
                 lines.Add("ObsPassword=" + Hide(ObsPassword));
@@ -3193,6 +3207,7 @@ namespace TibiaTimers
             foreach (TimerWindow tw in AllWindows())
                 if (!tw.IsDisposed && !tw.Busy && tw.ClickThrough == grab) tw.SetClickThrough(!grab);
             UpdateBadge(client, show, grab);
+            UpdateBookings(client, show, grab);
 
             // switch to the profile named like the character you're playing
             if (tibiaFg && settings.AutoProfile && !setupOpen && !moveMode)
@@ -4502,6 +4517,85 @@ namespace TibiaTimers
                     MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly)));
         }
 
+        // ================= booked spawns (Tibia Bestiary) =================
+        BookingsWindow bookWin;
+        public List<BookingInfo> bookings = new List<BookingInfo>();
+        public string bookingsStatus = "Off";
+        DateTime bookingsChecked = DateTime.MinValue, bookingsFileTime = DateTime.MinValue;
+        string bookingsReadFrom = "";
+        volatile bool bookingsReading;
+
+        public string BookingsPath()
+        {
+            if (!string.IsNullOrEmpty(settings.BookingsFile) && File.Exists(settings.BookingsFile)) return settings.BookingsFile;
+            return BestiaryBookings.FindFile();
+        }
+
+        // look at the Bestiary's file every few seconds; read it again (in the background) when it changed
+        public void RefreshBookings(bool force)
+        {
+            if (!settings.BookingsOn || bookingsReading) return;
+            if (!force && (DateTime.UtcNow - bookingsChecked).TotalSeconds < 5) return;
+            bookingsChecked = DateTime.UtcNow;
+            string file = BookingsPath();
+            if (file == null) { bookings = new List<BookingInfo>(); bookingsStatus = "Couldn't find Tibia Bestiary's data - pick its hunts.json below"; return; }
+            DateTime t;
+            try { t = File.GetLastWriteTimeUtc(file); } catch { return; }
+            if (!force && t == bookingsFileTime && file == bookingsReadFrom) return;
+            bookingsReading = true;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                List<BookingInfo> l = null;
+                string err = null;
+                try { l = BestiaryBookings.Read(file); }
+                catch (Exception ex) { err = ex.Message; }
+                try
+                {
+                    invoker.BeginInvoke((Action)(() =>
+                    {
+                        bookingsReading = false;
+                        if (l != null)
+                        {
+                            bookings = l;
+                            bookingsFileTime = t;
+                            bookingsReadFrom = file;
+                            bookingsStatus = l.Count == 0 ? "No bookings of yours coming up" : l.Count + " booking" + (l.Count == 1 ? "" : "s") + " of yours coming up";
+                        }
+                        else if (err != null) bookingsStatus = "Couldn't read it yet (" + err + ") - trying again";
+                    }));
+                }
+                catch { bookingsReading = false; }
+            });
+        }
+
+        void UpdateBookings(Rectangle client, bool show, bool grab)
+        {
+            if (!settings.BookingsOn)
+            {
+                if (bookWin != null && !bookWin.IsDisposed && bookWin.Visible) bookWin.Hide();
+                return;
+            }
+            RefreshBookings(false);
+            DateTime now = DateTime.Now;
+            List<BookingInfo> live = bookings.FindAll(b => b.End > now);
+            if (live.Count > 5) live = live.GetRange(0, 5);
+            if (bookWin == null || bookWin.IsDisposed)
+            {
+                bookWin = new BookingsWindow();
+                bookWin.Dropped = p =>
+                {
+                    Rectangle c = TibiaWindow.ClientArea(tibiaHwnd);
+                    if (c.IsEmpty) return;
+                    settings.BookX = p.X - c.X; settings.BookY = p.Y - c.Y;
+                    settings.Save();
+                };
+            }
+            bookWin.Items = live;
+            if (!bookWin.Busy) bookWin.SetClickThrough(!grab);
+            bookWin.ApplyOpacity(Look.Opacity);
+            bookWin.Place(new Point(client.X + settings.BookX, client.Y + settings.BookY), show && !client.IsEmpty);
+        }
+
         // ================= OBS =================
         public readonly ObsLink obs = new ObsLink();
         public readonly OverlayServer overlay = new OverlayServer();
@@ -4593,6 +4687,12 @@ namespace TibiaTimers
                 string k = "w" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(w);
                 string v = w.PaintKey + "_" + w.Width + "x" + w.Height + "_" + op + "_" + Look.Style + Look.IconShape + Look.DrainRight;
                 AddBox(sb, ref first, alive, k, v, w.Left - c.X + dx, w.Top - c.Y + dy, w.Width, w.Height, g => w.PaintTo(g), op);
+            }
+            if (bookWin != null && !bookWin.IsDisposed && bookWin.Visible)
+            {
+                BookingsWindow bk = bookWin;
+                AddBox(sb, ref first, alive, "bookings", bk.Version + "_" + bk.Width + "x" + bk.Height + "_" + op, bk.Left - c.X + dx, bk.Top - c.Y + dy, bk.Width, bk.Height,
+                       g => bk.PaintTo(g), op);
             }
             if (badge != null && !badge.IsDisposed && badge.Visible)
             {

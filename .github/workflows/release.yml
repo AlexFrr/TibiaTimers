@@ -58,7 +58,7 @@ jobs:
           ./fetch-pictures.ps1
           $res = @(Get-ChildItem pics\*.gif | ForEach-Object { "/resource:$($_.FullName),pic_$($_.BaseName)" })
           Write-Host "Building with $($res.Count) built-in pictures"
-          & $csc /nologo /target:winexe /optimize+ /out:TibiaTimers.exe /win32icon:TibiaTimers.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Security.dll @res *.cs
+          & $csc /nologo /target:winexe /optimize+ /out:TibiaTimers.exe /win32icon:TibiaTimers.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Security.dll /r:System.Web.Extensions.dll @res *.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
 
       - name: Publish release

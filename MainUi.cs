@@ -543,6 +543,7 @@ namespace TibiaTimers
                 AddNav(navPanel, "\uE7F4", "Behaviour", "behaviour");
                 AddNav(navPanel, "\uE767", "Sounds", "sounds");
                 AddNav(navPanel, "\uE77B", "Profiles", "profiles");
+                AddNav(navPanel, "\uE787", "Bookings", "bookings");
                 AddNav(navPanel, "\uE714", "OBS", "obs");
                 AddNav(navPanel, "\uE713", "App & updates", "app");
                 AddNav(navPanel, "\uE897", "How to use", "help");
@@ -649,6 +650,7 @@ namespace TibiaTimers
                     case "sounds": pageTitle.Text = "Sounds"; BuildSounds(f); break;
                     case "profiles": pageTitle.Text = "Profiles"; BuildProfiles(f); break;
                     case "obs": pageTitle.Text = "OBS"; BuildObs(f); break;
+                    case "bookings": pageTitle.Text = "Booked spawns"; BuildBookings(f); break;
                     case "app": pageTitle.Text = "App & updates"; BuildApp(f); break;
                     case "help": pageTitle.Text = "How to use"; BuildHelp(f); break;
                     default: pageTitle.Text = "Timers"; BuildTimers(f); break;
@@ -1192,6 +1194,84 @@ namespace TibiaTimers
                 };
                 r.Controls.Add(nw); r.Controls.Add(cp); r.Controls.Add(rn); r.Controls.Add(em); r.Controls.Add(dl);
                 f.Controls.Add(r);
+            }
+
+            // ---------- Bookings ----------
+            void BuildBookings(FlowLayoutPanel f)
+            {
+                Settings st = app.settings;
+                f.Controls.Add(Note("Shows your booked spawns from Tibia Bestiary on top of Tibia: the spawn's picture, its name and your booking time - and whether it's on now or how long until it starts. " +
+                                    "It reads Tibia Bestiary's saved bookings (only the ones marked as yours) and updates by itself when they change."));
+                AddToggle(f, "Show my booked spawns", st.BookingsOn, "Hold Ctrl and drag the cards to move them.", v =>
+                {
+                    st.BookingsOn = v; app.settings.Save();
+                    app.RefreshBookings(true);
+                    RefreshPage();
+                });
+                if (!st.BookingsOn) return;
+
+                f.Controls.Add(Section("Tibia Bestiary's data"));
+                string path = app.BookingsPath();
+                f.Controls.Add(Note(path ?? "Not found"));
+                FlowLayoutPanel r = Row();
+                FlatBtn pick = new FlatBtn("Pick hunts.json...", false);
+                pick.Click += (s, e) =>
+                {
+                    using (OpenFileDialog d = new OpenFileDialog())
+                    {
+                        d.Title = "Tibia Bestiary: data\\hunts.json";
+                        d.Filter = "hunts.json|hunts.json|JSON|*.json";
+                        if (path != null) d.InitialDirectory = System.IO.Path.GetDirectoryName(path);
+                        if (d.ShowDialog(this) != DialogResult.OK) return;
+                        st.BookingsFile = d.FileName;
+                        app.settings.Save();
+                        app.RefreshBookings(true);
+                        RefreshPage();
+                    }
+                };
+                FlatBtn auto = new FlatBtn("Find it by itself", st.BookingsFile.Length == 0);
+                auto.Click += (s, e) => { st.BookingsFile = ""; app.settings.Save(); app.RefreshBookings(true); RefreshPage(); };
+                FlatBtn now = new FlatBtn("Read again now", false);
+                now.Click += (s, e) => { app.RefreshBookings(true); };
+                r.Controls.Add(pick); r.Controls.Add(auto); r.Controls.Add(now);
+                f.Controls.Add(r);
+
+                f.Controls.Add(Section("Coming up"));
+                Label status = new Label();
+                status.AutoSize = false;
+                status.Size = new Size(640, 22);
+                status.Font = Theme.F(10f, FontStyle.Bold);
+                status.ForeColor = Theme.Text;
+                f.Controls.Add(status);
+                Label list = new Label();
+                list.AutoSize = false;
+                list.Size = new Size(640, 130);
+                list.Font = Theme.F(10f);
+                list.ForeColor = Theme.Muted;
+                list.UseMnemonic = false; // "&" in spawn names
+                f.Controls.Add(list);
+                System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
+                t.Interval = 1000;
+                EventHandler upd = (s, e) =>
+                {
+                    if (status.Text != app.bookingsStatus) status.Text = app.bookingsStatus;
+                    System.Text.StringBuilder sb = new System.Text.StringBuilder();
+                    DateTime nw = DateTime.Now;
+                    foreach (BookingInfo b in app.bookings)
+                    {
+                        if (b.End <= nw) continue;
+                        string w, stt; bool a;
+                        BookingsWindow.Lines(b, nw, out w, out stt, out a);
+                        sb.Append(b.Spawn).Append("    ").Append(w).Append("    (").Append(stt).Append(")").Append(b.Who.Length > 0 ? "    " + b.Who : "").Append("\n");
+                    }
+                    string txt = sb.ToString();
+                    if (list.Text != txt) list.Text = txt;
+                };
+                t.Tick += upd;
+                upd(null, EventArgs.Empty);
+                t.Start();
+                status.Disposed += (s, e) => { t.Stop(); t.Dispose(); };
+                f.Controls.Add(Note("Shows up to 5 bookings, soonest first. A booking disappears when its time is over."));
             }
 
             // ---------- OBS ----------

@@ -11,7 +11,7 @@ if not exist "%CSC%" (
 )
 
 echo Building TibiaTimers.exe ...
-"%CSC%" /nologo /target:winexe /optimize+ /out:TibiaTimers.exe /win32icon:TibiaTimers.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Security.dll *.cs
+"%CSC%" /nologo /target:winexe /optimize+ /out:TibiaTimers.exe /win32icon:TibiaTimers.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Security.dll /r:System.Web.Extensions.dll *.cs
 if errorlevel 1 (
     echo.
     echo Build failed - send the error above to Claude.
