@@ -141,7 +141,7 @@ class BookingsWindow : Form
     Font TitleFont, LineFont, SmallFont, SmallBold;
     int titleH, lineH, smallH, pad, picSize, textX;
     int CardH { get { Fonts(); return pad + titleH + 2 + lineH + pad; } }      // name + time; the picture sits bottom right
-    int PicCol { get { Fonts(); return picSize + Math.Max(6, (int)Math.Round(8 * Scale)); } }  // space kept free for it on the right
+    int PicCol { get { Fonts(); return picSize + Math.Max(4, (int)Math.Round(6 * Scale)); } }  // space kept free for it on the right
     int LineH { get { Fonts(); return smallH + 2; } }
     int Gap { get { return Math.Max(3, (int)Math.Round(6 * Scale)); } }
 
@@ -159,7 +159,7 @@ class BookingsWindow : Form
         lineH = TextRenderer.MeasureText("Ag", LineFont, new Size(999, 999), nf).Height;
         smallH = TextRenderer.MeasureText("Ag", SmallFont, new Size(999, 999), nf).Height;
         pad = Math.Max(4, (int)Math.Round(7 * Scale));
-        picSize = Math.Max(24, titleH + lineH + 2);
+        picSize = Math.Max(16, titleH + 2);   // small, right after the spawn name
         textX = pad + 3;
     }
 
@@ -174,7 +174,7 @@ class BookingsWindow : Form
     int Height(BookingInfo b)
     {
         int ex = Extra(b);
-        return Math.Max(CardH + ex * LineH + (ex > 0 ? 4 : 0), picSize + 2 * pad);
+        return CardH + ex * LineH + (ex > 0 ? 4 : 0);
     }
 
     // "Before  Name (712 EK)  16:00 - 18:25  last online ..." pieces: text + colour
@@ -330,11 +330,11 @@ class BookingsWindow : Form
             {
                 string when, status; bool active;
                 Lines(b, now, out when, out status, out active);
-                int picTop = Height(b) - pad - picSize;   // lines reaching below this sit beside the picture
+                int picTop = int.MaxValue;   // picture now sits next to the name
                 int t = TextRenderer.MeasureText(g, b.Spawn, TitleFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
                 int l = TextRenderer.MeasureText(g, when + "  " + status, LineFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + 3;
                 int ty0 = pad;
-                w = Math.Max(w, textX + t + pad + (ty0 + titleH > picTop ? PicCol : 0));
+                w = Math.Max(w, textX + t + PicCol + pad);
                 w = Math.Max(w, textX + l + pad + (ty0 + titleH + 2 + lineH > picTop ? PicCol : 0));
                 int ly0 = CardH - 2;
                 foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
@@ -412,9 +412,12 @@ class BookingsWindow : Form
 
             // picture
             int cardH = CardH;
-            int picTop = y + ch - pad - picSize;
-            int full = w - pad, beside = w - pad - PicCol;   // lines next to the picture stop before it
-            Rectangle pr = new Rectangle(w - 1 - pad - picSize, y + ch - pad - picSize, picSize, picSize);
+            int picTop = int.MaxValue;
+            int full = w - pad, beside = full;
+            int tyTop = y + pad;
+            int nameW = TextRenderer.MeasureText(g, b.Spawn, TitleFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+            nameW = Math.Min(nameW, Math.Max(10, full - PicCol - textX));
+            Rectangle pr = new Rectangle(textX + nameW + (PicCol - picSize), tyTop + (titleH - picSize) / 2, picSize, picSize);
             Bitmap pic = Pic(b.ImageFile);
             if (pic != null)
             {
@@ -428,7 +431,7 @@ class BookingsWindow : Form
             TextFormatFlags f = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
             int ty = y + pad;
             TextFormatFlags tf = f | TextFormatFlags.NoPadding;
-            TextRenderer.DrawText(g, b.Spawn, TitleFont, new Rectangle(textX, ty, Math.Max(10, (ty + titleH > picTop ? beside : full) - textX), titleH), Color.White, tf);
+            TextRenderer.DrawText(g, b.Spawn, TitleFont, new Rectangle(textX, ty, Math.Max(10, full - PicCol - textX), titleH), Color.White, tf);
             int ww = TextRenderer.MeasureText(g, when, LineFont, new Size(9999, 99), tf).Width;
             int sp = TextRenderer.MeasureText(g, "  ", LineFont, new Size(9999, 99), tf).Width;
             int right = ty + titleH + 2 + lineH > picTop ? beside : full;
