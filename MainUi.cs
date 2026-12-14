@@ -1210,6 +1210,20 @@ namespace TibiaTimers
                 });
                 if (!st.BookingsOn) return;
 
+                f.Controls.Add(Section("Look"));
+                int bcur = st.BookOpacity > 0 ? st.BookOpacity : st.BoxOpacity;
+                Label bol = new Label();
+                bol.AutoSize = true; bol.ForeColor = Theme.Text; bol.Font = Theme.F(10f); bol.Margin = new Padding(0, 0, 0, 2);
+                bol.Text = "Cards are " + bcur + "% visible" + (st.BookOpacity > 0 ? "" : "  (same as the timers)");
+                f.Controls.Add(bol);
+                Slider bsl = new Slider(10, 100, bcur);
+                bsl.ValueChanged += (s, e) => { st.BookOpacity = bsl.Value; bol.Text = "Cards are " + bsl.Value + "% visible"; app.settings.Save(); };
+                f.Controls.Add(bsl);
+                FlatBtn bsize = new FlatBtn("Reset size", false);
+                bsize.Click += (s, e) => { st.BookScale = 1f; app.settings.Save(); app.ResetBookSize(); };
+                f.Controls.Add(bsize);
+                f.Controls.Add(Note("Size: hold Alt and drag the cards (down = bigger, up = smaller). Move: hold Ctrl and drag."));
+
                 f.Controls.Add(Section("Also show"));
                 AddToggle(f, "Who has the spawn right before you", st.BookPrev, null, v => { st.BookPrev = v; app.settings.Save(); app.RefreshBookings(true); });
                 AddToggle(f, "Who has the spawn right after you", st.BookNext, "With online (green) / offline (red), level and vocation in its colour, and when they were last online.",

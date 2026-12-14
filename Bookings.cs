@@ -135,11 +135,37 @@ class BookingsWindow : Form
     [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
     [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
 
-    public const int CardH = 58, Gap = 6, LineH = 18;
-    static readonly Font TitleFont = new Font("Segoe UI", 11f, FontStyle.Bold);
-    static readonly Font LineFont = new Font("Segoe UI", 9f);
-    static readonly Font SmallFont = new Font("Segoe UI", 8.5f);
-    static readonly Font SmallBold = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+    // size: Alt + drag makes everything bigger / smaller; all heights come from the real text height (any Windows scaling)
+    public float Scale = 1f;
+    float fontScale = -1f;
+    Font TitleFont, LineFont, SmallFont, SmallBold;
+    int titleH, lineH, smallH, pad, picSize, textX;
+    int CardH { get { Fonts(); return Math.Max(picSize + 2 * pad, pad + titleH + 2 + lineH + pad); } }
+    int LineH { get { Fonts(); return smallH + 2; } }
+    int Gap { get { return Math.Max(3, (int)Math.Round(6 * Scale)); } }
+
+    void Fonts()
+    {
+        if (fontScale == Scale && TitleFont != null) return;
+        fontScale = Scale;
+        foreach (Font old in new Font[] { TitleFont, LineFont, SmallFont, SmallBold }) if (old != null) old.Dispose();
+        TitleFont = new Font("Segoe UI", 11f * Scale, FontStyle.Bold);
+        LineFont = new Font("Segoe UI", 9f * Scale);
+        SmallFont = new Font("Segoe UI", 8.5f * Scale);
+        SmallBold = new Font("Segoe UI", 8.5f * Scale, FontStyle.Bold);
+        TextFormatFlags nf = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+        titleH = TextRenderer.MeasureText("Ag", TitleFont, new Size(999, 999), nf).Height;
+        lineH = TextRenderer.MeasureText("Ag", LineFont, new Size(999, 999), nf).Height;
+        smallH = TextRenderer.MeasureText("Ag", SmallFont, new Size(999, 999), nf).Height;
+        pad = Math.Max(4, (int)Math.Round(7 * Scale));
+        picSize = Math.Max(24, titleH + lineH + 2);
+        textX = 8 + picSize + Math.Max(6, (int)Math.Round(8 * Scale));
+    }
+
+    public Action<float> Resized;  // new size when you let go
+    bool resizing;
+    float startScale;
+    int startY;
 
     int Extra(BookingInfo b) { return ((ShowPrev && b.Prev != null) ? 1 : 0) + ((ShowNext && b.Next != null) ? 1 : 0); }
     int Height(BookingInfo b) { return CardH + Extra(b) * LineH + (Extra(b) > 0 ? 4 : 0); }
@@ -180,7 +206,7 @@ class BookingsWindow : Form
         BackColor = Color.Black;
         DoubleBuffered = true;
         Text = "TibiaTimers bookings";
-        Size = new Size(280, CardH);
+        Size = new Size(280, 58);
     }
 
     protected override bool ShowWithoutActivation { get { return true; } }
@@ -292,7 +318,8 @@ class BookingsWindow : Form
 
     public Size Needed(DateTime now)
     {
-        int w = 240;
+        Fonts();
+        int w = (int)(240 * Scale);
         using (Bitmap tmp = new Bitmap(1, 1))
         using (Graphics g = Graphics.FromImage(tmp))
             foreach (BookingInfo b in Items)
@@ -301,7 +328,7 @@ class BookingsWindow : Form
                 Lines(b, now, out when, out status, out active);
                 int t = TextRenderer.MeasureText(g, b.Spawn, TitleFont).Width;
                 int l = TextRenderer.MeasureText(g, when + "   " + status, LineFont).Width;
-                w = Math.Max(w, 62 + Math.Max(t, l) + 14);
+                w = Math.Max(w, textX + Math.Max(t, l) + 14);
                 foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
                 {
                     if (nb == null) continue;
@@ -314,7 +341,7 @@ class BookingsWindow : Form
         int h = 0;
         foreach (BookingInfo b in Items) h += Height(b) + Gap;
         h = Math.Max(CardH, h - Gap);
-        return new Size(Math.Min(w, 640), h);
+        return new Size(Math.Min(w, (int)(900 * Scale)), h);
     }
 
     string lastSig = "";
@@ -333,7 +360,7 @@ class BookingsWindow : Form
         DateTime now = DateTime.Now;
         string sig = Signature(now);
         Size s = Needed(now);
-        if (Size != s) Size = s;
+        if (Size != s) { Size = s; Version++; Invalidate(); }
         if (sig != lastSig) { lastSig = sig; Version++; Invalidate(); }
         if (!Visible) Show();
         if (Location != p) Location = p;
@@ -357,7 +384,8 @@ class BookingsWindow : Form
             using (Pen p = new Pen(flash ? Color.FromArgb(235, 80, 60) : active ? Color.FromArgb(242, 140, 40) : Color.FromArgb(58, 58, 66), flash ? 2f : 1f)) g.DrawRectangle(p, card);
 
             // picture
-            Rectangle pr = new Rectangle(8, y + (CardH - 44) / 2, 44, 44);
+            int cardH = CardH;
+            Rectangle pr = new Rectangle(8, y + (cardH - picSize) / 2, picSize, picSize);
             Bitmap pic = Pic(b.ImageFile);
             if (pic != null)
             {
@@ -369,18 +397,22 @@ class BookingsWindow : Form
 
             // name, then your time (and how long until / left)
             TextFormatFlags f = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
-            TextRenderer.DrawText(g, b.Spawn, TitleFont, new Rectangle(60, y + 7, w - 68, 22), Color.White, f);
-            int ww = TextRenderer.MeasureText(g, when, LineFont).Width;
-            TextRenderer.DrawText(g, when, LineFont, new Rectangle(61, y + 31, w - 68, 18), Color.FromArgb(170, 170, 180), f);
-            TextRenderer.DrawText(g, status, LineFont, new Rectangle(61 + ww + 4, y + 31, Math.Max(10, w - 72 - ww), 18),
-                active ? Color.FromArgb(242, 160, 70) : Color.FromArgb(120, 190, 140), f);
+            int ty = y + (cardH - (titleH + 2 + lineH)) / 2;
+            TextFormatFlags tf = f | TextFormatFlags.NoPadding;
+            TextRenderer.DrawText(g, b.Spawn, TitleFont, new Rectangle(textX, ty, w - textX - 8, titleH), Color.White, tf);
+            int ww = TextRenderer.MeasureText(g, when, LineFont, new Size(9999, 99), tf).Width;
+            int sp = TextRenderer.MeasureText(g, "  ", LineFont, new Size(9999, 99), tf).Width;
+            TextRenderer.DrawText(g, when, LineFont, new Rectangle(textX, ty + titleH + 2, w - textX - 8, lineH), Color.FromArgb(170, 170, 180), tf);
+            TextRenderer.DrawText(g, status, LineFont, new Rectangle(textX + ww + sp, ty + titleH + 2, Math.Max(10, w - textX - 8 - ww - sp), lineH),
+                active ? Color.FromArgb(242, 160, 70) : Color.FromArgb(120, 190, 140), tf);
 
             // before / after you
-            int ly = y + CardH - 2;
+            int ly = y + cardH - 2;
             foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
             {
                 if (nb == null) continue;
                 int lx = 10;
+                int lh = LineH;
                 bool firstName = true;
                 foreach (var piece in NeighborLine(nb == b.Prev ? "Before" : "After", nb))
                 {
@@ -388,11 +420,11 @@ class BookingsWindow : Form
                     Font pf = isName ? SmallBold : SmallFont;
                     TextFormatFlags nf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
                     Size sz = TextRenderer.MeasureText(g, piece.Key, pf, new Size(9999, 99), nf);
-                    if (lx + sz.Width > w - 6) { TextRenderer.DrawText(g, piece.Key, pf, new Rectangle(lx, ly, Math.Max(0, w - 6 - lx), LineH), piece.Value, nf | TextFormatFlags.EndEllipsis); break; }
+                    if (lx + sz.Width > w - 6) { TextRenderer.DrawText(g, piece.Key, pf, new Rectangle(lx, ly, Math.Max(0, w - 6 - lx), lh), piece.Value, nf | TextFormatFlags.EndEllipsis); break; }
                     TextRenderer.DrawText(g, piece.Key, pf, new Point(lx, ly), piece.Value, nf);
                     lx += sz.Width;
                 }
-                ly += LineH;
+                ly += lh;
             }
             y += ch + Gap;
         }
@@ -409,7 +441,10 @@ class BookingsWindow : Form
         base.OnMouseDown(e);
         if (clickThrough || e.Button != MouseButtons.Left) return;
         dragging = true;
+        resizing = (Control.ModifierKeys & Keys.Alt) != 0;
         grab = e.Location;
+        startScale = Scale;
+        startY = Cursor.Position.Y;
         Capture = true;
     }
 
@@ -418,6 +453,19 @@ class BookingsWindow : Form
         base.OnMouseMove(e);
         if (!dragging) return;
         Point c = Cursor.Position;
+        if (resizing)
+        {
+            // drag down = bigger, up = smaller
+            float ns = Math.Max(0.6f, Math.Min(2.5f, startScale * (1f + (c.Y - startY) / 150f)));
+            if (Math.Abs(ns - Scale) > 0.01f)
+            {
+                Scale = ns;
+                Size = Needed(DateTime.Now);
+                Version++;
+                Invalidate();
+            }
+            return;
+        }
         Location = new Point(c.X - grab.X, c.Y - grab.Y);
     }
 
@@ -427,6 +475,7 @@ class BookingsWindow : Form
         if (!dragging) return;
         dragging = false;
         Capture = false;
+        if (resizing) { resizing = false; if (Resized != null) Resized(Scale); return; }
         if (Dropped != null) Dropped(Location);
     }
 
