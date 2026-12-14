@@ -1,8 +1,8 @@
-name: OBS connection test
+name: Tests
 on:
   push:
     branches: [main]
-    paths: ['Obs.cs', 'tests/**', '.github/workflows/obs-test.yml']
+    paths: ['Obs.cs', 'Bookings.cs', 'tests/**', '.github/workflows/obs-test.yml']
   workflow_dispatch:
 jobs:
   test:
@@ -26,4 +26,8 @@ jobs:
           Write-Host "---- obs.log"; if (Test-Path obs.log) { Get-Content obs.log }
           Write-Host "---- mock"; Get-Content mock.txt, mockerr.txt -ErrorAction SilentlyContinue
           Stop-Process -Id $mock.Id -ErrorAction SilentlyContinue
+          & $csc /nologo /out:booktest.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll Bookings.cs tests\BookingsTest.cs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./booktest.exe
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           exit $code
