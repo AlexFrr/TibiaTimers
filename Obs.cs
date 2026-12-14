@@ -25,79 +25,122 @@ using System.Windows.Forms;
 
         public int Port = 4455;
         public string Password = "";
-        volatile bool stop;
+        volatile int gen;          // every Start/Stop makes older connection threads quit
         Thread thread;
+        public static string LogFile = "";
 
         public void Start()
         {
-            if (thread != null) return;
-            stop = false;
-            thread = new Thread(Loop);
+            if (thread != null && thread.IsAlive) return;
+            int my = ++gen;
+            thread = new Thread(() => Loop(my));
             thread.IsBackground = true;
             thread.Start();
         }
 
         public void Stop()
         {
-            stop = true;
+            gen++;
             thread = null;
             Connected = Recording = Streaming = RecordPaused = false;
             Status = "Off";
         }
 
-        void Loop()
+        bool Stopped(int my) { return my != gen; }
+
+        public static void Log(string what)
         {
-            while (!stop)
+            try
             {
-                try { Session(); }
+                if (LogFile.Length == 0) return;
+                if (File.Exists(LogFile) && new FileInfo(LogFile).Length > 200000) File.Delete(LogFile);
+                File.AppendAllText(LogFile, DateTime.Now.ToString("HH:mm:ss") + "  " + what + Environment.NewLine);
+            }
+            catch { }
+        }
+
+        void Loop(int my)
+        {
+            string last = "";
+            while (!Stopped(my))
+            {
+                try { Session(my); }
                 catch (Exception ex)
                 {
                     Connected = Recording = Streaming = RecordPaused = false;
-                    if (!stop) Status = Explain(ex);
+                    if (!Stopped(my))
+                    {
+                        Status = Explain(ex);
+                        string l = ex.GetType().Name + ": " + Inner(ex).Message;
+                        if (l != last) Log("error: " + l); // don't fill the log with the same line every 5 s
+                        last = l;
+                    }
                 }
-                for (int i = 0; i < 50 && !stop; i++) Thread.Sleep(100); // try again in 5 s
+                for (int i = 0; i < 50 && !Stopped(my); i++) Thread.Sleep(100); // try again in 5 s
             }
+        }
+
+        static Exception Inner(Exception ex)
+        {
+            while (ex.InnerException != null) ex = ex.InnerException;
+            return ex;
         }
 
         static string Explain(Exception ex)
         {
-            Exception e = ex;
-            while (e.InnerException != null) e = e.InnerException;
-            if (e is SocketException || e is WebSocketException)
-                return "OBS not found - is OBS open, with the WebSocket server switched on?";
+            Exception e = Inner(ex);
+            if (e is SocketException || e is WebSocketException || e is TimeoutException)
+                return "Can't reach OBS - is OBS open, WebSocket server enabled, same port, WebSocket server enabled, same port? (" + e.Message + ")";
             return e.Message;
         }
 
-        void Session()
+        void Session(int my)
         {
             using (ClientWebSocket ws = new ClientWebSocket())
             {
-                Status = "Connecting...";
-                ws.ConnectAsync(new Uri("ws://127.0.0.1:" + Port), CancellationToken.None).Wait(5000);
-                if (ws.State != WebSocketState.Open) throw new SocketException();
+                ws.Options.Proxy = null;                          // straight to OBS on this PC, never through a proxy
+                ws.Options.AddSubProtocol("obswebsocket.json");
+                Status = "Connecting to OBS on port " + Port + "...";
+                System.Threading.Tasks.Task ct = ws.ConnectAsync(new Uri("ws://127.0.0.1:" + Port), CancellationToken.None);
+                if (!ct.Wait(5000)) throw new TimeoutException("no answer from port " + Port);
+                if (ws.State != WebSocketState.Open) throw new TimeoutException("connection state " + ws.State);
+                Log("connected to port " + Port);
 
                 // Hello -> Identify (with the password if OBS asks for one)
                 string hello = Receive(ws);
                 string auth = null;
                 Match ch = Regex.Match(hello, "\"challenge\"\\s*:\\s*\"([^\"]*)\"");
                 Match sa = Regex.Match(hello, "\"salt\"\\s*:\\s*\"([^\"]*)\"");
+                Log("hello: " + (ch.Success ? "password required" : "no password") + "  (" + hello.Length + " bytes)");
                 if (ch.Success && sa.Success)
                 {
-                    if (string.IsNullOrEmpty(Password)) { Status = "OBS asks for a password - enter it below"; ws.Abort(); return; }
+                    if (string.IsNullOrEmpty(Password)) { Status = "OBS asks for a password - paste it below and press Connect"; Log("no password entered"); ws.Abort(); return; }
                     auth = Hash(Hash(Password + sa.Groups[1].Value) + ch.Groups[1].Value);
                 }
                 Send(ws, "{\"op\":1,\"d\":{\"rpcVersion\":1" + (auth != null ? ",\"authentication\":\"" + auth + "\"" : "") + ",\"eventSubscriptions\":0}}");
-                string ident = Receive(ws);
-                if (!ident.Contains("\"op\":2"))
+                string ident;
+                try { ident = Receive(ws); }
+                catch
                 {
-                    Status = "OBS said no - wrong password?";
+                    // OBS closes the connection right away when the password is wrong
+                    Status = "OBS refused the password - copy it again from OBS (Show Connect Info) and press Connect";
+                    Log("closed after identify (wrong password?)");
+                    for (int i = 0; i < 300 && !Stopped(my) && Password == lastBad; i++) Thread.Sleep(100);
+                    lastBad = Password;
+                    return;
+                }
+                if (!Regex.IsMatch(ident, "\"op\"\\s*:\\s*2\\b"))
+                {
+                    Status = "OBS answered unexpectedly - see obs.log";
+                    Log("identify answer: " + (ident.Length > 300 ? ident.Substring(0, 300) : ident));
                     return;
                 }
                 Connected = true;
                 Status = "Connected to OBS";
+                Log("identified");
 
                 int n = 0;
-                while (!stop && ws.State == WebSocketState.Open)
+                while (!Stopped(my) && ws.State == WebSocketState.Open)
                 {
                     n++;
                     Send(ws, "{\"op\":6,\"d\":{\"requestType\":\"GetRecordStatus\",\"requestId\":\"r" + n + "\"}}");
@@ -110,9 +153,11 @@ using System.Windows.Forms;
             }
         }
 
+        string lastBad = "";
+
         void Read(string msg)
         {
-            if (!msg.Contains("\"op\":7")) return;
+            if (!Regex.IsMatch(msg, "\"op\"\\s*:\\s*7\\b")) return;
             bool active = Regex.IsMatch(msg, "\"outputActive\"\\s*:\\s*true");
             Match d = Regex.Match(msg, "\"outputDuration\"\\s*:\\s*(\\d+)");
             long ms = d.Success ? long.Parse(d.Groups[1].Value) : 0;

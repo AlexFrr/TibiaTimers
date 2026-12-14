@@ -1308,6 +1308,20 @@ namespace TibiaTimers
                     upd(null, EventArgs.Empty);
                     t.Start();
                     status.Disposed += (s, e) => { t.Stop(); t.Dispose(); };
+
+                    FlowLayoutPanel tr = Row();
+                    FlatBtn testB = new FlatBtn("Show the badge for 8 seconds", false);
+                    testB.Click += (s, e) => { app.badgeTestUntil = DateTime.UtcNow.AddSeconds(8); };
+                    FlatBtn logB = new FlatBtn("Open log", false);
+                    logB.Click += (s, e) =>
+                    {
+                        string lf = System.IO.Path.Combine(Settings.Dir, "obs.log");
+                        if (System.IO.File.Exists(lf)) System.Diagnostics.Process.Start("notepad.exe", "\"" + lf + "\"");
+                        else MessageBox.Show(this, "Nothing logged yet.", "TibiaTimers");
+                    };
+                    tr.Controls.Add(testB); tr.Controls.Add(logB);
+                    f.Controls.Add(tr);
+                    f.Controls.Add(Note("The badge shows while you're in Tibia (like the timers). If it says 'Can't reach OBS': check the port in OBS > Tools > WebSocket Server Settings and that 'Enable WebSocket server' is ticked, then press Connect."));
                 }
             }
 

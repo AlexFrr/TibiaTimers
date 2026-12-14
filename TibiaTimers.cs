@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.15.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.15.3.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.15.3",
+                "Bug fixes." },
             new string[] { "1.15.2",
                 "Bug fixes." },
             new string[] { "1.15.1",
@@ -4485,8 +4487,11 @@ namespace TibiaTimers
         public readonly OverlayServer overlay = new OverlayServer();
         StatusBadge badge;
 
+        public DateTime badgeTestUntil = DateTime.MinValue;
+
         public void ApplyObsSettings()
         {
+            ObsLink.LogFile = Path.Combine(Settings.Dir, "obs.log");
             obs.Port = settings.ObsPort;
             obs.Password = settings.ObsPassword;
             if (settings.ObsBadge) obs.Start(); else obs.Stop();
@@ -4510,7 +4515,8 @@ namespace TibiaTimers
 
         void UpdateBadge(Rectangle client, bool show, bool grab)
         {
-            bool want = settings.ObsBadge && obs.Connected && (obs.Streaming || obs.Recording);
+            bool test = DateTime.UtcNow < badgeTestUntil;
+            bool want = test || (settings.ObsBadge && obs.Connected && (obs.Streaming || obs.Recording));
             if (!want)
             {
                 if (badge != null && !badge.IsDisposed && badge.Visible) badge.Hide();
@@ -4529,9 +4535,11 @@ namespace TibiaTimers
             }
             badge.Live = obs.Streaming;
             badge.LiveTime = ObsLink.Clock(obs.StreamNow);
-            badge.Rec = obs.Recording;
+            badge.Rec = obs.Recording || test;
             badge.RecPaused = obs.RecordPaused;
-            badge.RecTime = ObsLink.Clock(obs.RecordNow);
+            badge.RecTime = test && !obs.Recording ? "0:00 (test)" : ObsLink.Clock(obs.RecordNow);
+            if (test && client.IsEmpty) client = Screen.PrimaryScreen.Bounds;
+            if (test) show = true;
             if (!badge.Busy) badge.SetClickThrough(!grab);
             badge.Place(new Point(client.X + settings.BadgeX, client.Y + settings.BadgeY), show && !client.IsEmpty);
         }
