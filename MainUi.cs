@@ -1230,10 +1230,10 @@ namespace TibiaTimers
                 {
                     FlowLayoutPanel sr = Row();
                     sr.Margin = new Padding(28, 0, 0, 2);
-                    Toggle t = new Toggle(label, on, null);
-                    t.Width = 54 + TextRenderer.MeasureText(label, Theme.F(10f)).Width + 12;
-                    t.Margin = new Padding(0);
-                    sr.Controls.Add(t);
+                    Toggle tg = new Toggle(label, on, null);
+                    tg.Width = 54 + TextRenderer.MeasureText(label, Theme.F(10f)).Width + 12;
+                    tg.Margin = new Padding(0);
+                    sr.Controls.Add(tg);
                     NumericUpDown mn = null;
                     if (setMin != null)
                     {
@@ -1243,7 +1243,7 @@ namespace TibiaTimers
                         Label ml = new Label(); ml.Text = "min"; ml.AutoSize = true; ml.ForeColor = Theme.Muted; ml.Font = Theme.F(9.5f); ml.Margin = new Padding(6, 9, 0, 0);
                         sr.Controls.Add(mn); sr.Controls.Add(ml);
                     }
-                    t.CheckedChanged += (s, e) => { setOn(t.Checked); if (mn != null) mn.Enabled = t.Checked; app.settings.Save(); };
+                    tg.CheckedChanged += (s, e) => { setOn(tg.Checked); if (mn != null) mn.Enabled = tg.Checked; app.settings.Save(); };
                     f.Controls.Add(sr);
                 };
                 AddToggle(f, "Who has the spawn right before you", st.BookPrev, null, v => { st.BookPrev = v; app.settings.Save(); app.RefreshBookings(true); RefreshPage(); });

@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.18.6.0")]
+[assembly: System.Reflection.AssemblyVersion("1.18.7.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.18.7",
+                "Runs lighter: box sizes are worked out once instead of many times a second, and TibiaTimers gives Tibia priority for the CPU.",
+                "Slow moments of TibiaTimers itself are written to lag.log in its settings folder, so lag can be traced." },
             new string[] { "1.18.6",
                 "Booked spawns: \"before\" and \"after\" each have their own switches and minutes, including separate \"last online\" times." },
             new string[] { "1.18.5",
@@ -302,6 +305,8 @@ namespace TibiaTimers
         [STAThread]
         static void Main(string[] args)
         {
+            // never compete with Tibia for the CPU
+            try { System.Diagnostics.Process.GetCurrentProcess().PriorityClass = System.Diagnostics.ProcessPriorityClass.BelowNormal; } catch { }
             try { SetProcessDpiAwareness(2); }
             catch { try { SetProcessDPIAware(); } catch { } }
 
@@ -1826,7 +1831,21 @@ namespace TibiaTimers
         }
 
         // box size for the current Look
+        // measuring text is slow-ish and this runs ~60 times a second per column - remember the answers
+        static readonly Dictionary<string, Size> measured = new Dictionary<string, Size>();
+
         public static Size Measure(int h, Zone z)
+        {
+            string mk = h + "|" + Look.Style + "|" + Look.ShowIcon + "|" + Look.ShowName + "|" + Math.Max(z.Seconds, 600) / 600 + "|" + Zone.TimeText(Math.Max(z.Seconds, 600)).Length + "|" + z.Name;
+            Size known;
+            if (measured.TryGetValue(mk, out known)) return known;
+            if (measured.Count > 500) measured.Clear();
+            Size r = MeasureNow(h, z);
+            measured[mk] = r;
+            return r;
+        }
+
+        static Size MeasureNow(int h, Zone z)
         {
             int textW, nameW;
             using (Font f = FontFor(h))
@@ -3267,6 +3286,19 @@ namespace TibiaTimers
 
         void OnTick(object sender, EventArgs e)
         {
+            tickWatch.Restart();
+            try { OnTick2(); }
+            finally
+            {
+                tickWatch.Stop();
+                Perf.Tick(tickWatch.Elapsed.TotalMilliseconds);
+            }
+        }
+
+        readonly System.Diagnostics.Stopwatch tickWatch = new System.Diagnostics.Stopwatch();
+
+        void OnTick2()
+        {
             IntPtr fg = TibiaWindow.Foreground;
             bool tibiaFg = TibiaWindow.IsTibia(fg);
             if (tibiaFg) tibiaHwnd = fg;
@@ -3330,8 +3362,11 @@ namespace TibiaTimers
             bool grab = moveMode || (tibiaFg && (IsDown(VK_CONTROL) || IsDown(VK_MENU)));
             foreach (TimerWindow tw in AllWindows())
                 if (!tw.IsDisposed && !tw.Busy && tw.ClickThrough == grab) tw.SetClickThrough(!grab);
+            Perf.Mark("input");
             UpdateBadge(client, show, grab);
+            Perf.Mark("badge");
             UpdateBookings(client, show, grab);
+            Perf.Mark("bookings");
 
             if (tibiaFg) { string pc = TibiaWindow.Character(fg); if (pc != null || playingChar == null) playingChar = pc; }
 
@@ -3403,6 +3438,7 @@ namespace TibiaTimers
             }
             if (finished != null) foreach (string k in finished) running.Remove(k);
 
+            Perf.Mark("outlines+sounds");
             // docked columns first (only the visible members, no gaps), then everything else
             UpdateIdle();
             List<TimerWindow> wins = AllWindows();
