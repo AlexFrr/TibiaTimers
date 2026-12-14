@@ -543,6 +543,7 @@ namespace TibiaTimers
                 AddNav(navPanel, "\uE7F4", "Behaviour", "behaviour");
                 AddNav(navPanel, "\uE767", "Sounds", "sounds");
                 AddNav(navPanel, "\uE77B", "Profiles", "profiles");
+                AddNav(navPanel, "\uE714", "OBS", "obs");
                 AddNav(navPanel, "\uE713", "App & updates", "app");
                 AddNav(navPanel, "\uE897", "How to use", "help");
                 side.Controls.Add(navPanel);
@@ -647,6 +648,7 @@ namespace TibiaTimers
                     case "behaviour": pageTitle.Text = "Behaviour"; BuildBehaviour(f); break;
                     case "sounds": pageTitle.Text = "Sounds"; BuildSounds(f); break;
                     case "profiles": pageTitle.Text = "Profiles"; BuildProfiles(f); break;
+                    case "obs": pageTitle.Text = "OBS"; BuildObs(f); break;
                     case "app": pageTitle.Text = "App & updates"; BuildApp(f); break;
                     case "help": pageTitle.Text = "How to use"; BuildHelp(f); break;
                     default: pageTitle.Text = "Timers"; BuildTimers(f); break;
@@ -1190,6 +1192,99 @@ namespace TibiaTimers
                 };
                 r.Controls.Add(nw); r.Controls.Add(cp); r.Controls.Add(rn); r.Controls.Add(em); r.Controls.Add(dl);
                 f.Controls.Add(r);
+            }
+
+            // ---------- OBS ----------
+            static TextBox Field(string text, int width, bool secret)
+            {
+                TextBox t = new TextBox();
+                t.Text = text;
+                t.Width = width;
+                t.BackColor = Theme.Card;
+                t.ForeColor = Theme.Text;
+                t.BorderStyle = BorderStyle.FixedSingle;
+                t.Font = Theme.F(10f);
+                t.UseSystemPasswordChar = secret;
+                t.Margin = new Padding(0, 4, 10, 4);
+                return t;
+            }
+
+            void BuildObs(FlowLayoutPanel f)
+            {
+                Settings st = app.settings;
+
+                // --- overlay in OBS ---
+                f.Controls.Add(Section("Show your timers in OBS"));
+                f.Controls.Add(Note("Adds your timer boxes (and the LIVE / REC badge) to your recordings and streams, with a see-through background - no green screen needed."));
+                AddToggle(f, "OBS overlay link", st.OverlayOn, null, v => { st.OverlayOn = v; app.settings.Save(); app.ApplyObsSettings(); RefreshPage(); });
+                if (st.OverlayOn)
+                {
+                    FlowLayoutPanel ur = Row();
+                    TextBox url = Field(app.overlay.Url, 260, false);
+                    url.ReadOnly = true;
+                    FlatBtn copy = new FlatBtn("Copy link", true);
+                    copy.Click += (s, e) => { try { Clipboard.SetText(app.overlay.Url); copy.Text = "Copied!"; } catch { } };
+                    ur.Controls.Add(url); ur.Controls.Add(copy);
+                    f.Controls.Add(ur);
+                    Rectangle c = TibiaWindow.ClientArea(app.tibiaHwnd);
+                    string size = c.IsEmpty ? "the size of your Tibia game area (open Tibia to see it here)" : c.Width + " x " + c.Height;
+                    f.Controls.Add(Note("In OBS:\n" +
+                        "1.  Sources  >  +  >  Browser\n" +
+                        "2.  URL: paste the link.   Width x Height: " + size + "\n" +
+                        "3.  Drag it over your Tibia capture so it covers the game area exactly.\n" +
+                        "Timers show in OBS exactly where they are on your screen."));
+                    if (!app.overlay.Running) f.Controls.Add(Note(app.overlay.Status));
+                }
+
+                // --- LIVE / REC badge ---
+                f.Controls.Add(Section("LIVE / REC badge"));
+                f.Controls.Add(Note("Shows a small \"LIVE\" / \"REC\" badge with the running time on top of Tibia while OBS is streaming or recording. " +
+                                    "TibiaTimers only reads that status from OBS - it never starts, stops or changes anything there."));
+                AddToggle(f, "Show LIVE / REC badge", st.ObsBadge, "Hold Ctrl and drag the badge to move it.", v => { st.ObsBadge = v; app.settings.Save(); app.ApplyObsSettings(); RefreshPage(); });
+                if (st.ObsBadge)
+                {
+                    f.Controls.Add(Note("In OBS:  Tools  >  WebSocket Server Settings  >  tick 'Enable WebSocket server'.\n" +
+                                        "Click 'Show Connect Info' and copy the Server Port and Server Password here."));
+                    FlowLayoutPanel cr = Row();
+                    Label pl = new Label(); pl.Text = "Port"; pl.ForeColor = Theme.Muted; pl.Font = Theme.F(9.5f); pl.AutoSize = true; pl.Margin = new Padding(0, 8, 6, 0);
+                    TextBox port = Field(st.ObsPort.ToString(), 70, false);
+                    Label wl = new Label(); wl.Text = "Password"; wl.ForeColor = Theme.Muted; wl.Font = Theme.F(9.5f); wl.AutoSize = true; wl.Margin = new Padding(6, 8, 6, 0);
+                    TextBox pw = Field(st.ObsPassword, 200, true);
+                    FlatBtn con = new FlatBtn("Connect", true);
+                    con.Click += (s, e) =>
+                    {
+                        int n;
+                        if (int.TryParse(port.Text.Trim(), out n) && n > 0 && n < 65536) st.ObsPort = n;
+                        st.ObsPassword = pw.Text;
+                        app.settings.Save();
+                        app.RestartObs();
+                    };
+                    cr.Controls.Add(pl); cr.Controls.Add(port); cr.Controls.Add(wl); cr.Controls.Add(pw); cr.Controls.Add(con);
+                    f.Controls.Add(cr);
+
+                    Label status = new Label();
+                    status.AutoSize = true;
+                    status.Font = Theme.F(10f, FontStyle.Bold);
+                    status.Margin = new Padding(0, 6, 0, 0);
+                    f.Controls.Add(status);
+                    System.Windows.Forms.Timer t = new System.Windows.Forms.Timer();
+                    t.Interval = 500;
+                    EventHandler upd = (s, e) =>
+                    {
+                        ObsLink o = app.obs;
+                        string what = !o.Connected ? o.Status :
+                            "Connected to OBS   \u00B7   " +
+                            (o.Streaming ? "LIVE " + ObsLink.Clock(o.StreamNow) + "   " : "") +
+                            (o.Recording ? "REC " + ObsLink.Clock(o.RecordNow) + (o.RecordPaused ? " (paused)" : "") : "") +
+                            (!o.Streaming && !o.Recording ? "not recording or streaming" : "");
+                        status.Text = "\u25CF  " + what;
+                        status.ForeColor = o.Connected ? (o.Streaming || o.Recording ? Theme.Red : Theme.Green) : Theme.Muted;
+                    };
+                    t.Tick += upd;
+                    upd(null, EventArgs.Empty);
+                    t.Start();
+                    status.Disposed += (s, e) => { t.Stop(); t.Dispose(); };
+                }
             }
 
             // ---------- App ----------

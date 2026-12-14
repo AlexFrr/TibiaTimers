@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.14.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.15.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.15.0",
+                "OBS: show your timers in recordings / streams - new OBS page with a Browser Source link (transparent, no green screen needed).",
+                "OBS: optional LIVE / REC badge on top of Tibia that appears by itself while OBS is streaming or recording (uses OBS's own WebSocket server; TibiaTimers only reads the status). Hold Ctrl and drag it where you want it." },
             new string[] { "1.14.1",
                 "New characters now get a fresh, EMPTY profile to set up (not a copy of your timers - sorry about that).",
                 "Once after this update you're asked which characters should keep the copied timers; the others are emptied.",
@@ -613,6 +616,13 @@ namespace TibiaTimers
 
         public Dictionary<string, List<Dock>> DockProfiles = new Dictionary<string, List<Dock>>();
         public Dictionary<string, string> CharProfile = new Dictionary<string, string>(); // character (lower case) -> profile it uses
+        // OBS
+        public bool ObsBadge = false;            // LIVE / REC badge on top of Tibia
+        public int ObsPort = 4455;
+        public string ObsPassword = "";
+        public int BadgeX = 8, BadgeY = 8;       // relative to Tibia's game area
+        public bool OverlayOn = false;           // Browser Source page for OBS
+        public int OverlayPort = 47811;
         public bool CopiesFixed = false; // v1.14.0 copied the setup onto every new character - asked once which keep it
 
         // the profile this character uses: its link, else a profile with the same name
@@ -663,6 +673,29 @@ namespace TibiaTimers
                 if (!ProfileNames.Contains(name)) ProfileNames.Add(name);
             }
             return list;
+        }
+
+        // the OBS password is stored encrypted for this Windows user (DPAPI), not as plain text
+        static string Hide(string plain)
+        {
+            if (string.IsNullOrEmpty(plain)) return "";
+            try
+            {
+                byte[] b = System.Security.Cryptography.ProtectedData.Protect(Encoding.UTF8.GetBytes(plain), null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+                return "dp:" + Convert.ToBase64String(b);
+            }
+            catch { return ""; }
+        }
+
+        static string Unhide(string stored)
+        {
+            if (string.IsNullOrEmpty(stored) || !stored.StartsWith("dp:")) return "";
+            try
+            {
+                byte[] b = System.Security.Cryptography.ProtectedData.Unprotect(Convert.FromBase64String(stored.Substring(3)), null, System.Security.Cryptography.DataProtectionScope.CurrentUser);
+                return Encoding.UTF8.GetString(b);
+            }
+            catch { return ""; }
         }
 
         public static string CleanName(string n)
@@ -749,6 +782,13 @@ namespace TibiaTimers
                             int t = val.IndexOf('\t');
                             if (t > 0) s.CharProfile[val.Substring(0, t).Trim().ToLowerInvariant()] = val.Substring(t + 1).Trim();
                         }
+                        else if (key == "ObsBadge") s.ObsBadge = val.Trim() == "1";
+                        else if (key == "ObsPort") { int n; if (int.TryParse(val.Trim(), out n) && n > 0 && n < 65536) s.ObsPort = n; }
+                        else if (key == "ObsPassword") s.ObsPassword = Unhide(val.Trim());
+                        else if (key == "BadgeX") { int n; if (int.TryParse(val.Trim(), out n)) s.BadgeX = n; }
+                        else if (key == "BadgeY") { int n; if (int.TryParse(val.Trim(), out n)) s.BadgeY = n; }
+                        else if (key == "OverlayOn") s.OverlayOn = val.Trim() == "1";
+                        else if (key == "OverlayPort") { int n; if (int.TryParse(val.Trim(), out n) && n > 1024 && n < 65536) s.OverlayPort = n; }
                         else if (key == "Volume") { int n; if (int.TryParse(val.Trim(), out n)) s.Volume = Math.Max(0, Math.Min(100, n)); }
                         else if (key == "Style") { string v = val.Trim(); s.Style = v == "bar" || v == "boxbar" ? v : "box"; }
                         else if (key == "BoxOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.BoxOpacity = Math.Max(10, Math.Min(100, n)); }
@@ -799,6 +839,13 @@ namespace TibiaTimers
                 lines.Add("CopiesFixed=" + (CopiesFixed ? "1" : "0"));
                 foreach (KeyValuePair<string, string> kv in CharProfile) lines.Add("CharProfile=" + CleanName(kv.Key) + "\t" + CleanName(kv.Value));
                 lines.Add("Volume=" + Volume);
+                lines.Add("ObsBadge=" + (ObsBadge ? "1" : "0"));
+                lines.Add("ObsPort=" + ObsPort);
+                lines.Add("ObsPassword=" + Hide(ObsPassword));
+                lines.Add("BadgeX=" + BadgeX);
+                lines.Add("BadgeY=" + BadgeY);
+                lines.Add("OverlayOn=" + (OverlayOn ? "1" : "0"));
+                lines.Add("OverlayPort=" + OverlayPort);
                 lines.Add("Style=" + Style);
                 lines.Add("BoxOpacity=" + BoxOpacity);
                 lines.Add("ShowIcon=" + (ShowIcon ? "1" : "0"));
@@ -1677,7 +1724,12 @@ namespace TibiaTimers
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            Graphics g = e.Graphics;
+            PaintTo(e.Graphics);
+        }
+
+        // also used for the OBS overlay picture
+        public void PaintTo(Graphics g)
+        {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             int w = ClientSize.Width, h = ClientSize.Height;
@@ -3000,6 +3052,7 @@ namespace TibiaTimers
             updateTimer.Tick += (s, e) => { updateTimer.Interval = 3 * 60 * 60 * 1000; CheckForUpdates(false); };
             updateTimer.Start();
 
+            ApplyObsSettings();
             FetchWikiPictures(false); // fills in pictures for timers you already have
             if (!settings.CopiesFixed) invoker.BeginInvoke((Action)FixCopiedProfiles);
             if (afterUpdate)
@@ -3111,6 +3164,7 @@ namespace TibiaTimers
             bool grab = moveMode || (tibiaFg && (IsDown(VK_CONTROL) || IsDown(VK_MENU)));
             foreach (TimerWindow tw in AllWindows())
                 if (!tw.IsDisposed && !tw.Busy && tw.ClickThrough == grab) tw.SetClickThrough(!grab);
+            UpdateBadge(client, show, grab);
 
             // switch to the profile named like the character you're playing
             if (tibiaFg && settings.AutoProfile && !setupOpen && !moveMode)
@@ -4420,9 +4474,111 @@ namespace TibiaTimers
                     MessageBoxDefaultButton.Button1, MessageBoxOptions.DefaultDesktopOnly)));
         }
 
+        // ================= OBS =================
+        public readonly ObsLink obs = new ObsLink();
+        public readonly OverlayServer overlay = new OverlayServer();
+        StatusBadge badge;
+
+        public void ApplyObsSettings()
+        {
+            obs.Port = settings.ObsPort;
+            obs.Password = settings.ObsPassword;
+            if (settings.ObsBadge) obs.Start(); else obs.Stop();
+
+            if (settings.OverlayOn)
+            {
+                if (overlay.Running && overlay.Port != settings.OverlayPort) overlay.Stop();
+                overlay.Port = settings.OverlayPort;
+                overlay.Title = "TibiaTimers overlay";
+                overlay.Frame = RenderFrameSafe;
+                overlay.Start();
+            }
+            else overlay.Stop();
+        }
+
+        public void RestartObs()
+        {
+            obs.Stop();
+            ApplyObsSettings();
+        }
+
+        void UpdateBadge(Rectangle client, bool show, bool grab)
+        {
+            bool want = settings.ObsBadge && obs.Connected && (obs.Streaming || obs.Recording);
+            if (!want)
+            {
+                if (badge != null && !badge.IsDisposed && badge.Visible) badge.Hide();
+                return;
+            }
+            if (badge == null || badge.IsDisposed)
+            {
+                badge = new StatusBadge();
+                badge.Dropped = p =>
+                {
+                    Rectangle c = TibiaWindow.ClientArea(tibiaHwnd);
+                    if (c.IsEmpty) return;
+                    settings.BadgeX = p.X - c.X; settings.BadgeY = p.Y - c.Y;
+                    settings.Save();
+                };
+            }
+            badge.Live = obs.Streaming;
+            badge.LiveTime = ObsLink.Clock(obs.StreamNow);
+            badge.Rec = obs.Recording;
+            badge.RecPaused = obs.RecordPaused;
+            badge.RecTime = ObsLink.Clock(obs.RecordNow);
+            if (!badge.Busy) badge.SetClickThrough(!grab);
+            badge.Place(new Point(client.X + settings.BadgeX, client.Y + settings.BadgeY), show && !client.IsEmpty);
+        }
+
+        // picture of everything TibiaTimers shows on top of Tibia, transparent around it (for the OBS Browser Source)
+        byte[] RenderFrameSafe()
+        {
+            byte[] png = null;
+            try { invoker.Invoke((Action)(() => png = RenderFrame())); } catch { }
+            return png;
+        }
+
+        byte[] RenderFrame()
+        {
+            Rectangle c = TibiaWindow.ClientArea(tibiaHwnd);
+            if (c.IsEmpty || c.Width < 50 || c.Height < 50) return null;
+            using (Bitmap b = new Bitmap(c.Width, c.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(b))
+                {
+                    g.Clear(Color.Transparent);
+                    System.Drawing.Imaging.ColorMatrix cm = new System.Drawing.Imaging.ColorMatrix();
+                    cm.Matrix33 = Math.Max(10, Math.Min(100, Look.Opacity)) / 100f;
+                    using (System.Drawing.Imaging.ImageAttributes ia = new System.Drawing.Imaging.ImageAttributes())
+                    {
+                        ia.SetColorMatrix(cm);
+                        foreach (TimerWindow w in AllWindows())
+                        {
+                            if (w.IsDisposed || !w.Visible || w.Preview || w.Width <= 0 || w.Height <= 0) continue;
+                            using (Bitmap wb = new Bitmap(w.Width, w.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                            {
+                                using (Graphics wg = Graphics.FromImage(wb)) w.PaintTo(wg);
+                                g.DrawImage(wb, new Rectangle(w.Left - c.X, w.Top - c.Y, w.Width, w.Height), 0, 0, w.Width, w.Height, GraphicsUnit.Pixel, ia);
+                            }
+                        }
+                    }
+                    if (badge != null && !badge.IsDisposed && badge.Visible)
+                    {
+                        GraphicsState gs = g.Save();
+                        g.TranslateTransform(badge.Left - c.X, badge.Top - c.Y);
+                        StatusBadge.Draw(g, badge.Width, badge.Height, badge.Live, badge.LiveTime, badge.Rec, badge.RecPaused, badge.RecTime);
+                        g.Restore(gs);
+                    }
+                }
+                return OverlayServer.Png(b);
+            }
+        }
+
         void ExitApp()
         {
             tick.Stop();
+            obs.Stop();
+            overlay.Stop();
             Sounds.CloseAll();
             if (updateTimer != null) updateTimer.Stop();
             if (outlines != null && !outlines.IsDisposed) outlines.Close();
