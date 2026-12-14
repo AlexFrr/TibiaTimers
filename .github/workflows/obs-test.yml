@@ -1,0 +1,29 @@
+name: OBS connection test
+on:
+  push:
+    branches: [main]
+    paths: ['Obs.cs', 'tests/**', '.github/workflows/obs-test.yml']
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test against a fake OBS
+        shell: pwsh
+        run: |
+          pip install websockets==13.1 | Out-Null
+          $mock = Start-Process python -ArgumentList 'tests/mock_obs.py' -PassThru -RedirectStandardOutput mock.txt -RedirectStandardError mockerr.txt
+          Start-Sleep -Seconds 3
+          $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+          & $csc /nologo /out:obstest.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll Obs.cs tests/ObsTest.cs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./obstest.exe
+          $code = $LASTEXITCODE
+          Write-Host "---- obs.log"; if (Test-Path obs.log) { Get-Content obs.log }
+          Write-Host "---- mock"; Get-Content mock.txt, mockerr.txt -ErrorAction SilentlyContinue
+          Stop-Process -Id $mock.Id -ErrorAction SilentlyContinue
+          exit $code

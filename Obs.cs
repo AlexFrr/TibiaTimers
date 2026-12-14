@@ -6,7 +6,6 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
-using System.Net.WebSockets;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
@@ -59,24 +58,31 @@ using System.Windows.Forms;
             catch { }
         }
 
+        volatile bool wrongPassword;
+        int failures;
+
         void Loop(int my)
         {
             string last = "";
+            failures = 0;
             while (!Stopped(my))
             {
                 try { Session(my); }
                 catch (Exception ex)
                 {
-                    Connected = Recording = Streaming = RecordPaused = false;
                     if (!Stopped(my))
                     {
-                        Status = Explain(ex);
+                        Status = Explain(ex, Port);
                         string l = ex.GetType().Name + ": " + Inner(ex).Message;
-                        if (l != last) Log("error: " + l); // don't fill the log with the same line every 5 s
+                        if (l != last) Log("error: " + l); // don't fill the log with the same line again and again
                         last = l;
                     }
                 }
-                for (int i = 0; i < 50 && !Stopped(my); i++) Thread.Sleep(100); // try again in 5 s
+                Connected = Recording = Streaming = RecordPaused = false;
+                failures++;
+                // try again: 5 s, then slower (up to 30 s); after a wrong password only when you press Connect again
+                int wait = wrongPassword ? int.MaxValue : Math.Min(30, 5 * failures) * 10;
+                for (int i = 0; i < wait && !Stopped(my); i++) Thread.Sleep(100);
             }
         }
 
@@ -86,47 +92,44 @@ using System.Windows.Forms;
             return ex;
         }
 
-        static string Explain(Exception ex)
+        static string Explain(Exception ex, int port)
         {
             Exception e = Inner(ex);
-            if (e is SocketException || e is WebSocketException || e is TimeoutException)
-                return "Can't reach OBS - is OBS open, WebSocket server enabled, same port, WebSocket server enabled, same port? (" + e.Message + ")";
-            return e.Message;
+            if (e is SocketException || e is TimeoutException)
+                return "Can't reach OBS on port " + port + ". Is OBS open, 'Enable WebSocket server' ticked, and the port the same as in OBS?";
+            return "OBS connection problem: " + e.Message;
         }
 
         void Session(int my)
         {
-            using (ClientWebSocket ws = new ClientWebSocket())
+            using (MiniWs ws = new MiniWs())
             {
-                ws.Options.Proxy = null;                          // straight to OBS on this PC, never through a proxy
-                ws.Options.AddSubProtocol("obswebsocket.json");
-                Status = "Connecting to OBS on port " + Port + "...";
-                System.Threading.Tasks.Task ct = ws.ConnectAsync(new Uri("ws://127.0.0.1:" + Port), CancellationToken.None);
-                if (!ct.Wait(5000)) throw new TimeoutException("no answer from port " + Port);
-                if (ws.State != WebSocketState.Open) throw new TimeoutException("connection state " + ws.State);
+                if (!Connected && Status.StartsWith("Off")) Status = "Connecting to OBS on port " + Port + "...";
+                ws.Connect(Port, "obswebsocket.json", 4000);
                 Log("connected to port " + Port);
 
                 // Hello -> Identify (with the password if OBS asks for one)
-                string hello = Receive(ws);
+                string hello = ws.ReceiveText();
                 string auth = null;
                 Match ch = Regex.Match(hello, "\"challenge\"\\s*:\\s*\"([^\"]*)\"");
                 Match sa = Regex.Match(hello, "\"salt\"\\s*:\\s*\"([^\"]*)\"");
                 Log("hello: " + (ch.Success ? "password required" : "no password") + "  (" + hello.Length + " bytes)");
                 if (ch.Success && sa.Success)
                 {
-                    if (string.IsNullOrEmpty(Password)) { Status = "OBS asks for a password - paste it below and press Connect"; Log("no password entered"); ws.Abort(); return; }
-                    auth = Hash(Hash(Password + sa.Groups[1].Value) + ch.Groups[1].Value);
+                    if (string.IsNullOrEmpty(Password)) { Status = "OBS asks for a password - paste it below and press Connect"; Log("no password entered"); wrongPassword = true; return; }
+                    auth = Hash(Hash(Password.Trim() + sa.Groups[1].Value) + ch.Groups[1].Value);
                 }
-                Send(ws, "{\"op\":1,\"d\":{\"rpcVersion\":1" + (auth != null ? ",\"authentication\":\"" + auth + "\"" : "") + ",\"eventSubscriptions\":0}}");
+                ws.SendText("{\"op\":1,\"d\":{\"rpcVersion\":1" + (auth != null ? ",\"authentication\":\"" + auth + "\"" : "") + ",\"eventSubscriptions\":0}}");
                 string ident;
-                try { ident = Receive(ws); }
-                catch
+                try { ident = ws.ReceiveText(); }
+                catch (IOException ex)
                 {
-                    // OBS closes the connection right away when the password is wrong
-                    Status = "OBS refused the password - copy it again from OBS (Show Connect Info) and press Connect";
-                    Log("closed after identify (wrong password?)");
-                    for (int i = 0; i < 300 && !Stopped(my) && Password == lastBad; i++) Thread.Sleep(100);
-                    lastBad = Password;
+                    // OBS closes the connection right away (code 4009) when the password is wrong
+                    Log("closed after identify: " + ex.Message);
+                    Status = ex.Message.Contains("4009") || auth != null
+                        ? "OBS says the password is wrong - copy it again from OBS (Show Connect Info) and press Connect"
+                        : "OBS closed the connection (" + ex.Message + ")";
+                    wrongPassword = true;
                     return;
                 }
                 if (!Regex.IsMatch(ident, "\"op\"\\s*:\\s*2\\b"))
@@ -135,18 +138,20 @@ using System.Windows.Forms;
                     Log("identify answer: " + (ident.Length > 300 ? ident.Substring(0, 300) : ident));
                     return;
                 }
+                wrongPassword = false;
+                failures = 0;
                 Connected = true;
                 Status = "Connected to OBS";
                 Log("identified");
 
                 int n = 0;
-                while (!Stopped(my) && ws.State == WebSocketState.Open)
+                while (!Stopped(my))
                 {
                     n++;
-                    Send(ws, "{\"op\":6,\"d\":{\"requestType\":\"GetRecordStatus\",\"requestId\":\"r" + n + "\"}}");
-                    Read(Receive(ws));
-                    Send(ws, "{\"op\":6,\"d\":{\"requestType\":\"GetStreamStatus\",\"requestId\":\"s" + n + "\"}}");
-                    Read(Receive(ws));
+                    ws.SendText("{\"op\":6,\"d\":{\"requestType\":\"GetRecordStatus\",\"requestId\":\"r" + n + "\"}}");
+                    Read(ws.ReceiveText());
+                    ws.SendText("{\"op\":6,\"d\":{\"requestType\":\"GetStreamStatus\",\"requestId\":\"s" + n + "\"}}");
+                    Read(ws.ReceiveText());
                     Thread.Sleep(1000);
                 }
                 Connected = false;
@@ -180,30 +185,6 @@ using System.Windows.Forms;
                 return Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(s)));
         }
 
-        static void Send(ClientWebSocket ws, string text)
-        {
-            byte[] b = Encoding.UTF8.GetBytes(text);
-            if (!ws.SendAsync(new ArraySegment<byte>(b), WebSocketMessageType.Text, true, CancellationToken.None).Wait(5000))
-                throw new SocketException();
-        }
-
-        static string Receive(ClientWebSocket ws)
-        {
-            byte[] buf = new byte[16384];
-            using (MemoryStream ms = new MemoryStream())
-            {
-                while (true)
-                {
-                    var t = ws.ReceiveAsync(new ArraySegment<byte>(buf), CancellationToken.None);
-                    if (!t.Wait(10000)) throw new SocketException();
-                    if (t.Result.MessageType == WebSocketMessageType.Close) throw new SocketException();
-                    ms.Write(buf, 0, t.Result.Count);
-                    if (t.Result.EndOfMessage) break;
-                }
-                return Encoding.UTF8.GetString(ms.ToArray());
-            }
-        }
-
         public static string Clock(long ms)
         {
             long s = ms / 1000;
@@ -213,6 +194,126 @@ using System.Windows.Forms;
         // running time now (OBS is asked every second, this keeps it ticking in between)
         public long RecordNow { get { return Recording && !RecordPaused ? RecordMs + (long)(DateTime.UtcNow - RecordAt).TotalMilliseconds : RecordMs; } }
         public long StreamNow { get { return Streaming ? StreamMs + (long)(DateTime.UtcNow - StreamAt).TotalMilliseconds : StreamMs; } }
+    }
+
+    // A small WebSocket client (RFC 6455), just enough for OBS - no Windows WebSocket component needed.
+    class MiniWs : IDisposable
+    {
+        TcpClient tcp;
+        Stream st;
+        readonly Random rnd = new Random();
+
+        public void Connect(int port, string protocol, int timeoutMs)
+        {
+            Exception lastErr = null;
+            foreach (IPAddress ip in new IPAddress[] { IPAddress.Loopback, IPAddress.IPv6Loopback })
+            {
+                TcpClient t = new TcpClient(ip.AddressFamily);
+                try
+                {
+                    IAsyncResult ar = t.BeginConnect(ip, port, null, null);
+                    if (!ar.AsyncWaitHandle.WaitOne(timeoutMs)) throw new TimeoutException("no answer on port " + port);
+                    t.EndConnect(ar);
+                    tcp = t;
+                    break;
+                }
+                catch (Exception ex) { lastErr = ex; t.Close(); }
+            }
+            if (tcp == null) throw lastErr ?? new TimeoutException("no answer on port " + port);
+            tcp.NoDelay = true;
+            st = tcp.GetStream();
+            st.ReadTimeout = 15000;
+            st.WriteTimeout = 5000;
+
+            string key = Convert.ToBase64String(Guid.NewGuid().ToByteArray());
+            string req = "GET / HTTP/1.1\r\nHost: 127.0.0.1:" + port + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                         "Sec-WebSocket-Key: " + key + "\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Protocol: " + protocol + "\r\n\r\n";
+            byte[] rb = Encoding.ASCII.GetBytes(req);
+            st.Write(rb, 0, rb.Length);
+
+            StringBuilder head = new StringBuilder();
+            while (!head.ToString().EndsWith("\r\n\r\n"))
+            {
+                int b = st.ReadByte();
+                if (b < 0) throw new IOException("OBS closed the connection during the handshake");
+                head.Append((char)b);
+                if (head.Length > 8192) throw new IOException("unexpected answer");
+            }
+            string first = head.ToString().Split('\n')[0];
+            if (!first.Contains(" 101")) throw new IOException("OBS didn't accept the connection: " + first.Trim());
+        }
+
+        void ReadExact(byte[] buf, int count)
+        {
+            int got = 0;
+            while (got < count)
+            {
+                int n = st.Read(buf, got, count - got);
+                if (n <= 0) throw new IOException("OBS closed the connection");
+                got += n;
+            }
+        }
+
+        void SendFrame(int opcode, byte[] payload)
+        {
+            using (MemoryStream ms = new MemoryStream())
+            {
+                ms.WriteByte((byte)(0x80 | opcode));
+                int len = payload.Length;
+                if (len < 126) ms.WriteByte((byte)(0x80 | len));
+                else if (len < 65536) { ms.WriteByte(0x80 | 126); ms.WriteByte((byte)(len >> 8)); ms.WriteByte((byte)len); }
+                else { ms.WriteByte(0x80 | 127); for (int i = 7; i >= 0; i--) ms.WriteByte((byte)((long)len >> (8 * i))); }
+                byte[] mask = new byte[4];
+                lock (rnd) rnd.NextBytes(mask);
+                ms.Write(mask, 0, 4);
+                for (int i = 0; i < len; i++) ms.WriteByte((byte)(payload[i] ^ mask[i % 4]));
+                byte[] f = ms.ToArray();
+                st.Write(f, 0, f.Length);
+            }
+        }
+
+        public void SendText(string text) { SendFrame(0x1, Encoding.UTF8.GetBytes(text)); }
+
+        public string ReceiveText()
+        {
+            using (MemoryStream msg = new MemoryStream())
+            {
+                byte[] h = new byte[2];
+                while (true)
+                {
+                    ReadExact(h, 2);
+                    bool fin = (h[0] & 0x80) != 0;
+                    int op = h[0] & 0x0F;
+                    bool masked = (h[1] & 0x80) != 0;
+                    long len = h[1] & 0x7F;
+                    if (len == 126) { byte[] e = new byte[2]; ReadExact(e, 2); len = (e[0] << 8) | e[1]; }
+                    else if (len == 127) { byte[] e = new byte[8]; ReadExact(e, 8); len = 0; for (int i = 0; i < 8; i++) len = (len << 8) | e[i]; }
+                    if (len > 16 * 1024 * 1024) throw new IOException("message too big");
+                    byte[] mask = null;
+                    if (masked) { mask = new byte[4]; ReadExact(mask, 4); }
+                    byte[] p = new byte[len];
+                    ReadExact(p, (int)len);
+                    if (masked) for (int i = 0; i < p.Length; i++) p[i] ^= mask[i % 4];
+
+                    if (op == 0x8)
+                    {
+                        int code = p.Length >= 2 ? (p[0] << 8) | p[1] : 0;
+                        string why = p.Length > 2 ? Encoding.UTF8.GetString(p, 2, p.Length - 2) : "";
+                        throw new IOException("OBS closed the connection (code " + code + (why.Length > 0 ? ", " + why : "") + ")");
+                    }
+                    if (op == 0x9) { SendFrame(0xA, p); continue; } // ping -> pong
+                    if (op == 0xA) continue;                         // pong
+                    msg.Write(p, 0, p.Length);
+                    if (fin) return Encoding.UTF8.GetString(msg.ToArray());
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            try { if (st != null) st.Close(); } catch { }
+            try { if (tcp != null) tcp.Close(); } catch { }
+        }
     }
 
     // A tiny web server on this PC only (127.0.0.1) for an OBS "Browser Source":

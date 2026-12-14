@@ -1313,7 +1313,8 @@ namespace TibiaTimers
                     f.Controls.Add(cr);
 
                     Label status = new Label();
-                    status.AutoSize = true;
+                    status.AutoSize = false;
+                    status.Size = new Size(640, 40);  // fixed: the page doesn't jump when the text changes
                     status.Font = Theme.F(10f, FontStyle.Bold);
                     status.Margin = new Padding(0, 6, 0, 0);
                     f.Controls.Add(status);
@@ -1327,7 +1328,8 @@ namespace TibiaTimers
                             (o.Streaming ? "LIVE " + ObsLink.Clock(o.StreamNow) + "   " : "") +
                             (o.Recording ? "REC " + ObsLink.Clock(o.RecordNow) + (o.RecordPaused ? " (paused)" : "") : "") +
                             (!o.Streaming && !o.Recording ? "not recording or streaming" : "");
-                        status.Text = "\u25CF  " + what;
+                        string txt = "\u25CF  " + what;
+                        if (status.Text != txt) status.Text = txt;
                         status.ForeColor = o.Connected ? (o.Streaming || o.Recording ? Theme.Red : Theme.Green) : Theme.Muted;
                     };
                     t.Tick += upd;
