@@ -13,10 +13,11 @@ jobs:
         shell: pwsh
         run: |
           $csc = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-          $winmd = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\UnionMetadata" -Recurse -Filter Windows.winmd | Sort-Object FullName | Select-Object -Last 1
+          $winmd = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\UnionMetadata" -Recurse -Filter Windows.winmd | Where-Object { $_.Directory.Name -match '^10\.' } | Sort-Object { [version]$_.Directory.Name } | Select-Object -Last 1
           Write-Host "winmd: $($winmd.FullName)"
           $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
-          $fac = Get-ChildItem "${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework" -Directory | Sort-Object Name | Select-Object -Last 1
+          Get-ChildItem "${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework" -Directory | ForEach-Object { Write-Host "fw dir: $($_.Name)" }
+          $fac = Get-ChildItem "${env:ProgramFiles(x86)}\Reference Assemblies\Microsoft\Framework\.NETFramework" -Directory | Where-Object { $_.Name -match '^v4\.\d' -and (Test-Path "$($_.FullName)\Facades\System.Runtime.dll") } | Sort-Object Name | Select-Object -Last 1
           Write-Host "facades: $($fac.FullName)"
           Get-ChildItem "$($fac.FullName)\Facades" -Filter "System.Runtime*.dll" | ForEach-Object { Write-Host $_.Name }
           $src = if (Test-Path NowPlaying.cs) { "NowPlaying.cs" } else { "tests\NowPlaying.cs" }
