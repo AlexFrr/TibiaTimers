@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.17.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.17.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.17.2",
+                "Booked spawns: if looking up a player's level / vocation fails, it's tried again after 10 minutes." },
             new string[] { "1.17.1",
                 "Booked spawns: text isn't cut off any more (sizes follow your Windows scaling), hold Alt and drag to make the cards bigger / smaller, and own see-through setting on the Bookings page." },
             new string[] { "1.17.0",

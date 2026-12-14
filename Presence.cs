@@ -120,12 +120,16 @@ static class Presence
         {
             string body = TibiaLoot.GetApi("https://api.tibiadata.com/v4/character/" + Uri.EscapeDataString(name.Trim()));
             object c = Get(Get(Json().DeserializeObject(body), "character"), "character");
-            if (c == null) return null;
+            if (c == null) throw new Exception("no character");
             string[] r = new string[] { Convert.ToString(Get(c, "level")), Convert.ToString(Get(c, "vocation")), Convert.ToString(Get(c, "world")) };
             lock (gate) { string[] old; if (!info.TryGetValue(k, out old) || old.Length < 3) info[k] = r; }
             return r;
         }
-        catch { return null; }
+        catch
+        {
+            lock (gate) asked[k] = DateTime.UtcNow.AddHours(-6).AddMinutes(10); // failed: try again in 10 minutes, not 6 hours
+            return null;
+        }
     }
 
     public static bool Known(string name) { lock (gate) return info.ContainsKey(Key(name)); }
