@@ -1390,6 +1390,15 @@ namespace TibiaTimers
                     f.Controls.Add(osl);
                     f.Controls.Add(Note("OBS mixes see-through boxes a bit lighter than your screen - turn this up until it looks the same."));
 
+                    int bcur2 = st.BookObsOpacity > 0 ? st.BookObsOpacity : (st.BookOpacity > 0 ? st.BookOpacity : st.BoxOpacity);
+                    Label bopl = new Label();
+                    bopl.AutoSize = true; bopl.ForeColor = Theme.Text; bopl.Font = Theme.F(10f); bopl.Margin = new Padding(0, 6, 0, 2);
+                    bopl.Text = "Booked spawns in OBS are " + bcur2 + "% visible" + (st.BookObsOpacity > 0 ? "" : "  (same as on your screen)");
+                    f.Controls.Add(bopl);
+                    Slider bosl = new Slider(10, 100, bcur2);
+                    bosl.ValueChanged += (s, e) => { st.BookObsOpacity = bosl.Value; bopl.Text = "Booked spawns in OBS are " + bosl.Value + "% visible"; app.settings.Save(); };
+                    f.Controls.Add(bosl);
+
                     f.Controls.Add(Note("Off by a few pixels? Nudge it (in pixels of your screen). About 30 px too low/high usually means you picked the wrong capture type above."));
                     FlowLayoutPanel nr = Row();
                     Label off = new Label();

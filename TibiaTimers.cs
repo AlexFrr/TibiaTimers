@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.17.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.17.4.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.17.4",
+                "Small improvements." },
             new string[] { "1.17.3",
                 "Booked spawns: 'Before' / 'After' line up with the spawn name and time, and 'last online' has its own line below." },
             new string[] { "1.17.2",
@@ -660,6 +662,7 @@ namespace TibiaTimers
         public int BookX = 8, BookY = 120;        // relative to Tibia's game area
         public float BookScale = 1f;              // size of the cards (Alt + drag)
         public int BookOpacity = 0;               // see-through of the cards (0 = same as the timers)
+        public int BookObsOpacity = 0;            // ... and in OBS (0 = same as on screen)
         public bool BookPrev = false, BookNext = false; // also show who has the spawn before / after you
         public bool BookCountdown = false;        // h:mm:ss countdown instead of "1:34 h left"
         public bool BookFlash = true;             // blink the card at start / warning / end
@@ -827,6 +830,7 @@ namespace TibiaTimers
                         else if (key == "BookingsOn") s.BookingsOn = val.Trim() == "1";
                         else if (key == "BookPrev") s.BookPrev = val.Trim() == "1";
                         else if (key == "BookScale") { float f; if (float.TryParse(val.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)) s.BookScale = Math.Max(0.6f, Math.Min(2.5f, f)); }
+                        else if (key == "BookObsOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.BookObsOpacity = n <= 0 ? 0 : Math.Max(10, Math.Min(100, n)); }
                         else if (key == "BookOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.BookOpacity = n <= 0 ? 0 : Math.Max(10, Math.Min(100, n)); }
                         else if (key == "BookNext") s.BookNext = val.Trim() == "1";
                         else if (key == "BookCountdown") s.BookCountdown = val.Trim() == "1";
@@ -905,6 +909,7 @@ namespace TibiaTimers
                 lines.Add("BookPrev=" + (BookPrev ? "1" : "0"));
                 lines.Add("BookScale=" + BookScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 lines.Add("BookOpacity=" + BookOpacity);
+                lines.Add("BookObsOpacity=" + BookObsOpacity);
                 lines.Add("BookNext=" + (BookNext ? "1" : "0"));
                 lines.Add("BookCountdown=" + (BookCountdown ? "1" : "0"));
                 lines.Add("BookFlash=" + (BookFlash ? "1" : "0"));
@@ -4945,7 +4950,7 @@ namespace TibiaTimers
             if (bookWin != null && !bookWin.IsDisposed && bookWin.Visible)
             {
                 BookingsWindow bk = bookWin;
-                int bop = settings.ObsOpacity > 0 ? op : Math.Max(10, Math.Min(100, settings.BookOpacity > 0 ? settings.BookOpacity : Look.Opacity));
+                int bop = Math.Max(10, Math.Min(100, settings.BookObsOpacity > 0 ? settings.BookObsOpacity : settings.BookOpacity > 0 ? settings.BookOpacity : Look.Opacity));
                 AddBox(sb, ref first, alive, "bookings", bk.Version + "_" + bk.Width + "x" + bk.Height + "_" + bop, bk.Left - c.X + dx, bk.Top - c.Y + dy, bk.Width, bk.Height,
                        g => bk.PaintTo(g), bop);
             }
