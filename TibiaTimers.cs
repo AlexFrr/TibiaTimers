@@ -39,8 +39,7 @@ namespace TibiaTimers
         public static readonly string[][] Entries =
         {
             new string[] { "1.15.0",
-                "OBS: show your timers in recordings / streams - new OBS page with a Browser Source link (transparent, no green screen needed).",
-                "OBS: optional LIVE / REC badge on top of Tibia that appears by itself while OBS is streaming or recording (uses OBS's own WebSocket server; TibiaTimers only reads the status). Hold Ctrl and drag it where you want it." },
+                "Small improvements." },
             new string[] { "1.14.1",
                 "New characters now get a fresh, EMPTY profile to set up (not a copy of your timers - sorry about that).",
                 "Once after this update you're asked which characters should keep the copied timers; the others are emptied.",
