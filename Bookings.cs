@@ -323,26 +323,34 @@ class BookingsWindow : Form
     public Size Needed(DateTime now)
     {
         Fonts();
-        int w = (int)(240 * Scale);
+        int w = (int)(160 * Scale);
         using (Bitmap tmp = new Bitmap(1, 1))
         using (Graphics g = Graphics.FromImage(tmp))
             foreach (BookingInfo b in Items)
             {
                 string when, status; bool active;
                 Lines(b, now, out when, out status, out active);
-                int t = TextRenderer.MeasureText(g, b.Spawn, TitleFont).Width;
-                int l = TextRenderer.MeasureText(g, when + "   " + status, LineFont).Width;
-                w = Math.Max(w, textX + Math.Max(t, l) + 8 + PicCol + pad);
+                int picTop = Height(b) - pad - picSize;   // lines reaching below this sit beside the picture
+                int t = TextRenderer.MeasureText(g, b.Spawn, TitleFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+                int l = TextRenderer.MeasureText(g, when + "  " + status, LineFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + 3;
+                int ty0 = pad;
+                w = Math.Max(w, textX + t + pad + (ty0 + titleH > picTop ? PicCol : 0));
+                w = Math.Max(w, textX + l + pad + (ty0 + titleH + 2 + lineH > picTop ? PicCol : 0));
+                int ly0 = CardH - 2;
                 foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
                 {
                     if (nb == null) continue;
                     int lw = 0;
                     foreach (var piece in NeighborLine(nb == b.Prev ? "Before" : "After", nb))
                         lw += TextRenderer.MeasureText(g, piece.Key, SmallFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
-                    w = Math.Max(w, textX + lw + 8 + PicCol + pad);
+                    w = Math.Max(w, textX + lw + pad + (ly0 + LineH > picTop ? PicCol : 0));
+                    ly0 += LineH;
                     string nt = NoteOf(nb);
                     if (nt.Length > 0)
-                        w = Math.Max(w, textX + TextRenderer.MeasureText(g, nt, SmallFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + 8 + PicCol + pad);
+                    {
+                        w = Math.Max(w, textX + TextRenderer.MeasureText(g, nt, SmallFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + pad + (ly0 + LineH > picTop ? PicCol : 0));
+                        ly0 += LineH;
+                    }
                 }
             }
         int h = 0;
@@ -404,7 +412,8 @@ class BookingsWindow : Form
 
             // picture
             int cardH = CardH;
-            int right = w - pad - PicCol;   // text stops here, the picture has the corner
+            int picTop = y + ch - pad - picSize;
+            int full = w - pad, beside = w - pad - PicCol;   // lines next to the picture stop before it
             Rectangle pr = new Rectangle(w - 1 - pad - picSize, y + ch - pad - picSize, picSize, picSize);
             Bitmap pic = Pic(b.ImageFile);
             if (pic != null)
@@ -419,9 +428,10 @@ class BookingsWindow : Form
             TextFormatFlags f = TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
             int ty = y + pad;
             TextFormatFlags tf = f | TextFormatFlags.NoPadding;
-            TextRenderer.DrawText(g, b.Spawn, TitleFont, new Rectangle(textX, ty, Math.Max(10, right - textX), titleH), Color.White, tf);
+            TextRenderer.DrawText(g, b.Spawn, TitleFont, new Rectangle(textX, ty, Math.Max(10, (ty + titleH > picTop ? beside : full) - textX), titleH), Color.White, tf);
             int ww = TextRenderer.MeasureText(g, when, LineFont, new Size(9999, 99), tf).Width;
             int sp = TextRenderer.MeasureText(g, "  ", LineFont, new Size(9999, 99), tf).Width;
+            int right = ty + titleH + 2 + lineH > picTop ? beside : full;
             TextRenderer.DrawText(g, when, LineFont, new Rectangle(textX, ty + titleH + 2, Math.Max(10, right - textX), lineH), Color.FromArgb(170, 170, 180), tf);
             TextRenderer.DrawText(g, status, LineFont, new Rectangle(textX + ww + sp, ty + titleH + 2, Math.Max(10, right - textX - ww - sp), lineH),
                 active ? Color.FromArgb(242, 160, 70) : Color.FromArgb(120, 190, 140), tf);
@@ -433,6 +443,7 @@ class BookingsWindow : Form
                 if (nb == null) continue;
                 int lx = textX;
                 int lh = LineH;
+                right = ly + lh > picTop ? beside : full;
                 bool firstName = true;
                 foreach (var piece in NeighborLine(nb == b.Prev ? "Before" : "After", nb))
                 {
@@ -450,6 +461,7 @@ class BookingsWindow : Form
                 {
                     // "last online 18:20" on its own line, under "After:"
                     int indent = 0;
+                    right = ly + lh > picTop ? beside : full;
                     TextRenderer.DrawText(g, note, SmallFont, new Rectangle(textX + indent, ly, Math.Max(0, right - textX - indent), lh), Color.FromArgb(120, 120, 130),
                         TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
                     ly += lh;

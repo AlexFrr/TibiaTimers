@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.17.8.0")]
+[assembly: System.Reflection.AssemblyVersion("1.17.9.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.17.9",
+                "Booked spawns: cards are narrower - only the lines next to the picture leave room for it." },
             new string[] { "1.17.8",
                 "Booked spawns: the creature picture sits in the bottom-right corner, the text starts at the left - more compact." },
             new string[] { "1.17.7",
