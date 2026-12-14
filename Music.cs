@@ -11,7 +11,8 @@ using System.Windows.Forms;
 class MusicWindow : Form
 {
     public NowPlaying.Info Song;   // null = nothing to show
-    public bool ShowElapsed = true;
+    public bool ShowElapsed = true, ShowLeft = true, ShowLength = false, ShowBar = true;
+    public string CoverMode = "cover";   // cover / icon (music note) / none
     public float Scale = 1f;
     public int Version;
     public Action<Point> Dropped;
@@ -111,6 +112,9 @@ class MusicWindow : Form
     }
 
     int TextW { get { return (int)Math.Round(270 * Scale); } }
+    int CoverW { get { return CoverMode == "none" ? 0 : coverSize + pad; } }
+    bool LastLine(NowPlaying.Info i) { return (ShowBar && i.Duration > TimeSpan.Zero) || TimeText(i).Length > 0; }
+    int TextH(NowPlaying.Info i) { return TitleLines(i) * titleH + 2 + artistH + (LastLine(i) ? 4 + timeH : 0); }
 
     int TitleLines(NowPlaying.Info i)
     {
@@ -128,9 +132,11 @@ class MusicWindow : Form
     string TimeText(NowPlaying.Info i)
     {
         if (i.Duration <= TimeSpan.Zero) return i.Playing ? "" : "paused";
-        string t = "-" + Clock(i.Left);
-        if (ShowElapsed) t = Clock(i.Now) + "  " + t;
-        return i.Playing ? t : "paused  " + t;
+        string t = "";
+        if (ShowElapsed) t = Clock(i.Now);
+        if (ShowLength) t += (t.Length > 0 ? " / " : "") + Clock(i.Duration);
+        if (ShowLeft) t += (t.Length > 0 ? "  " : "") + "-" + Clock(i.Left);
+        return i.Playing ? t : ("paused  " + t).Trim();
     }
 
     public Size Needed()
@@ -139,8 +145,8 @@ class MusicWindow : Form
         NowPlaying.Info i = Song;
         if (i == null) return Size;
         // always the same width (most titles fit); a long title goes on to a second line
-        int w = pad + coverSize + pad + TextW + pad;
-        int h = pad + Math.Max(coverSize, TitleLines(i) * titleH + 2 + artistH + 4 + timeH) + pad;
+        int w = pad + CoverW + TextW + pad;
+        int h = pad + Math.Max(CoverMode == "none" ? 0 : coverSize, TextH(i)) + pad;
         return new Size(w, h);
     }
 
@@ -149,7 +155,7 @@ class MusicWindow : Form
         if (dragging) return;
         if (!visible || Song == null) { if (Visible) Hide(); return; }
         NowPlaying.Info i = Song;
-        string sig = i.Title + "|" + i.Artist + "|" + i.CoverKey + "|" + TimeText(i) + "|" + Bar(i) + "|" + Scale + "|" + ShowElapsed;
+        string sig = i.Title + "|" + i.Artist + "|" + i.CoverKey + "|" + TimeText(i) + "|" + Bar(i) + "|" + Scale + "|" + ShowElapsed + ShowLeft + ShowLength + ShowBar + CoverMode;
         if (sig != lastSig)
         {
             lastSig = sig;
@@ -204,8 +210,9 @@ class MusicWindow : Form
         if (i == null) return;
 
         Rectangle cr = new Rectangle(pad, (h - coverSize) / 2, coverSize, coverSize);
-        Bitmap cv = Cover(i);
-        if (cv != null)
+        Bitmap cv = CoverMode == "cover" ? Cover(i) : null;
+        if (CoverMode == "none") { }
+        else if (cv != null)
         {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
@@ -218,10 +225,10 @@ class MusicWindow : Form
             TextRenderer.DrawText(g, "\u266B", TitleFont, cr, Color.FromArgb(30, 215, 96), TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         }
 
-        int tx = cr.Right + pad, right = w - pad;
+        int tx = pad + CoverW, right = w - pad;
         TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
         int lines = TitleLines(i);
-        int y = (h - (lines * titleH + 2 + artistH + 4 + timeH)) / 2;
+        int y = (h - TextH(i)) / 2;
         TextRenderer.DrawText(g, i.Title, TitleFont, new Rectangle(tx, y, Math.Max(10, right - tx), lines * titleH), Color.White,
             lines > 1 ? TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis : f);
         y += lines * titleH + 2;
@@ -232,7 +239,7 @@ class MusicWindow : Form
         string tt = TimeText(i);
         int ttw = tt.Length == 0 ? 0 : TextRenderer.MeasureText(tt, TimeFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
         int barRight = right - (ttw > 0 ? ttw + pad : 0);
-        if (i.Duration > TimeSpan.Zero && barRight > tx + 10)
+        if (ShowBar && i.Duration > TimeSpan.Zero && barRight > tx + 10)
         {
             int by = y + (timeH - barH) / 2;
             Rectangle track = new Rectangle(tx, by, barRight - tx, barH);

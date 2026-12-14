@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.19.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.19.4.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.19.4",
+                "Music: switch each part on or off - time played, time left, song length, progress bar - and pick cover, a music note or no picture." },
             new string[] { "1.19.3",
                 "Music: the card always keeps the same width, and long song titles continue on a second line." },
             new string[] { "1.19.2",
@@ -729,7 +731,11 @@ namespace TibiaTimers
         public bool MusicOn = false;              // "now playing" card (Spotify)
         public bool MusicOnlySpotify = true;      // false: any player Windows knows about (browser, ...)
         public bool MusicHidePaused = false;      // hide the card while paused
-        public bool MusicElapsed = true;          // "1:23  -2:22" instead of just "-2:22"
+        public bool MusicElapsed = true;          // time played  "1:23"
+        public bool MusicLeft = true;             // time left    "-2:22"
+        public bool MusicLength = false;          // song length  "/ 3:45"
+        public bool MusicBar = true;              // progress bar
+        public string MusicCover = "cover";       // cover / icon / none
         public int MusicX = 8, MusicY = 40;
         public float MusicScale = 1f;
         public int MusicOpacity = 0, MusicObsOpacity = 0;
@@ -913,6 +919,10 @@ namespace TibiaTimers
                         else if (key == "MusicOnlySpotify") s.MusicOnlySpotify = val.Trim() == "1";
                         else if (key == "MusicHidePaused") s.MusicHidePaused = val.Trim() == "1";
                         else if (key == "MusicElapsed") s.MusicElapsed = val.Trim() == "1";
+                        else if (key == "MusicLeft") s.MusicLeft = val.Trim() == "1";
+                        else if (key == "MusicLength") s.MusicLength = val.Trim() == "1";
+                        else if (key == "MusicBar") s.MusicBar = val.Trim() == "1";
+                        else if (key == "MusicCover") { string c = val.Trim(); if (c == "cover" || c == "icon" || c == "none") s.MusicCover = c; }
                         else if (key == "MusicX") { int n; if (int.TryParse(val.Trim(), out n)) s.MusicX = n; }
                         else if (key == "MusicY") { int n; if (int.TryParse(val.Trim(), out n)) s.MusicY = n; }
                         else if (key == "MusicScale") { float f; if (float.TryParse(val.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)) s.MusicScale = Math.Max(0.6f, Math.Min(2.5f, f)); }
@@ -1020,6 +1030,10 @@ namespace TibiaTimers
                 lines.Add("MusicOnlySpotify=" + (MusicOnlySpotify ? "1" : "0"));
                 lines.Add("MusicHidePaused=" + (MusicHidePaused ? "1" : "0"));
                 lines.Add("MusicElapsed=" + (MusicElapsed ? "1" : "0"));
+                lines.Add("MusicLeft=" + (MusicLeft ? "1" : "0"));
+                lines.Add("MusicLength=" + (MusicLength ? "1" : "0"));
+                lines.Add("MusicBar=" + (MusicBar ? "1" : "0"));
+                lines.Add("MusicCover=" + MusicCover);
                 lines.Add("MusicX=" + MusicX);
                 lines.Add("MusicY=" + MusicY);
                 lines.Add("MusicScale=" + MusicScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -5261,6 +5275,10 @@ namespace TibiaTimers
             if (i != null && !i.Playing && settings.MusicHidePaused) i = null;
             musicWin.Song = i;
             musicWin.ShowElapsed = settings.MusicElapsed;
+            musicWin.ShowLeft = settings.MusicLeft;
+            musicWin.ShowLength = settings.MusicLength;
+            musicWin.ShowBar = settings.MusicBar;
+            musicWin.CoverMode = settings.MusicCover;
             if (!musicWin.Busy) musicWin.SetClickThrough(!grab);
             musicWin.ApplyOpacity(settings.MusicOpacity > 0 ? settings.MusicOpacity : Look.Opacity);
             musicWin.Place(new Point(client.X + settings.MusicX, client.Y + settings.MusicY), show && !client.IsEmpty);

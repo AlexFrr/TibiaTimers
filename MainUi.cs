@@ -1223,7 +1223,21 @@ namespace TibiaTimers
                 AddToggle(f, "Only Spotify", st.MusicOnlySpotify, "Off: also other players Windows knows about (browser, YouTube, ...) when Spotify isn't playing.",
                     v => { st.MusicOnlySpotify = v; app.settings.Save(); });
                 AddToggle(f, "Hide the card while paused", st.MusicHidePaused, null, v => { st.MusicHidePaused = v; app.settings.Save(); });
-                AddToggle(f, "Show the time played too (1:23  -2:22)", st.MusicElapsed, "Off: only the time left (-2:22).", v => { st.MusicElapsed = v; app.settings.Save(); });
+                f.Controls.Add(Section("On the card"));
+                AddToggle(f, "Time played (1:23)", st.MusicElapsed, null, v => { st.MusicElapsed = v; app.settings.Save(); });
+                AddToggle(f, "Song length (/ 3:20)", st.MusicLength, null, v => { st.MusicLength = v; app.settings.Save(); });
+                AddToggle(f, "Time left (-1:57)", st.MusicLeft, null, v => { st.MusicLeft = v; app.settings.Save(); });
+                AddToggle(f, "Progress bar", st.MusicBar, null, v => { st.MusicBar = v; app.settings.Save(); });
+                f.Controls.Add(Note("Picture on the left:"));
+                FlowLayoutPanel cvr = Row();
+                foreach (string[] o in new string[][] { new string[] { "cover", "Cover" }, new string[] { "icon", "Music note" }, new string[] { "none", "None" } })
+                {
+                    string code = o[0];
+                    FlatBtn cb = new FlatBtn(o[1], st.MusicCover == code);
+                    cb.Click += (s, e) => { st.MusicCover = code; app.settings.Save(); RefreshPage(); };
+                    cvr.Controls.Add(cb);
+                }
+                f.Controls.Add(cvr);
 
                 f.Controls.Add(Section("Look"));
                 int mcur = st.MusicOpacity > 0 ? st.MusicOpacity : st.BoxOpacity;

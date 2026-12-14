@@ -24,6 +24,8 @@ static class MusicRender
                 MusicWindow w = new MusicWindow();
                 w.Scale = sc;
                 w.Song = i;
+                if (n == 1) { w.CoverMode = "icon"; w.ShowLength = true; }
+                if (n == 3) { w.CoverMode = "none"; w.ShowElapsed = false; w.ShowBar = false; }
                 w.Size = w.Needed();
                 using (Bitmap b = new Bitmap(w.Width, w.Height))
                 {
