@@ -9,7 +9,7 @@ static class MusicRender
             foreach (bool playing in new bool[] { true, false })
             {
                 NowPlaying.Info i = new NowPlaying.Info();
-                i.Title = playing ? "Blinding Lights (Remastered 2026 Version)" : "A Very Long Song Title That Should Continue On The Next Line And Then Be Cut Off Somewhere Later";
+                i.Title = sc > 1.2f && playing ? "Blinding Lights (Remastered 2026 Version)" : playing ? "Short" : "A Very Long Song Title That Should Continue On The Next Line And Then Be Cut Off Somewhere Later Maybe";
                 i.Artist = "The Weeknd";
                 i.Duration = TimeSpan.FromSeconds(200);
                 i.Position = TimeSpan.FromSeconds(83);

@@ -108,19 +108,43 @@ class MusicWindow : Form
         timeH = TextRenderer.MeasureText("0:00", TimeFont, new Size(999, 999), nf).Height;
         pad = Math.Max(4, (int)Math.Round(7 * Scale));
         barH = Math.Max(3, (int)Math.Round(4 * Scale));
-        coverSize = titleH + 2 + artistH + 4 + timeH;
+        coverSize = 2 * titleH + 2 + artistH + 4 + timeH;   // the card is always this tall: room for a 2-line title
     }
 
     int TextW { get { return (int)Math.Round(270 * Scale); } }
     int CoverW { get { return CoverMode == "none" ? 0 : coverSize + pad; } }
     bool LastLine(NowPlaying.Info i) { return (ShowBar && i.Duration > TimeSpan.Zero) || TimeText(i).Length > 0; }
-    int TextH(NowPlaying.Info i) { return TitleLines(i) * titleH + 2 + artistH + (LastLine(i) ? 4 + timeH : 0); }
+    int TextH(NowPlaying.Info i) { return TitleHeight(i) + 2 + artistH + (LastLine(i) ? 4 + timeH : 0); }
 
-    int TitleLines(NowPlaying.Info i)
+    // the title gets at most 2 lines; if it doesn't fit, a smaller font - the card never grows
+    string fitKey = "";
+    Font fitFont;
+    int fitH;
+
+    void FitTitle(NowPlaying.Info i)
     {
-        Size sz = TextRenderer.MeasureText(i.Title, TitleFont, new Size(TextW, 9999), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak);
-        return sz.Height > titleH + titleH / 2 ? 2 : 1;
+        string k = i.Title + "|" + Scale;
+        if (k == fitKey && fitFont != null) return;
+        fitKey = k;
+        if (fitFont != null && fitFont != TitleFont) fitFont.Dispose();
+        TextFormatFlags wf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
+        int room = 2 * titleH;
+        for (float f = 1f; f >= 0.6f; f -= 0.05f)
+        {
+            Font ft = f >= 0.999f ? TitleFont : new Font("Segoe UI", 10.5f * Scale * f, FontStyle.Bold);
+            Size sz = TextRenderer.MeasureText(i.Title, ft, new Size(TextW, 9999), wf);
+            int lineH = TextRenderer.MeasureText("Ag", ft, new Size(999, 999), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Height;
+            if (sz.Height <= room || f < 0.62f)
+            {
+                fitFont = ft;
+                fitH = Math.Min(room, sz.Height <= lineH + lineH / 2 ? lineH : 2 * lineH);
+                return;
+            }
+            if (ft != TitleFont) ft.Dispose();
+        }
     }
+
+    int TitleHeight(NowPlaying.Info i) { FitTitle(i); return fitH; }
 
     public static string Clock(TimeSpan t)
     {
@@ -149,7 +173,7 @@ class MusicWindow : Form
         if (i == null) return Size;
         // always the same width (most titles fit); a long title goes on to a second line
         int w = pad + CoverW + TextW + pad;
-        int h = pad + Math.Max(CoverMode == "none" ? 0 : coverSize, TextH(i)) + pad;
+        int h = pad + coverSize + pad;   // same height for every song
         return new Size(w, h);
     }
 
@@ -231,11 +255,11 @@ class MusicWindow : Form
 
         int tx = pad + CoverW, right = w - pad;
         TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-        int lines = TitleLines(i);
+        FitTitle(i);
         int y = (h - TextH(i)) / 2;
-        TextRenderer.DrawText(g, i.Title, TitleFont, new Rectangle(tx, y, Math.Max(10, right - tx), lines * titleH), Color.White,
-            lines > 1 ? TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis : f);
-        y += lines * titleH + 2;
+        TextRenderer.DrawText(g, i.Title, fitFont, new Rectangle(tx, y, Math.Max(10, right - tx), fitH), Color.White,
+            TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
+        y += fitH + 2;
         TextRenderer.DrawText(g, i.Artist, ArtistFont, new Rectangle(tx, y, Math.Max(10, right - tx), artistH), Color.FromArgb(170, 170, 180), f);
         y += artistH + 4;
 

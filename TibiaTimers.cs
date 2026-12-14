@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.19.6.0")]
+[assembly: System.Reflection.AssemblyVersion("1.19.7.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.19.7",
+                "Music: the card keeps exactly the same size for every song - long titles use two lines and get a smaller font when needed." },
             new string[] { "1.19.6",
                 "Music: time played and time left now tick at the same moment." },
             new string[] { "1.19.5",
