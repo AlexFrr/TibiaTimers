@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.19.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.19.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.19.2",
+                "Booked spawns: \"Before\" / \"After\" only count people right before / after you (within 60 minutes, adjustable).",
+                "Booked spawns: when nobody comes right after you, the card says \"Free after you until 08:15\" instead (can be switched off)." },
             new string[] { "1.19.1",
                 "Booked spawns: \"After\" shows when that person starts (\"After 20:00: Name\"), \"Before\" when they stop - so someone hours later doesn't look like they're right behind you." },
             new string[] { "1.19.0",
@@ -718,6 +721,9 @@ namespace TibiaTimers
         public int BookNextMin = 30;
         public bool BookNextLastTimed = true;     // its "last online" only shortly before your hunt ends
         public int BookNextLastMin = 30;
+        public bool BookPrevGapOn = true, BookNextGapOn = true;  // only right before / after you ...
+        public int BookPrevGapMin = 60, BookNextGapMin = 60;     // ... within this many minutes
+        public bool BookFreeAfter = true;         // "Free after you until 08:15"
         public bool MusicOn = false;              // "now playing" card (Spotify)
         public bool MusicOnlySpotify = true;      // false: any player Windows knows about (browser, ...)
         public bool MusicHidePaused = false;      // hide the card while paused
@@ -897,6 +903,11 @@ namespace TibiaTimers
                         else if (key == "BookPrev") s.BookPrev = val.Trim() == "1";
                         else if (key == "BookPic") s.BookPic = val.Trim() == "1";
                         else if (key == "MusicOn") s.MusicOn = val.Trim() == "1";
+                        else if (key == "BookPrevGapOn") s.BookPrevGapOn = val.Trim() == "1";
+                        else if (key == "BookNextGapOn") s.BookNextGapOn = val.Trim() == "1";
+                        else if (key == "BookFreeAfter") s.BookFreeAfter = val.Trim() == "1";
+                        else if (key == "BookPrevGapMin") { int n; if (int.TryParse(val.Trim(), out n) && n > 0) s.BookPrevGapMin = Math.Min(1440, n); }
+                        else if (key == "BookNextGapMin") { int n; if (int.TryParse(val.Trim(), out n) && n > 0) s.BookNextGapMin = Math.Min(1440, n); }
                         else if (key == "MusicOnlySpotify") s.MusicOnlySpotify = val.Trim() == "1";
                         else if (key == "MusicHidePaused") s.MusicHidePaused = val.Trim() == "1";
                         else if (key == "MusicElapsed") s.MusicElapsed = val.Trim() == "1";
@@ -999,6 +1010,11 @@ namespace TibiaTimers
                 lines.Add("BookPrev=" + (BookPrev ? "1" : "0"));
                 lines.Add("BookPic=" + (BookPic ? "1" : "0"));
                 lines.Add("MusicOn=" + (MusicOn ? "1" : "0"));
+                lines.Add("BookPrevGapOn=" + (BookPrevGapOn ? "1" : "0"));
+                lines.Add("BookNextGapOn=" + (BookNextGapOn ? "1" : "0"));
+                lines.Add("BookFreeAfter=" + (BookFreeAfter ? "1" : "0"));
+                lines.Add("BookPrevGapMin=" + BookPrevGapMin);
+                lines.Add("BookNextGapMin=" + BookNextGapMin);
                 lines.Add("MusicOnlySpotify=" + (MusicOnlySpotify ? "1" : "0"));
                 lines.Add("MusicHidePaused=" + (MusicHidePaused ? "1" : "0"));
                 lines.Add("MusicElapsed=" + (MusicElapsed ? "1" : "0"));
@@ -5168,6 +5184,9 @@ namespace TibiaTimers
             bookWin.PrevLastMin = settings.BookPrevLastTimed ? settings.BookPrevLastMin : 0;
             bookWin.NextLastMin = settings.BookNextLastTimed ? settings.BookNextLastMin : 0;
             bookWin.ShowExp = settings.BookExp;
+            bookWin.PrevGapMin = settings.BookPrevGapOn ? settings.BookPrevGapMin : 0;
+            bookWin.NextGapMin = settings.BookNextGapOn ? settings.BookNextGapMin : 0;
+            bookWin.ShowFreeAfter = settings.BookFreeAfter;
             if (bookWin.CreaturePic == null) bookWin.CreaturePic = CreaturePic;
             if (!bookWin.Busy) bookWin.SetClickThrough(!grab);
             bookWin.ApplyOpacity(settings.BookOpacity > 0 ? settings.BookOpacity : Look.Opacity);

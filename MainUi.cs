@@ -1303,6 +1303,7 @@ namespace TibiaTimers
                 if (st.BookPrev)
                 {
                     subOption("Only while they're offline", st.BookPrevOffline, v => st.BookPrevOffline = v, 0, null);
+                    subOption("Only if they stop right before you, within:", st.BookPrevGapOn, v => st.BookPrevGapOn = v, st.BookPrevGapMin, v => st.BookPrevGapMin = v);
                     subOption("Only shortly before your hunt starts:", st.BookPrevTimed, v => st.BookPrevTimed = v, st.BookPrevMin, v => st.BookPrevMin = v);
                     subOption("\"Last online\" only shortly before your hunt starts:", st.BookPrevLastTimed, v => st.BookPrevLastTimed = v, st.BookPrevLastMin, v => st.BookPrevLastMin = v);
                 }
@@ -1311,6 +1312,8 @@ namespace TibiaTimers
                 if (st.BookNext)
                 {
                     subOption("Only while they're online", st.BookNextOnline, v => st.BookNextOnline = v, 0, null);
+                    subOption("Only if they start right after you, within:", st.BookNextGapOn, v => st.BookNextGapOn = v, st.BookNextGapMin, v => st.BookNextGapMin = v);
+                    subOption("Otherwise show \"Free after you until ...\"", st.BookFreeAfter, v => st.BookFreeAfter = v, 0, null);
                     subOption("Only shortly before your hunt ends:", st.BookNextTimed, v => st.BookNextTimed = v, st.BookNextMin, v => st.BookNextMin = v);
                     subOption("\"Last online\" only shortly before your hunt ends:", st.BookNextLastTimed, v => st.BookNextLastTimed = v, st.BookNextLastMin, v => st.BookNextLastMin = v);
                 }

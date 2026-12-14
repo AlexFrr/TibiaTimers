@@ -177,17 +177,31 @@ class BookingsWindow : Form
 
     int Lines(BookingInfo b, Neighbor n) { return n == null ? 0 : 1 + (Info(b, n).Count > 0 ? 1 : 0); }
     List<Seg> Info(BookingInfo b, Neighbor n) { return InfoLine(n, LastOnlineDue(b, n)); }
-    int Extra(BookingInfo b) { return Lines(b, PrevOf(b)) + Lines(b, NextOf(b)) + (ExpLine(b).Length > 0 ? 1 : 0); }
+    int Extra(BookingInfo b) { return Lines(b, PrevOf(b)) + Lines(b, NextOf(b)) + (ExpLine(b).Length > 0 ? 1 : 0) + (FreeLine(b).Length > 0 ? 1 : 0); }
+
+    // nobody right after you: "Free after you until 08:15" (or "until Tue 08:15")
+    string FreeLine(BookingInfo b)
+    {
+        if (!ShowFreeAfter || !ShowNext || b.Next == null || NextGapMin <= 0) return "";
+        if ((b.Next.Start - b.End).TotalMinutes <= NextGapMin) return "";
+        if (NextMin > 0 && (b.End - DateTime.Now).TotalMinutes > NextMin) return "";
+        string when = b.Next.Start.ToString("HH:mm");
+        if (b.Next.Start.Date != b.End.Date) when = b.Next.Start.ToString("ddd", System.Globalization.CultureInfo.InvariantCulture) + " " + when;
+        return "Free after you until " + when;
+    }
 
     // when "before" / "after" are shown (0 minutes = any time)
     public bool PrevOfflineOnly = true, NextOnlineOnly = false;
     public int PrevMin = 60, NextMin = 30, PrevLastMin = 30, NextLastMin = 30;
+    public int PrevGapMin = 60, NextGapMin = 60;   // only count them as before / after you when this close (0 = any gap)
+    public bool ShowFreeAfter = true;              // "Free after you until 08:15" when nobody comes right after you
 
     Neighbor PrevOf(BookingInfo b)
     {
         Neighbor n = ShowPrev ? b.Prev : null;
         if (n == null) return null;
         if (PrevMin > 0 && (b.Start - DateTime.Now).TotalMinutes > PrevMin) return null;   // your hunt is still far away
+        if (PrevGapMin > 0 && (b.Start - n.End).TotalMinutes > PrevGapMin) return null;     // nobody right before you
         if (PrevOfflineOnly && Presence.IsOnline(MainName(n)) == true) return null;
         return n;
     }
@@ -197,6 +211,7 @@ class BookingsWindow : Form
         Neighbor n = ShowNext ? b.Next : null;
         if (n == null) return null;
         if (NextMin > 0 && (b.End - DateTime.Now).TotalMinutes > NextMin) return null;     // your hunt isn't about to finish yet
+        if (NextGapMin > 0 && (n.Start - b.End).TotalMinutes > NextGapMin) return null;     // the spawn is free after you for a while
         if (NextOnlineOnly && Presence.IsOnline(MainName(n)) != true) return null;
         return n;
     }
@@ -438,7 +453,7 @@ class BookingsWindow : Form
         {
             string w, s; bool a;
             Lines(b, now, out w, out s, out a);
-            sb.Append(b.Spawn).Append('|').Append(w).Append('|').Append(s).Append('|').Append(ExpLine(b)).Append(ShowPic ? "P" + PicCount(b) : "");
+            sb.Append(b.Spawn).Append('|').Append(w).Append('|').Append(s).Append('|').Append(ExpLine(b)).Append('|').Append(FreeLine(b)).Append(ShowPic ? "P" + PicCount(b) : "");
             foreach (Neighbor nb in new Neighbor[] { PrevOf(b), NextOf(b) })
             {
                 if (nb == null) continue;
@@ -468,6 +483,8 @@ class BookingsWindow : Form
                 w = Math.Max(w, tx + Math.Max(t, l) + pad);
                 string xl = ExpLine(b);
                 if (xl.Length > 0) w = Math.Max(w, tx + TextRenderer.MeasureText(g, xl, SmallFont, new Size(9999, 99), mf).Width + pad);
+                string fl = FreeLine(b);
+                if (fl.Length > 0) w = Math.Max(w, tx + TextRenderer.MeasureText(g, fl, SmallFont, new Size(9999, 99), mf).Width + pad);
                 foreach (Neighbor nb in new Neighbor[] { PrevOf(b), NextOf(b) })
                 {
                     if (nb == null) continue;
@@ -560,6 +577,13 @@ class BookingsWindow : Form
             if (xl.Length > 0)
             {
                 TextRenderer.DrawText(g, xl, SmallFont, new Rectangle(tx, ly, Math.Max(0, full - tx), lh), Color.FromArgb(150, 175, 215), nf | TextFormatFlags.EndEllipsis);
+                ly += lh;
+            }
+
+            string free = FreeLine(b);
+            if (free.Length > 0)
+            {
+                TextRenderer.DrawText(g, free, SmallFont, new Rectangle(tx, ly, Math.Max(0, full - tx), lh), Color.FromArgb(127, 209, 139), nf | TextFormatFlags.EndEllipsis);
                 ly += lh;
             }
 
