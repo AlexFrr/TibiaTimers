@@ -1254,6 +1254,31 @@ namespace TibiaTimers
                         "4.   Keep the Browser source above the Tibia capture in the Sources list.\n\n" +
                         "Now it sits exactly on top of the game. To check it, press the button below: all your timers show as blue preview boxes - in OBS too." +
                         (st.OverlayArea == "tibia" ? "" : "\nIf you resize the Tibia window later, nothing to do - the overlay covers your whole screen.")));
+                    f.Controls.Add(Note("Off by a few pixels? Nudge it (in pixels of your screen). About 30 px too low/high usually means you picked the wrong capture type above."));
+                    FlowLayoutPanel nr = Row();
+                    Label off = new Label();
+                    off.AutoSize = true; off.ForeColor = Theme.Text; off.Font = Theme.F(10f, FontStyle.Bold); off.Margin = new Padding(10, 8, 0, 0);
+                    Action showOff = () => off.Text = "x " + (st.OverlayDX >= 0 ? "+" : "") + st.OverlayDX + "   y " + (st.OverlayDY >= 0 ? "+" : "") + st.OverlayDY;
+                    foreach (string[] d in new string[][] { new[] { "\u2190", "-1", "0" }, new[] { "\u2192", "1", "0" }, new[] { "\u2191", "0", "-1" }, new[] { "\u2193", "0", "1" } })
+                    {
+                        int ddx = int.Parse(d[1]), ddy = int.Parse(d[2]);
+                        FlatBtn nb = new FlatBtn(d[0], false);
+                        nb.Click += (s, e) =>
+                        {
+                            int step = (Control.ModifierKeys & Keys.Shift) != 0 ? 10 : 2;
+                            st.OverlayDX += ddx * step; st.OverlayDY += ddy * step;
+                            app.settings.Save(); showOff();
+                        };
+                        nr.Controls.Add(nb);
+                    }
+                    FlatBtn zero = new FlatBtn("Reset", false);
+                    zero.Click += (s, e) => { st.OverlayDX = 0; st.OverlayDY = 0; app.settings.Save(); showOff(); };
+                    nr.Controls.Add(zero);
+                    showOff();
+                    nr.Controls.Add(off);
+                    f.Controls.Add(nr);
+                    f.Controls.Add(Note("Each click moves 2 px, with Shift 10 px. OBS scaling it down (e.g. to 1920x1080) is fine."));
+
                     FlatBtn test = new FlatBtn(app.moveMode ? "Done - hide the preview boxes" : "Show preview boxes to line it up", app.moveMode);
                     test.Click += (s, e) => { app.ToggleMove(); RefreshPage(); };
                     f.Controls.Add(test);

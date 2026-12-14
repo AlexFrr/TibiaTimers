@@ -220,7 +220,9 @@ using System.Windows.Forms;
     class OverlayServer
     {
         public int Port;
-        public Func<byte[]> Frame;          // PNG of the current overlay
+        public Func<byte[]> Frame;          // PNG of the current overlay (one big picture)
+        public Func<string> State;          // or: JSON list of small boxes ...
+        public Func<string, byte[]> Box;    // ... and the PNG of one box
         public string Title = "Overlay";
         public volatile string Status = "Off";
         TcpListener listener;
@@ -283,7 +285,21 @@ using System.Windows.Forms;
                     string first = req.ToString().Split('\n')[0];
                     string[] parts = first.Split(' ');
                     string path = parts.Length > 1 ? parts[1] : "/";
-                    if (path.StartsWith("/frame"))
+                    if (path.StartsWith("/state") && State != null)
+                    {
+                        string js = null;
+                        try { js = State(); } catch { }
+                        Write(ns, "200 OK", "application/json", Encoding.UTF8.GetBytes(js ?? "{\"w\":0,\"h\":0,\"boxes\":[]}"));
+                    }
+                    else if (path.StartsWith("/box/") && Box != null)
+                    {
+                        string k = path.Substring(5);
+                        int q = k.IndexOf('/'); if (q >= 0) k = k.Substring(0, q);
+                        byte[] png = null;
+                        try { png = Box(Uri.UnescapeDataString(k)); } catch { }
+                        Write(ns, "200 OK", "image/png", png ?? Empty());
+                    }
+                    else if (path.StartsWith("/frame"))
                     {
                         byte[] png = null;
                         try { png = Frame != null ? Frame() : null; } catch { }
@@ -325,6 +341,7 @@ using System.Windows.Forms;
         // the page OBS shows: the overlay picture, refreshed about 10 times a second, stretched to the source size
         string Page()
         {
+            if (State != null) return BoxPage();
             return "<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + Title + "</title><style>" +
                    "html,body{margin:0;padding:0;background:transparent;overflow:hidden;width:100%;height:100%}" +
                    "img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain}</style></head><body>" +
@@ -333,6 +350,28 @@ using System.Windows.Forms;
                    "function next(){fetch('/frame?'+Date.now(),{cache:'no-store'}).then(function(r){return r.blob();})" +
                    ".then(function(b){var u=URL.createObjectURL(b);img.onload=function(){if(last)URL.revokeObjectURL(last);last=u;setTimeout(next,90);};img.src=u;})" +
                    ".catch(function(){setTimeout(next,1000);});}next();" +
+                   "</script></body></html>";
+        }
+
+        // boxes page: only the small timer boxes are sent, and only when they change - no lag
+        string BoxPage()
+        {
+            return "<!DOCTYPE html><html><head><meta charset='utf-8'><title>" + Title + "</title><style>" +
+                   "html,body{margin:0;padding:0;background:transparent;overflow:hidden;width:100%;height:100%}" +
+                   "#r{position:absolute;left:0;top:0;transform-origin:0 0}#r img{position:absolute;image-rendering:auto}</style></head><body>" +
+                   "<div id='r'></div><script>" +
+                   "var root=document.getElementById('r'),imgs={};" +
+                   "function apply(st){" +
+                   " if(st.w>0&&st.h>0){var s=Math.min(window.innerWidth/st.w,window.innerHeight/st.h);" +
+                   "  root.style.width=st.w+'px';root.style.height=st.h+'px';root.style.transform='scale('+s+')';}" +
+                   " var seen={};" +
+                   " for(var i=0;i<st.boxes.length;i++){var b=st.boxes[i];seen[b.k]=1;var im=imgs[b.k];" +
+                   "  if(!im){im=document.createElement('img');root.appendChild(im);imgs[b.k]=im;}" +
+                   "  var src='/box/'+encodeURIComponent(b.k)+'/'+b.v+'.png';if(im.getAttribute('src')!==src)im.setAttribute('src',src);" +
+                   "  im.style.left=b.x+'px';im.style.top=b.y+'px';im.style.width=b.w+'px';im.style.height=b.h+'px';}" +
+                   " for(var k in imgs){if(!seen[k]){root.removeChild(imgs[k]);delete imgs[k];}}}" +
+                   "function tick(){fetch('/state?'+Date.now(),{cache:'no-store'}).then(function(r){return r.json();})" +
+                   ".then(function(st){apply(st);setTimeout(tick,100);}).catch(function(){setTimeout(tick,1000);});}tick();" +
                    "</script></body></html>";
         }
 

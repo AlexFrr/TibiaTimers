@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.15.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.15.4.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.15.4",
+                "Smoother, bug fixes." },
             new string[] { "1.15.3",
                 "Bug fixes." },
             new string[] { "1.15.2",
@@ -628,7 +630,8 @@ namespace TibiaTimers
         public int BadgeX = 8, BadgeY = 8;       // relative to Tibia's game area
         public bool OverlayOn = false;           // Browser Source page for OBS
         public int OverlayPort = 47811;
-        public string OverlayArea = "screen";    // screen = the whole monitor Tibia is on | tibia = only Tibia's game area
+        public string OverlayArea = "screen";
+        public int OverlayDX = 0, OverlayDY = 0;   // nudge, in pixels    // screen = the whole monitor Tibia is on | tibia = only Tibia's game area
         public bool CopiesFixed = false; // v1.14.0 copied the setup onto every new character - asked once which keep it
 
         // the profile this character uses: its link, else a profile with the same name
@@ -794,6 +797,8 @@ namespace TibiaTimers
                         else if (key == "BadgeX") { int n; if (int.TryParse(val.Trim(), out n)) s.BadgeX = n; }
                         else if (key == "BadgeY") { int n; if (int.TryParse(val.Trim(), out n)) s.BadgeY = n; }
                         else if (key == "OverlayOn") s.OverlayOn = val.Trim() == "1";
+                        else if (key == "OverlayDX") { int n; if (int.TryParse(val.Trim(), out n)) s.OverlayDX = n; }
+                        else if (key == "OverlayDY") { int n; if (int.TryParse(val.Trim(), out n)) s.OverlayDY = n; }
                         else if (key == "OverlayArea") s.OverlayArea = val.Trim() == "tibia" ? "tibia" : "screen";
                         else if (key == "OverlayPort") { int n; if (int.TryParse(val.Trim(), out n) && n > 1024 && n < 65536) s.OverlayPort = n; }
                         else if (key == "Volume") { int n; if (int.TryParse(val.Trim(), out n)) s.Volume = Math.Max(0, Math.Min(100, n)); }
@@ -853,6 +858,8 @@ namespace TibiaTimers
                 lines.Add("BadgeY=" + BadgeY);
                 lines.Add("OverlayOn=" + (OverlayOn ? "1" : "0"));
                 lines.Add("OverlayArea=" + OverlayArea);
+                lines.Add("OverlayDX=" + OverlayDX);
+                lines.Add("OverlayDY=" + OverlayDY);
                 lines.Add("OverlayPort=" + OverlayPort);
                 lines.Add("Style=" + Style);
                 lines.Add("BoxOpacity=" + BoxOpacity);
@@ -1613,6 +1620,7 @@ namespace TibiaTimers
         readonly Bitmap icon;
         Font font;
         int lastPainted = -1;
+        public int PaintKey { get { return lastPainted; } } // changes whenever the box looks different
 
         static readonly Color Gold = Color.FromArgb(232, 178, 54);
         static readonly Color Orange = Color.FromArgb(240, 130, 40);
@@ -4501,7 +4509,9 @@ namespace TibiaTimers
                 if (overlay.Running && overlay.Port != settings.OverlayPort) overlay.Stop();
                 overlay.Port = settings.OverlayPort;
                 overlay.Title = "TibiaTimers overlay";
-                overlay.Frame = RenderFrameSafe;
+                overlay.Frame = null;
+                overlay.State = OverlayStateSafe;
+                overlay.Box = k => { byte[] b; lock (boxPng) return boxPng.TryGetValue(k, out b) ? b : null; };
                 overlay.Start();
             }
             else overlay.Stop();
@@ -4542,6 +4552,87 @@ namespace TibiaTimers
             if (test) show = true;
             if (!badge.Busy) badge.SetClickThrough(!grab);
             badge.Place(new Point(client.X + settings.BadgeX, client.Y + settings.BadgeY), show && !client.IsEmpty);
+        }
+
+        // ---- OBS overlay: a list of the visible boxes; each box's picture is only made again when it changed ----
+        readonly Dictionary<string, byte[]> boxPng = new Dictionary<string, byte[]>();
+        readonly Dictionary<string, string> boxVer = new Dictionary<string, string>();
+
+        string OverlayStateSafe()
+        {
+            string js = null;
+            try { invoker.Invoke((Action)(() => js = OverlayState())); } catch { }
+            return js;
+        }
+
+        string OverlayState()
+        {
+            Rectangle c = OverlayRect();
+            if (c.IsEmpty) return "{\"w\":0,\"h\":0,\"boxes\":[]}";
+            int dx = settings.OverlayDX, dy = settings.OverlayDY;
+            StringBuilder sb = new StringBuilder();
+            sb.Append("{\"w\":").Append(c.Width).Append(",\"h\":").Append(c.Height).Append(",\"boxes\":[");
+            HashSet<string> alive = new HashSet<string>();
+            bool first = true;
+            int op = Math.Max(10, Math.Min(100, Look.Opacity));
+            foreach (TimerWindow w in AllWindows())
+            {
+                if (w.IsDisposed || !w.Visible || w.Width <= 0 || w.Height <= 0) continue;
+                string k = "w" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(w);
+                string v = w.PaintKey + "_" + w.Width + "x" + w.Height + "_" + op + "_" + Look.Style + Look.IconShape + Look.DrainRight;
+                AddBox(sb, ref first, alive, k, v, w.Left - c.X + dx, w.Top - c.Y + dy, w.Width, w.Height, g => w.PaintTo(g), op);
+            }
+            if (badge != null && !badge.IsDisposed && badge.Visible)
+            {
+                StatusBadge bd = badge;
+                bool blink = (DateTime.UtcNow.Millisecond / 500) == 0;
+                string v = bd.Live + bd.LiveTime + bd.Rec + bd.RecPaused + bd.RecTime + blink + bd.Width + "x" + bd.Height;
+                AddBox(sb, ref first, alive, "badge", v, bd.Left - c.X + dx, bd.Top - c.Y + dy, bd.Width, bd.Height,
+                       g => StatusBadge.Draw(g, bd.Width, bd.Height, bd.Live, bd.LiveTime, bd.Rec, bd.RecPaused, bd.RecTime), 100);
+            }
+            sb.Append("]}");
+            lock (boxPng)
+                foreach (string k in new List<string>(boxPng.Keys))
+                    if (!alive.Contains(k)) { boxPng.Remove(k); boxVer.Remove(k); }
+            return sb.ToString();
+        }
+
+        void AddBox(StringBuilder sb, ref bool first, HashSet<string> alive, string k, string v, int x, int y, int w, int h, Action<Graphics> paint, int opacity)
+        {
+            alive.Add(k);
+            string have;
+            bool fresh;
+            lock (boxPng) fresh = !boxVer.TryGetValue(k, out have) || have != v;
+            if (fresh)
+            {
+                using (Bitmap b = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                {
+                    using (Graphics g = Graphics.FromImage(b)) paint(g);
+                    if (opacity < 100)
+                        using (Bitmap o = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                        {
+                            using (Graphics og = Graphics.FromImage(o))
+                            using (System.Drawing.Imaging.ImageAttributes ia = new System.Drawing.Imaging.ImageAttributes())
+                            {
+                                System.Drawing.Imaging.ColorMatrix cm = new System.Drawing.Imaging.ColorMatrix();
+                                cm.Matrix33 = opacity / 100f;
+                                ia.SetColorMatrix(cm);
+                                og.DrawImage(b, new Rectangle(0, 0, w, h), 0, 0, w, h, GraphicsUnit.Pixel, ia);
+                            }
+                            byte[] po = OverlayServer.Png(o);
+                            lock (boxPng) { boxPng[k] = po; boxVer[k] = v; }
+                        }
+                    else
+                    {
+                        byte[] pb = OverlayServer.Png(b);
+                        lock (boxPng) { boxPng[k] = pb; boxVer[k] = v; }
+                    }
+                }
+            }
+            if (!first) sb.Append(',');
+            first = false;
+            sb.Append("{\"k\":\"").Append(k).Append("\",\"v\":\"").Append(Math.Abs(v.GetHashCode())).Append("\",\"x\":").Append(x)
+              .Append(",\"y\":").Append(y).Append(",\"w\":").Append(w).Append(",\"h\":").Append(h).Append('}');
         }
 
         // picture of everything TibiaTimers shows on top of Tibia, transparent around it (for the OBS Browser Source)
