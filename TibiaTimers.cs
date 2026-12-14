@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.19.7.0")]
+[assembly: System.Reflection.AssemblyVersion("1.19.8.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.19.8",
+                "Music: the card disappears while the music is paused (can be switched back on in Music)." },
             new string[] { "1.19.7",
                 "Music: the card keeps exactly the same size for every song - long titles use two lines and get a smaller font when needed." },
             new string[] { "1.19.6",
@@ -736,7 +738,7 @@ namespace TibiaTimers
         public bool BookFreeAfter = true;         // "Free after you until 08:15"
         public bool MusicOn = false;              // "now playing" card (Spotify)
         public bool MusicOnlySpotify = true;      // false: any player Windows knows about (browser, ...)
-        public bool MusicHidePaused = false;      // hide the card while paused
+        public bool MusicHidePaused = true;       // hide the card while paused
         public bool MusicElapsed = true;          // time played  "1:23"
         public bool MusicLeft = true;             // time left    "-2:22"
         public bool MusicLength = false;          // song length  "/ 3:45"
@@ -923,7 +925,7 @@ namespace TibiaTimers
                         else if (key == "BookPrevGapMin") { int n; if (int.TryParse(val.Trim(), out n) && n > 0) s.BookPrevGapMin = Math.Min(1440, n); }
                         else if (key == "BookNextGapMin") { int n; if (int.TryParse(val.Trim(), out n) && n > 0) s.BookNextGapMin = Math.Min(1440, n); }
                         else if (key == "MusicOnlySpotify") s.MusicOnlySpotify = val.Trim() == "1";
-                        else if (key == "MusicHidePaused") s.MusicHidePaused = val.Trim() == "1";
+                        else if (key == "MusicHidePaused2") s.MusicHidePaused = val.Trim() == "1";   // "2": hidden by default from 1.19.8 on
                         else if (key == "MusicElapsed") s.MusicElapsed = val.Trim() == "1";
                         else if (key == "MusicLeft") s.MusicLeft = val.Trim() == "1";
                         else if (key == "MusicLength") s.MusicLength = val.Trim() == "1";
@@ -1034,7 +1036,7 @@ namespace TibiaTimers
                 lines.Add("BookPrevGapMin=" + BookPrevGapMin);
                 lines.Add("BookNextGapMin=" + BookNextGapMin);
                 lines.Add("MusicOnlySpotify=" + (MusicOnlySpotify ? "1" : "0"));
-                lines.Add("MusicHidePaused=" + (MusicHidePaused ? "1" : "0"));
+                lines.Add("MusicHidePaused2=" + (MusicHidePaused ? "1" : "0"));
                 lines.Add("MusicElapsed=" + (MusicElapsed ? "1" : "0"));
                 lines.Add("MusicLeft=" + (MusicLeft ? "1" : "0"));
                 lines.Add("MusicLength=" + (MusicLength ? "1" : "0"));
