@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.17.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.17.5.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.17.5",
+                "Booked spawns: shorter 'Before:' / 'After:' lines - just the name (level + vocation), and 'last online 18:20' underneath." },
             new string[] { "1.17.4",
                 "Small improvements." },
             new string[] { "1.17.3",

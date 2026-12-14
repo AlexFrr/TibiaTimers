@@ -169,14 +169,14 @@ class BookingsWindow : Form
 
     int Lines(Neighbor n) { return n == null ? 0 : 1 + (NoteOf(n).Length > 0 ? 1 : 0); }
     int Extra(BookingInfo b) { return (ShowPrev ? Lines(b.Prev) : 0) + (ShowNext ? Lines(b.Next) : 0); }
-    static string NoteOf(Neighbor n) { return Presence.Note(n.Who.Split('/')[0].Trim()); }
+    static string NoteOf(Neighbor n) { return Presence.ShortNote(n.Who.Split('/')[0].Trim()); }
     int Height(BookingInfo b) { return CardH + Extra(b) * LineH + (Extra(b) > 0 ? 4 : 0); }
 
     // "Before  Name (712 EK)  16:00 - 18:25  last online ..." pieces: text + colour
     List<KeyValuePair<string, Color>> NeighborLine(string label, Neighbor n)
     {
         List<KeyValuePair<string, Color>> l = new List<KeyValuePair<string, Color>>();
-        l.Add(new KeyValuePair<string, Color>(label + "  ", Color.FromArgb(120, 120, 130)));
+        l.Add(new KeyValuePair<string, Color>(label + ": ", Color.FromArgb(120, 120, 130)));
         string[] names = n.Who.Split('/');
         for (int i = 0; i < names.Length; i++)
         {
@@ -193,7 +193,6 @@ class BookingsWindow : Form
                 if (tag.Length > 0) l.Add(new KeyValuePair<string, Color>(" (" + tag + ")", Presence.VocColor(vs)));
             }
         }
-        l.Add(new KeyValuePair<string, Color>("   " + Hm(n.Start) + " \u2013 " + Hm(n.End), Color.FromArgb(150, 150, 160)));
         return l;
     }
 
@@ -338,7 +337,7 @@ class BookingsWindow : Form
                     w = Math.Max(w, textX + lw + 12);
                     string nt = NoteOf(nb);
                     if (nt.Length > 0)
-                        w = Math.Max(w, textX + TextRenderer.MeasureText(g, "Before  " + nt, SmallFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + 12);
+                        w = Math.Max(w, textX + TextRenderer.MeasureText(g, nt, SmallFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width + 12);
                 }
             }
         int h = 0;
@@ -431,8 +430,8 @@ class BookingsWindow : Form
                 string note = NoteOf(nb);
                 if (note.Length > 0)
                 {
-                    // "last online ..." on its own line, under the name
-                    int indent = TextRenderer.MeasureText(g, (nb == b.Prev ? "Before" : "After") + "  ", SmallFont, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+                    // "last online 18:20" on its own line, under "After:"
+                    int indent = 0;
                     TextRenderer.DrawText(g, note, SmallFont, new Rectangle(textX + indent, ly, Math.Max(0, w - 6 - textX - indent), lh), Color.FromArgb(120, 120, 130),
                         TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
                     ly += lh;

@@ -194,6 +194,26 @@ static class Presence
         return h / 24 + " days ago";
     }
 
+    // short: "online" / "last online 17:20" (another day: "last online 13.12. 17:20") / "" when not known
+    public static string ShortNote(string name)
+    {
+        bool? on = IsOnline(name);
+        if (on == null) return "";
+        if (on.Value) return "online";
+        long s;
+        bool has;
+        lock (gate) has = seen.TryGetValue(Key(name), out s);
+        if (has)
+        {
+            DateTime t = DateTimeOffset.FromUnixTimeMilliseconds(s).LocalDateTime;
+            return "last online " + (t.Date == DateTime.Now.Date ? t.ToString("HH:mm") : t.ToString("dd.MM. HH:mm"));
+        }
+        DateTime sn;
+        lock (gate) sn = since;
+        if (sn != DateTime.MinValue) return "not online since " + sn.ToLocalTime().ToString("HH:mm");
+        return "";
+    }
+
     // "online" / "last online 17:20 (1 h 28 min ago)" / "" when not known
     public static string Note(string name)
     {
