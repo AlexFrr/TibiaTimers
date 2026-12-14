@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.18.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.18.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.18.2",
+                "Booked spawns: the line under \"After:\" shows level and vocation (\"650 Elite Knight\") when they're online, and level, vocation and last online time when they're not.",
+                "Booked spawns: cards are wide enough again - names and vocations aren't cut off any more." },
             new string[] { "1.18.1",
                 "Booked spawns: creature pictures are found for more spawns (e.g. Norcferatu West), prison keys left out." },
             new string[] { "1.18.0",

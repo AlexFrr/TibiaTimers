@@ -175,7 +175,7 @@ class BookingsWindow : Form
     float startScale;
     int startY;
 
-    int Lines(Neighbor n) { return n == null ? 0 : 1 + (NoteOf(n).Length > 0 ? 1 : 0); }
+    int Lines(Neighbor n) { return n == null ? 0 : 1 + (InfoLine(n).Count > 0 ? 1 : 0); }
     int Extra(BookingInfo b) { return (ShowPrev ? Lines(b.Prev) : 0) + (ShowNext ? Lines(b.Next) : 0) + (ExpLine(b).Length > 0 ? 1 : 0); }
 
     // "Exp here: 14.0kk  3.1kk/h  (30 days)"
@@ -201,28 +201,84 @@ class BookingsWindow : Form
     }
 
     // "Before  Name (712 EK)  16:00 - 18:25  last online ..." pieces: text + colour
-    List<KeyValuePair<string, Color>> NeighborLine(string label, Neighbor n)
+    class Seg { public string T; public Color C; public bool Bold; public string Copy; public Seg(string t, Color c, bool bold, string copy) { T = t; C = c; Bold = bold; Copy = copy; } }
+    static readonly Color Grey = Color.FromArgb(120, 120, 130);
+
+    // first line: "After: Superego Thora" (name green online / red offline)
+    List<Seg> NeighborLine(string label, Neighbor n)
     {
-        List<KeyValuePair<string, Color>> l = new List<KeyValuePair<string, Color>>();
-        l.Add(new KeyValuePair<string, Color>(label + ": ", Color.FromArgb(120, 120, 130)));
-        string[] names = n.Who.Split('/');
-        for (int i = 0; i < names.Length; i++)
+        List<Seg> l = new List<Seg>();
+        l.Add(new Seg(label + ": ", Grey, false, null));
+        bool first = true;
+        foreach (string raw in n.Who.Split('/'))
         {
-            string nm = names[i].Trim();
+            string nm = raw.Trim();
             if (nm.Length == 0) continue;
-            if (i > 0) l.Add(new KeyValuePair<string, Color>(" / ", Color.FromArgb(120, 120, 130)));
-            l.Add(new KeyValuePair<string, Color>(nm, Presence.StatusColor(nm)));
-            string[] inf = Presence.Info(nm);
-            if (inf != null)
-            {
-                string vs = Presence.VocShort(inf[1]);
-                string lv = inf[0] == "0" ? "" : inf[0];
-                string tag = (lv + (vs.Length > 0 ? " " + vs : "")).Trim();
-                if (tag.Length > 0) l.Add(new KeyValuePair<string, Color>(" (" + tag + ")", Presence.VocColor(vs)));
-            }
+            if (!first) l.Add(new Seg(" / ", Grey, false, null));
+            l.Add(new Seg(nm, Presence.StatusColor(nm), true, nm));
+            first = false;
         }
         return l;
     }
+
+    // second line: online -> "650 Elite Knight"; offline -> "650 EK  last online 16:57"
+    List<Seg> InfoLine(Neighbor n)
+    {
+        List<Seg> l = new List<Seg>();
+        string[] names = n.Who.Split('/');
+        bool solo = names.Length == 1;
+        bool first = true;
+        foreach (string raw in names)
+        {
+            string nm = raw.Trim();
+            if (nm.Length == 0) continue;
+            string[] inf = Presence.Info(nm);
+            if (inf == null) continue;
+            string lv = inf[0] == "0" ? "" : inf[0];
+            string vs = Presence.VocShort(inf[1]);
+            bool? on = Presence.IsOnline(nm);
+            string voc = solo && on == true && !string.IsNullOrEmpty(inf[1]) ? inf[1] : vs;
+            string tag = (lv + (voc.Length > 0 ? " " + voc : "")).Trim();
+            if (tag.Length == 0) continue;
+            if (!first) l.Add(new Seg(" / ", Grey, false, null));
+            l.Add(new Seg(tag, Presence.VocColor(vs), false, null));
+            first = false;
+        }
+        string main = names[0].Trim();
+        if (Presence.IsOnline(main) != true)
+        {
+            string note = Presence.ShortNote(main);
+            if (note.Length > 0) l.Add(new Seg((l.Count > 0 ? "  " : "") + note, Grey, false, null));
+        }
+        return l;
+    }
+
+    Font SegFont(Seg sg) { return sg.Bold ? SmallBold : SmallFont; }
+
+    int SegWidth(Graphics g, List<Seg> l)
+    {
+        int w = 0;
+        foreach (Seg sg in l) w += TextRenderer.MeasureText(g, sg.T, SegFont(sg), new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+        return w;
+    }
+
+    // draws the pieces from x, cut with "..." at 'right'; names are remembered for Ctrl + right click
+    void DrawSegs(Graphics g, List<Seg> l, int x, int y, int h, int right)
+    {
+        TextFormatFlags nf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        foreach (Seg sg in l)
+        {
+            Font f = SegFont(sg);
+            Size sz = TextRenderer.MeasureText(g, sg.T, f, new Size(9999, 99), nf);
+            int ww = Math.Min(sz.Width, Math.Max(0, right - x));
+            if (sg.Copy != null) hits.Add(new KeyValuePair<Rectangle, string>(new Rectangle(x, y, ww, h), sg.Copy));
+            if (x + sz.Width > right) { TextRenderer.DrawText(g, sg.T, f, new Rectangle(x, y, Math.Max(0, right - x), h), sg.C, nf | TextFormatFlags.EndEllipsis); break; }
+            TextRenderer.DrawText(g, sg.T, f, new Point(x, y), sg.C, nf);
+            x += sz.Width;
+        }
+    }
+
+    readonly List<KeyValuePair<Rectangle, string>> hits = new List<KeyValuePair<Rectangle, string>>();   // what Ctrl + right click copies
 
     public BookingsWindow()
     {
@@ -336,8 +392,13 @@ class BookingsWindow : Form
             string w, s; bool a;
             Lines(b, now, out w, out s, out a);
             sb.Append(b.Spawn).Append('|').Append(w).Append('|').Append(s).Append('|').Append(ExpLine(b)).Append(ShowPic ? "P" + PicCount(b) : "");
-            if (ShowPrev && b.Prev != null) { foreach (var piece in NeighborLine("Before", b.Prev)) sb.Append(piece.Key).Append(piece.Value.ToArgb()); sb.Append(NoteOf(b.Prev)); }
-            if (ShowNext && b.Next != null) { foreach (var piece in NeighborLine("After", b.Next)) sb.Append(piece.Key).Append(piece.Value.ToArgb()); sb.Append(NoteOf(b.Next)); }
+            foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
+            {
+                if (nb == null) continue;
+                foreach (Seg sg in NeighborLine("x", nb)) sb.Append(sg.T).Append(sg.C.ToArgb());
+                sb.Append('/');
+                foreach (Seg sg in InfoLine(nb)) sb.Append(sg.T).Append(sg.C.ToArgb());
+            }
             sb.Append(FlashOn(b, now) ? "F" : "").Append('\n');
         }
         return sb.ToString();
@@ -363,12 +424,8 @@ class BookingsWindow : Form
                 foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
                 {
                     if (nb == null) continue;
-                    int lw = 0;
-                    foreach (var piece in NeighborLine(nb == b.Prev ? "Before" : "After", nb))
-                        lw += TextRenderer.MeasureText(g, piece.Key, SmallFont, new Size(9999, 99), mf).Width;
-                    w = Math.Max(w, tx + lw + pad);
-                    string nt = NoteOf(nb);
-                    if (nt.Length > 0) w = Math.Max(w, tx + TextRenderer.MeasureText(g, nt, SmallFont, new Size(9999, 99), mf).Width + pad);
+                    w = Math.Max(w, tx + SegWidth(g, NeighborLine(nb == b.Prev ? "Before" : "After", nb)) + pad + 2);
+                    w = Math.Max(w, tx + SegWidth(g, InfoLine(nb)) + pad + 2);
                 }
             }
         int h = 0;
@@ -419,6 +476,7 @@ class BookingsWindow : Form
         DateTime now = DateTime.Now;
         int y = 0, w = ClientSize.Width;
         int tx = TextX;
+        hits.Clear();
         foreach (BookingInfo b in Items)
         {
             int ch = Height(b);
@@ -431,6 +489,8 @@ class BookingsWindow : Form
 
             // pictures on the left: the spawn's creatures under each other, as many as fit (else the spawn's own picture)
             if (ShowPic) PaintPics(g, b, y, ch);
+            hits.Add(new KeyValuePair<Rectangle, string>(new Rectangle(0, y, Math.Max(1, tx), ch), b.Spawn));                  // the pictures
+            hits.Add(new KeyValuePair<Rectangle, string>(new Rectangle(tx, y + pad, Math.Max(1, w - tx), titleH), b.Spawn));     // the spawn name
 
             int cardH = CardH;
             int full = w - pad;
@@ -460,25 +520,10 @@ class BookingsWindow : Form
             foreach (Neighbor nb in new Neighbor[] { ShowPrev ? b.Prev : null, ShowNext ? b.Next : null })
             {
                 if (nb == null) continue;
-                int lx = tx;
-                bool firstName = true;
-                foreach (var piece in NeighborLine(nb == b.Prev ? "Before" : "After", nb))
-                {
-                    bool isName = piece.Value != Color.FromArgb(120, 120, 130) && piece.Value != Color.FromArgb(150, 150, 160) && firstName && !piece.Key.StartsWith(" (");
-                    Font pf = isName ? SmallBold : SmallFont;
-                    Size sz = TextRenderer.MeasureText(g, piece.Key, pf, new Size(9999, 99), nf);
-                    if (lx + sz.Width > full) { TextRenderer.DrawText(g, piece.Key, pf, new Rectangle(lx, ly, Math.Max(0, full - lx), lh), piece.Value, nf | TextFormatFlags.EndEllipsis); break; }
-                    TextRenderer.DrawText(g, piece.Key, pf, new Point(lx, ly), piece.Value, nf);
-                    lx += sz.Width;
-                }
+                DrawSegs(g, NeighborLine(nb == b.Prev ? "Before" : "After", nb), tx, ly, lh, full);
                 ly += lh;
-                string note = NoteOf(nb);
-                if (note.Length > 0)
-                {
-                    // "last online 18:20" on its own line, under "After:"
-                    TextRenderer.DrawText(g, note, SmallFont, new Rectangle(tx, ly, Math.Max(0, full - tx), lh), Color.FromArgb(120, 120, 130), nf | TextFormatFlags.EndEllipsis);
-                    ly += lh;
-                }
+                List<Seg> info = InfoLine(nb);
+                if (info.Count > 0) { DrawSegs(g, info, tx, ly, lh, full); ly += lh; }
             }
             y += ch + Gap;
         }
@@ -542,6 +587,16 @@ class BookingsWindow : Form
     protected override void OnMouseDown(MouseEventArgs e)
     {
         base.OnMouseDown(e);
+        if (!clickThrough && e.Button == MouseButtons.Right && (Control.ModifierKeys & Keys.Control) != 0)
+        {
+            for (int i = hits.Count - 1; i >= 0; i--)
+                if (hits[i].Key.Contains(e.Location))
+                {
+                    try { Clipboard.SetText(hits[i].Value); } catch { }
+                    break;
+                }
+            return;
+        }
         if (clickThrough || e.Button != MouseButtons.Left) return;
         dragging = true;
         resizing = (Control.ModifierKeys & Keys.Alt) != 0;
