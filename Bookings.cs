@@ -347,6 +347,7 @@ class BookingsWindow : Form
     }
 
     string lastSig = "";
+    DateTime topAt = DateTime.MinValue;
 
     bool FlashOn(BookingInfo b, DateTime now)
     {
@@ -360,13 +361,24 @@ class BookingsWindow : Form
         if (dragging) return;
         if (!visible || Items.Count == 0) { if (Visible) Hide(); return; }
         DateTime now = DateTime.Now;
-        string sig = Signature(now);
-        Size s = Needed(now);
-        if (Size != s) { Size = s; Version++; Invalidate(); }
-        if (sig != lastSig) { lastSig = sig; Version++; Invalidate(); }
-        if (!Visible) Show();
+        string sig = Signature(now) + Scale;
+        if (sig != lastSig)
+        {
+            // only when something changed: measure + redraw
+            lastSig = sig;
+            Size s = Needed(now);
+            if (Size != s) Size = s;
+            Version++;
+            Invalidate();
+        }
+        bool fresh = !Visible;
+        if (fresh) Show();
         if (Location != p) Location = p;
-        SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+        if (fresh || (DateTime.UtcNow - topAt).TotalMilliseconds > 1000)
+        {
+            topAt = DateTime.UtcNow;
+            SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+        }
     }
 
     public void PaintTo(Graphics g)

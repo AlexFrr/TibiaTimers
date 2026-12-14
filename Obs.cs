@@ -494,6 +494,8 @@ using System.Windows.Forms;
         public Action<Point> Dropped;   // new top-left, screen coordinates
         bool clickThrough = true, dragging;
         Point grab;
+        string lastLook = "";
+        DateTime topAt = DateTime.MinValue;
 
         const int GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOPMOST = 0x8, WS_EX_LAYERED = 0x80000;
         [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int idx);
@@ -558,12 +560,23 @@ using System.Windows.Forms;
         {
             if (dragging) return;
             if (!visible) { if (Visible) Hide(); return; }
-            Size s = Needed();
-            if (Size != s) { Size = s; Invalidate(); }
-            if (!Visible) Show();
+            string look = Live + LiveTime + Rec + RecPaused + RecTime + ((DateTime.UtcNow.Millisecond / 500) == 0);
+            if (look != lastLook)
+            {
+                // only redraw when the text or the blink changed
+                lastLook = look;
+                Size s = Needed();
+                if (Size != s) Size = s;
+                Invalidate();
+            }
+            bool fresh = !Visible;
+            if (fresh) Show();
             if (Location != p) Location = p;
-            SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // keep on top, no move/size/activate
-            Invalidate();
+            if (fresh || (DateTime.UtcNow - topAt).TotalMilliseconds > 1000)
+            {
+                topAt = DateTime.UtcNow;
+                SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // keep on top, no move/size/activate
+            }
         }
 
         public static void Draw(Graphics g, int w, int h, bool live, string liveTime, bool rec, bool recPaused, string recTime)

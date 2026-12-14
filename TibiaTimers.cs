@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.17.6.0")]
+[assembly: System.Reflection.AssemblyVersion("1.17.7.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.17.7",
+                "Smoother: the booked-spawn cards are only updated when something changes (they were redrawn ~66 times a second)." },
             new string[] { "1.17.6",
                 "Booked spawns: optional blink and / or sound when the person before or after you logs in or out (Bookings page > Alerts)." },
             new string[] { "1.17.5",
@@ -4856,6 +4858,9 @@ namespace TibiaTimers
             if (bookWin != null && !bookWin.IsDisposed) { bookWin.Scale = settings.BookScale; bookWin.Version++; bookWin.Invalidate(); }
         }
 
+        DateTime bookUpdAt = DateTime.MinValue;
+        bool bookLastShow, bookLastGrab;
+
         void UpdateBookings(Rectangle client, bool show, bool grab)
         {
             if (!settings.BookingsOn)
@@ -4863,6 +4868,11 @@ namespace TibiaTimers
                 if (bookWin != null && !bookWin.IsDisposed && bookWin.Visible) bookWin.Hide();
                 return;
             }
+            // 5 times a second is plenty (right away when Tibia gets / loses focus or Ctrl / Alt is pressed)
+            if ((DateTime.UtcNow - bookUpdAt).TotalMilliseconds < 200 && show == bookLastShow && grab == bookLastGrab) return;
+            bookUpdAt = DateTime.UtcNow;
+            bookLastShow = show;
+            bookLastGrab = grab;
             RefreshBookings(false);
             DateTime now = DateTime.Now;
             if (settings.BookPrev || settings.BookNext) PollPresence();
