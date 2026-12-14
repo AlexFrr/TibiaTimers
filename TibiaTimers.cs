@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.15.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.15.6.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.15.6",
+                "Bug fixes." },
             new string[] { "1.15.5",
                 "Bug fixes." },
             new string[] { "1.15.4",
