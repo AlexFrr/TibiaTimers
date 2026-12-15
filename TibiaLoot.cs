@@ -163,6 +163,13 @@ static class TibiaLoot
     }
 
     // same rule as Tibia Bestiary: one of the names in "A/B/C" is the character (small typos allowed for long names)
+    // any of your names (after a name change TibiaLoot still has bookings under the old one)
+    public static bool IsMine(string who, IEnumerable<string> names)
+    {
+        foreach (string n in names) if (IsMine(who, n)) return true;
+        return false;
+    }
+
     public static bool IsMine(string who, string character)
     {
         string c = (character ?? "").Trim().ToLowerInvariant();

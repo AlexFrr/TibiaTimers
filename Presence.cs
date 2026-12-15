@@ -102,6 +102,27 @@ static class Presence
         }
     }
 
+    // the names this character had before (Tibia name changes); null if it couldn't be asked. Background thread only.
+    public static List<string> FormerNames(string name)
+    {
+        try
+        {
+            string body = TibiaLoot.GetApi("https://api.tibiadata.com/v4/character/" + Uri.EscapeDataString(name.Trim()));
+            object c = Get(Get(Json().DeserializeObject(body), "character"), "character");
+            if (c == null) return null;
+            List<string> l = new List<string>();
+            object f = Get(c, "former_names");
+            if (f is System.Collections.IEnumerable && !(f is string))
+                foreach (object x in (System.Collections.IEnumerable)f)
+                {
+                    string n = Convert.ToString(x).Trim();
+                    if (n.Length > 0 && !string.Equals(n, name.Trim(), StringComparison.OrdinalIgnoreCase)) l.Add(n);
+                }
+            return l;
+        }
+        catch { return null; }
+    }
+
     // a character's vocation, level and world (call from a background thread; cached for 6 hours)
     public static string[] Lookup(string name)
     {

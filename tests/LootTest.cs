@@ -54,6 +54,10 @@ static class LootTest
         }
         catch (Exception ex) { Console.WriteLine("SKIP tibialoot hunts (" + ex.Message + ")"); }
 
+        System.Collections.Generic.List<string> fn = Presence.FormerNames("Toza");
+        Console.WriteLine("former names of Toza: " + (fn == null ? "null" : string.Join(", ", fn.ToArray())));
+        if (fn == null || !fn.Contains("Last Goordito")) { Console.WriteLine("FAIL former names"); ok = false; }
+
         foreach (string sp in new string[] { "Norcferatu Fortress", "Norcferatu West", "Falcon Bastion -1", "Roshamuul Prison (Frazzlemaws)", "Asura Palace" })
             Console.WriteLine("creatures " + sp + ": " + string.Join(", ", HuntPlaces.Creatures(sp, null).ToArray()));
         if (HuntPlaces.Creatures("Norcferatu Fortress", null).Count == 0) { Console.WriteLine("FAIL huntplaces"); ok = false; }

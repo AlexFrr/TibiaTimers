@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.19.8.0")]
+[assembly: System.Reflection.AssemblyVersion("1.20.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.20.0",
+                "Name changes: when a character got renamed (e.g. Last Goordito -> Toza), it keeps its profile with all timers and settings - TibiaTimers sees the old name on tibia.com by itself.",
+                "Booked spawns: bookings and exp still made under the old name count for the renamed character." },
             new string[] { "1.19.8",
                 "Music: the card disappears while the music is paused (can be switched back on in Music)." },
             new string[] { "1.19.7",
@@ -703,6 +706,7 @@ namespace TibiaTimers
 
         public Dictionary<string, List<Dock>> DockProfiles = new Dictionary<string, List<Dock>>();
         public Dictionary<string, string> CharProfile = new Dictionary<string, string>(); // character (lower case) -> profile it uses
+        public Dictionary<string, List<string>> CharAliases = new Dictionary<string, List<string>>(); // character (lower case) -> its former names
         // OBS
         public bool ObsBadge = false;            // LIVE / REC badge on top of Tibia
         public int ObsPort = 4455;
@@ -757,6 +761,18 @@ namespace TibiaTimers
         public bool BookPeerFlash = false;        // blink when the person before / after you logs in or out
         public string BookPeerSound = "none";     // ... and / or a sound               // warning this many minutes before the end (0 = off)
         public bool CopiesFixed = false; // v1.14.0 copied the setup onto every new character - asked once which keep it
+
+        // this character's name and the names it had before
+        public List<string> NamesOf(string ch)
+        {
+            List<string> l = new List<string>();
+            if (string.IsNullOrEmpty(ch)) return l;
+            l.Add(ch);
+            List<string> al;
+            if (CharAliases.TryGetValue(ch.ToLowerInvariant(), out al))
+                foreach (string a in al) if (!l.Exists(x => string.Equals(x, a, StringComparison.OrdinalIgnoreCase))) l.Add(a);
+            return l;
+        }
 
         // the profile this character uses: its link, else a profile with the same name
         public string ProfileForChar(string ch)
@@ -910,6 +926,16 @@ namespace TibiaTimers
                         }
                         else if (key == "AutoProfile") s.AutoProfile = val.Trim() == "1";
                         else if (key == "CopiesFixed") s.CopiesFixed = val.Trim() == "1";
+                        else if (key == "CharAlias")
+                        {
+                            int t = val.IndexOf('\t');
+                            if (t > 0)
+                            {
+                                List<string> al = new List<string>();
+                                foreach (string a in val.Substring(t + 1).Split('|')) if (a.Trim().Length > 0) al.Add(a.Trim());
+                                s.CharAliases[val.Substring(0, t).Trim().ToLowerInvariant()] = al;
+                            }
+                        }
                         else if (key == "CharProfile")
                         {
                             int t = val.IndexOf('\t');
@@ -1025,6 +1051,7 @@ namespace TibiaTimers
                 lines.Add("AutoProfile=" + (AutoProfile ? "1" : "0"));
                 lines.Add("CopiesFixed=" + (CopiesFixed ? "1" : "0"));
                 foreach (KeyValuePair<string, string> kv in CharProfile) lines.Add("CharProfile=" + CleanName(kv.Key) + "\t" + CleanName(kv.Value));
+                foreach (KeyValuePair<string, List<string>> kv in CharAliases) lines.Add("CharAlias=" + CleanName(kv.Key) + "\t" + string.Join("|", kv.Value.ConvertAll(CleanName).ToArray()));
                 lines.Add("Volume=" + Volume);
                 lines.Add("BookingsOn=" + (BookingsOn ? "1" : "0"));
                 lines.Add("BookPrev=" + (BookPrev ? "1" : "0"));
@@ -3451,6 +3478,7 @@ namespace TibiaTimers
                 if (ch != lastCharacter)
                 {
                     lastCharacter = ch;
+                    if (ch != null) CheckRename(ch);
                     if (ch != null)
                     {
                         string pn = settings.ProfileForChar(ch);
@@ -4015,6 +4043,65 @@ namespace TibiaTimers
             auto.Checked = settings.AutoProfile;
             auto.Click += (s, e) => { settings.AutoProfile = !settings.AutoProfile; settings.Save(); };
             profileMenu.DropDownItems.Add(auto);
+        }
+
+        // ---- name changes: a renamed character keeps its profile, bookings and exp ----
+        readonly Dictionary<string, DateTime> renameChecked = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+
+        void CheckRename(string ch)
+        {
+            DateTime at;
+            if (renameChecked.TryGetValue(ch, out at) && (DateTime.UtcNow - at).TotalHours < 12) return;
+            renameChecked[ch] = DateTime.UtcNow;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                List<string> former = Presence.FormerNames(ch);
+                if (former == null) { invoker.BeginInvoke((Action)(() => renameChecked[ch] = DateTime.UtcNow.AddHours(-12).AddMinutes(10))); return; }
+                if (former.Count == 0) return;
+                try { invoker.BeginInvoke((Action)(() => ApplyRename(ch, former))); } catch { }
+            });
+        }
+
+        void ApplyRename(string ch, List<string> former)
+        {
+            string key = ch.ToLowerInvariant();
+            List<string> had;
+            bool newAlias = !settings.CharAliases.TryGetValue(key, out had) || former.Exists(f => !had.Exists(h => string.Equals(h, f, StringComparison.OrdinalIgnoreCase)));
+            List<string> merged = had != null ? new List<string>(had) : new List<string>();
+            foreach (string f in former) if (!merged.Exists(h => string.Equals(h, f, StringComparison.OrdinalIgnoreCase))) merged.Add(f);
+            settings.CharAliases[key] = merged;
+
+            // its profile from before the name change
+            string cur = settings.ProfileForChar(ch), old = null, oldName = null;
+            foreach (string f in former)
+            {
+                string pf = settings.ProfileForChar(f);
+                if (pf != null && pf != cur) { old = pf; oldName = f; break; }
+            }
+            bool moved = false;
+            if (old != null && (cur == null || EmptyProfile(cur)))
+            {
+                settings.CharProfile[key] = old;
+                if (cur != null && cur != old && EmptyProfile(cur) && settings.CharsOf(cur).Count == 0)
+                {
+                    // the empty profile made when the new name showed up isn't needed
+                    if (settings.Active == cur) SwitchProfile(old, false);
+                    settings.ProfileNames.Remove(cur);
+                    settings.Profiles.Remove(cur);
+                    settings.ExtraProfiles.Remove(cur);
+                    settings.DockProfiles.Remove(cur);
+                }
+                if (string.Equals(lastCharacter, ch, StringComparison.OrdinalIgnoreCase) && settings.Active != old) SwitchProfile(old, false);
+                moved = true;
+            }
+            if (newAlias || moved) settings.Save();
+            if (moved) Toast.Popup(ch + " was " + oldName + " - it keeps that character's timers and settings (profile \"" + old + "\").", false);
+            if (newAlias) RefreshBookings(true);
+        }
+
+        bool EmptyProfile(string p)
+        {
+            return settings.ProfileZones(p).Count == 0 && settings.ProfileExtras(p).Count == 0 && settings.ProfileDocks(p).Count == 0;
         }
 
         void SwitchProfile(string name) { SwitchProfile(name, true); }
@@ -4822,6 +4909,7 @@ namespace TibiaTimers
             bookingsReading = true;
             bool wantNeighbors = settings.BookPrev || settings.BookNext;
             bool wantPic = settings.BookPic, wantExp = settings.BookExp;
+            List<string> names = settings.NamesOf(ch);
             string expDays = settings.BookExpDays;
             string huntsFile = null;
             try { huntsFile = BookingsPath(); } catch { }
@@ -4834,14 +4922,21 @@ namespace TibiaTimers
                 string err = null, board = null;
                 try
                 {
-                    string html = TibiaLoot.Get(TibiaLoot.BoardUrl(server, ch));
-                    board = TibiaLoot.ServerName(html);
-                    if (board == null) throw new Exception("the page looked different");
+                    // your bookings under this name and any name the character had before
+                    List<TibiaLoot.Reservation> found = new List<TibiaLoot.Reservation>();
+                    foreach (string nm in names)
+                    {
+                        string html = TibiaLoot.Get(TibiaLoot.BoardUrl(server, nm));
+                        string bn = TibiaLoot.ServerName(html);
+                        if (bn == null) { if (nm == ch) throw new Exception("the page looked different"); continue; }
+                        if (board == null) board = bn;
+                        found.AddRange(TibiaLoot.Parse(html));
+                    }
                     l = new List<BookingInfo>();
                     DateTime now = DateTime.Now;
-                    foreach (TibiaLoot.Reservation r in TibiaLoot.Parse(html))
+                    foreach (TibiaLoot.Reservation r in found)
                     {
-                        if (r.End <= now || !TibiaLoot.IsMine(r.Who, ch)) continue;
+                        if (r.End <= now || !TibiaLoot.IsMine(r.Who, names)) continue;
                         BookingInfo b = new BookingInfo();
                         b.Spawn = r.Spawn; b.Who = r.Who; b.Start = r.Start; b.End = r.End; b.Slug = r.Slug;
                         if (wantPic) b.Creatures = HuntPlaces.Creatures(r.Spawn, huntsFile);
@@ -4901,9 +4996,9 @@ namespace TibiaTimers
                 bookingsExtrasBusy = true;
                 try
                 {
-                    if (wantNeighbors) { try { FillNeighbors(l, server, ch); } catch { } }
+                    if (wantNeighbors) { try { FillNeighbors(l, server, names); } catch { } }
                     if (wantPic) { try { FetchCreaturePics(l); } catch { } }
-                    if (wantExp) { try { FillExp(l, server, ch, expDays); } catch { } }
+                    if (wantExp) { try { FillExp(l, server, names, expDays); } catch { } }
                 }
                 finally { bookingsExtrasBusy = false; }
             });
@@ -4930,7 +5025,26 @@ namespace TibiaTimers
             return d == "7d" ? "7 days" : d == "90d" ? "3 months" : d == "365d" ? "1 year" : d == "all" ? "all time" : "30 days";
         }
 
-        void FillExp(List<BookingInfo> mine, string server, string ch, string days)
+        void FillExp(List<BookingInfo> mine, string server, List<string> names, string days)
+        {
+            List<TibiaLoot.Hunt> hunts = new List<TibiaLoot.Hunt>();
+            HashSet<string> seen = new HashSet<string>();
+            foreach (string nm in names)
+                foreach (TibiaLoot.Hunt h in HuntsOf(nm))
+                    if (seen.Add(h.Key)) hunts.Add(h);
+            DateTime since = days == "7d" ? DateTime.Now.AddDays(-7) : days == "90d" ? DateTime.Now.AddDays(-90) : days == "365d" ? DateTime.Now.AddDays(-365) :
+                             days == "all" ? DateTime.MinValue : DateTime.Now.AddDays(-30);
+            foreach (BookingInfo b in mine)
+            {
+                long sum = 0;
+                foreach (TibiaLoot.Hunt h in hunts)
+                    if (h.Exp > 0 && h.Start >= since && SameSpawn(h, b)) sum += h.Exp;
+                b.Exp = sum; b.ExpH = -1; b.ExpDays = DaysText(days);
+            }
+        }
+
+        // all reservations TibiaLoot knows for one name
+        List<TibiaLoot.Hunt> HuntsOf(string ch)
         {
             List<TibiaLoot.Hunt> hunts = new List<TibiaLoot.Hunt>();
             lock (huntsGate)
@@ -4957,22 +5071,14 @@ namespace TibiaTimers
                         huntsCut[ch] = cut;
                         huntsAt[ch] = DateTime.UtcNow;
                     }
-                    catch { if (!huntsDone.ContainsKey(ch)) return; }
+                    catch { huntsAt[ch] = DateTime.UtcNow; }   // e.g. TibiaLoot doesn't know this name (yet): ask again in 10 minutes
                 }
                 Dictionary<string, TibiaLoot.Hunt> d0;
                 if (huntsDone.TryGetValue(ch, out d0)) hunts.AddRange(d0.Values);
                 List<TibiaLoot.Hunt> r0;
                 if (huntsRecent.TryGetValue(ch, out r0)) foreach (TibiaLoot.Hunt h in r0) if (d0 == null || !d0.ContainsKey(h.Key)) hunts.Add(h);
             }
-            DateTime since = days == "7d" ? DateTime.Now.AddDays(-7) : days == "90d" ? DateTime.Now.AddDays(-90) : days == "365d" ? DateTime.Now.AddDays(-365) :
-                             days == "all" ? DateTime.MinValue : DateTime.Now.AddDays(-30);
-            foreach (BookingInfo b in mine)
-            {
-                long sum = 0;
-                foreach (TibiaLoot.Hunt h in hunts)
-                    if (h.Exp > 0 && h.Start >= since && SameSpawn(h, b)) sum += h.Exp;
-                b.Exp = sum; b.ExpH = -1; b.ExpDays = DaysText(days);
-            }
+            return hunts;
         }
 
         // ---- creature pictures (TibiaWiki, downloaded once into the icons folder) ----
@@ -5021,7 +5127,7 @@ namespace TibiaTimers
         // reservations seen on the boards (TibiaLoot only lists upcoming ones, so earlier ones are remembered here)
         readonly List<TibiaLoot.Reservation> seenRes = new List<TibiaLoot.Reservation>();
 
-        void FillNeighbors(List<BookingInfo> mine, string server, string ch)
+        void FillNeighbors(List<BookingInfo> mine, string server, List<string> ch)
         {
             List<TibiaLoot.Reservation> all = new List<TibiaLoot.Reservation>();
             HashSet<string> spawns = new HashSet<string>();
