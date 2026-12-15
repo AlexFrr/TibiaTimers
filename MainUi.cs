@@ -1556,7 +1556,7 @@ namespace TibiaTimers
                 f.Controls.Add(Section("LIVE / REC badge"));
                 f.Controls.Add(Note("Shows a small \"LIVE\" / \"REC\" badge with the running time on top of Tibia while OBS is streaming or recording. " +
                                     "TibiaTimers only reads that status from OBS - it never starts, stops or changes anything there."));
-                AddToggle(f, "Show LIVE / REC badge", st.ObsBadge, "Hold Ctrl and drag the badge to move it.", v => { st.ObsBadge = v; app.settings.Save(); app.ApplyObsSettings(); RefreshPage(); });
+                AddToggle(f, "Show LIVE / REC badge", st.ObsBadge, "Hold Ctrl and drag the badge to move it, Alt and drag to resize it.", v => { st.ObsBadge = v; app.settings.Save(); app.ApplyObsSettings(); RefreshPage(); });
                 if (st.ObsBadge)
                 {
                     f.Controls.Add(Note("In OBS:  Tools  >  WebSocket Server Settings  >  tick 'Enable WebSocket server'.\n" +
@@ -1577,6 +1577,12 @@ namespace TibiaTimers
                     };
                     cr.Controls.Add(pl); cr.Controls.Add(port); cr.Controls.Add(wl); cr.Controls.Add(pw); cr.Controls.Add(con);
                     f.Controls.Add(cr);
+                    AddToggle(f, "Show while streaming (LIVE)", st.BadgeLive, null, v => { st.BadgeLive = v; app.settings.Save(); });
+                    AddToggle(f, "Show while recording (REC)", st.BadgeRec, null, v => { st.BadgeRec = v; app.settings.Save(); });
+                    AddToggle(f, "Show the time (REC  4:19)", st.BadgeTime, "Off: just \"REC\" / \"LIVE\".", v => { st.BadgeTime = v; app.settings.Save(); });
+                    FlatBtn bsz = new FlatBtn("Reset badge size", false);
+                    bsz.Click += (s, e) => { st.BadgeScale = 1f; app.settings.Save(); };
+                    f.Controls.Add(bsz);
 
                     Label status = new Label();
                     status.AutoSize = false;

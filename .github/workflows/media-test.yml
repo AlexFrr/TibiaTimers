@@ -2,7 +2,7 @@ name: Media test
 on:
   push:
     branches: [main]
-    paths: ['tests/MediaTest.cs', 'tests/MusicRender.cs', 'NowPlaying.cs', 'Music.cs', '.github/workflows/media-test.yml']
+    paths: ['tests/MediaTest.cs', 'tests/MusicRender.cs', 'tests/BadgeRender.cs', 'NowPlaying.cs', 'Music.cs', 'Obs.cs', '.github/workflows/media-test.yml']
   workflow_dispatch:
 jobs:
   test:
@@ -27,6 +27,10 @@ jobs:
           & $csc /nologo /nowarn:1701 /out:musicrender.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll "/r:$($winmd.FullName)" "/r:$fw\System.Runtime.WindowsRuntime.dll" "/r:$($fac.FullName)\Facades\System.Runtime.dll" "/r:$($fac.FullName)\Facades\System.Threading.Tasks.dll" "/r:$($fac.FullName)\Facades\System.IO.dll" NowPlaying.cs Music.cs tests\MusicRender.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
           ./musicrender.exe
+          & $csc /nologo /out:badgerender.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Security.dll Obs.cs tests\BadgeRender.cs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./badgerender.exe
+          Get-ChildItem badge*.png | ForEach-Object { Write-Host "PNG $($_.Name) $([Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)))" }
           Get-ChildItem music*.png | ForEach-Object { Write-Host "PNG $($_.Name) $([Convert]::ToBase64String([IO.File]::ReadAllBytes($_.FullName)))" }
       - uses: actions/upload-artifact@v4
         with:

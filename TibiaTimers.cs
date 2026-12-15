@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.20.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.20.4.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.20.4",
+                "Small improvements." },
             new string[] { "1.20.3",
                 "Uses the new TibiaData API v5 for who's online, levels, vocations and name changes (v4 stops working on 31 December 2026)." },
             new string[] { "1.20.2",
@@ -719,6 +721,9 @@ namespace TibiaTimers
         public int ObsPort = 4455;
         public string ObsPassword = "";
         public int BadgeX = 8, BadgeY = 8;       // relative to Tibia's game area
+        public float BadgeScale = 1f;            // Alt + drag
+        public bool BadgeTime = true;            // "REC  4:19" or just "REC"
+        public bool BadgeLive = true, BadgeRec = true;   // which ones to show
         public bool OverlayOn = false;           // Browser Source page for OBS
         public int OverlayPort = 47811;
         public string OverlayArea = "tibia";     // tibia = only Tibia's game area (Game / Window Capture) | screen = the whole monitor (Display Capture)
@@ -1001,6 +1006,10 @@ namespace TibiaTimers
                         else if (key == "ObsPort") { int n; if (int.TryParse(val.Trim(), out n) && n > 0 && n < 65536) s.ObsPort = n; }
                         else if (key == "ObsPassword") s.ObsPassword = Unhide(val.Trim());
                         else if (key == "BadgeX") { int n; if (int.TryParse(val.Trim(), out n)) s.BadgeX = n; }
+                        else if (key == "BadgeScale") { float f; if (float.TryParse(val.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)) s.BadgeScale = Math.Max(0.6f, Math.Min(3f, f)); }
+                        else if (key == "BadgeTime") s.BadgeTime = val.Trim() == "1";
+                        else if (key == "BadgeLive") s.BadgeLive = val.Trim() == "1";
+                        else if (key == "BadgeRec") s.BadgeRec = val.Trim() == "1";
                         else if (key == "BadgeY") { int n; if (int.TryParse(val.Trim(), out n)) s.BadgeY = n; }
                         else if (key == "OverlayOn") s.OverlayOn = val.Trim() == "1";
                         else if (key == "ObsOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.ObsOpacity = n <= 0 ? 0 : Math.Max(10, Math.Min(100, n)); }
@@ -1113,6 +1122,10 @@ namespace TibiaTimers
                 lines.Add("ObsPort=" + ObsPort);
                 lines.Add("ObsPassword=" + Hide(ObsPassword));
                 lines.Add("BadgeX=" + BadgeX);
+                lines.Add("BadgeScale=" + BadgeScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                lines.Add("BadgeTime=" + (BadgeTime ? "1" : "0"));
+                lines.Add("BadgeLive=" + (BadgeLive ? "1" : "0"));
+                lines.Add("BadgeRec=" + (BadgeRec ? "1" : "0"));
                 lines.Add("BadgeY=" + BadgeY);
                 lines.Add("OverlayOn=" + (OverlayOn ? "1" : "0"));
                 lines.Add("OverlayArea=" + (OverlayAreaPicked ? OverlayArea : "tibia"));
@@ -5461,7 +5474,7 @@ namespace TibiaTimers
         void UpdateBadge(Rectangle client, bool show, bool grab)
         {
             bool test = DateTime.UtcNow < badgeTestUntil;
-            bool want = test || (settings.ObsBadge && obs.Connected && (obs.Streaming || obs.Recording));
+            bool want = test || (settings.ObsBadge && obs.Connected && ((obs.Streaming && settings.BadgeLive) || (obs.Recording && settings.BadgeRec)));
             if (!want)
             {
                 if (badge != null && !badge.IsDisposed && badge.Visible) badge.Hide();
@@ -5477,10 +5490,13 @@ namespace TibiaTimers
                     settings.BadgeX = p.X - c.X; settings.BadgeY = p.Y - c.Y;
                     settings.Save();
                 };
+                badge.Resized = sc => { settings.BadgeScale = sc; settings.Save(); };
             }
-            badge.Live = obs.Streaming;
+            if (!badge.Busy) badge.Scale = settings.BadgeScale;
+            badge.ShowTime = settings.BadgeTime;
+            badge.Live = obs.Streaming && settings.BadgeLive;
             badge.LiveTime = ObsLink.Clock(obs.StreamNow);
-            badge.Rec = obs.Recording || test;
+            badge.Rec = (obs.Recording && settings.BadgeRec) || test;
             badge.RecPaused = obs.RecordPaused;
             badge.RecTime = test && !obs.Recording ? "0:00 (test)" : ObsLink.Clock(obs.RecordNow);
             if (test && client.IsEmpty) client = Screen.PrimaryScreen.Bounds;
@@ -5535,9 +5551,9 @@ namespace TibiaTimers
             {
                 StatusBadge bd = badge;
                 bool blink = (DateTime.UtcNow.Millisecond / 500) == 0;
-                string v = bd.Live + bd.LiveTime + bd.Rec + bd.RecPaused + bd.RecTime + blink + bd.Width + "x" + bd.Height;
+                string v = bd.Live + bd.LiveTime + bd.Rec + bd.RecPaused + bd.RecTime + blink + bd.Width + "x" + bd.Height + bd.ShowTime;
                 AddBox(sb, ref first, alive, "badge", v, bd.Left - c.X + dx, bd.Top - c.Y + dy, bd.Width, bd.Height,
-                       g => StatusBadge.Draw(g, bd.Width, bd.Height, bd.Live, bd.LiveTime, bd.Rec, bd.RecPaused, bd.RecTime), 100);
+                       g => StatusBadge.Draw(g, bd.Width, bd.Height, bd.Live, bd.LiveTime, bd.Rec, bd.RecPaused, bd.RecTime, bd.Scale, bd.ShowTime), 100);
             }
             sb.Append("]}");
             lock (boxPng)
@@ -5629,7 +5645,7 @@ namespace TibiaTimers
                     {
                         GraphicsState gs = g.Save();
                         g.TranslateTransform(badge.Left - c.X, badge.Top - c.Y);
-                        StatusBadge.Draw(g, badge.Width, badge.Height, badge.Live, badge.LiveTime, badge.Rec, badge.RecPaused, badge.RecTime);
+                        StatusBadge.Draw(g, badge.Width, badge.Height, badge.Live, badge.LiveTime, badge.Rec, badge.RecPaused, badge.RecTime, badge.Scale, badge.ShowTime);
                         g.Restore(gs);
                     }
                 }

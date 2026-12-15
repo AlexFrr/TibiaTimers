@@ -487,7 +487,7 @@ using System.Windows.Forms;
     }
 
     // the LIVE / REC badge on top of Tibia
-    class StatusBadge : Form
+    public class StatusBadge : Form
     {
         public bool Live, Rec, RecPaused;
         public string LiveTime = "", RecTime = "";
@@ -539,28 +539,56 @@ using System.Windows.Forms;
             SetWindowLong(Handle, GWL_EXSTYLE, on ? (ex | WS_EX_TRANSPARENT) : (ex & ~WS_EX_TRANSPARENT));
         }
 
-        public static string LiveText(bool live, string liveTime) { return "LIVE  " + liveTime; }
-        public static string RecText(bool paused, string recTime) { return (paused ? "REC  II  " : "REC  ") + recTime; }
+        public float Scale = 1f;
+        public bool ShowTime = true;
+        public Action<float> Resized;
+
+        public static string LiveText(bool live, string liveTime, bool showTime) { return showTime && liveTime.Length > 0 ? "LIVE  " + liveTime : "LIVE"; }
+        public static string RecText(bool paused, string recTime, bool showTime) { return (paused ? "REC  II" : "REC") + (showTime && recTime.Length > 0 ? "  " + recTime : ""); }
+
+        public static Font BadgeFont(float scale) { return new Font("Segoe UI", 10f * scale, FontStyle.Bold); }
+
+        // all sizes come from the real text height, so Windows' display scaling can't push the text out of the box
+        struct Lay { public int lineH, dot, padX, padY, gap, rowGap; }
+        static Lay Layout(Graphics g, Font f, float scale)
+        {
+            Lay l = new Lay();
+            l.lineH = TextRenderer.MeasureText(g, "RECLIVE 0:00", f, new Size(9999, 999), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Height;
+            l.dot = Math.Max(6, (int)Math.Round(l.lineH * 0.5));
+            l.padX = Math.Max(5, (int)Math.Round(l.lineH * 0.45));
+            l.padY = Math.Max(3, (int)Math.Round(l.lineH * 0.28));
+            l.gap = Math.Max(4, (int)Math.Round(l.lineH * 0.35));
+            l.rowGap = Math.Max(2, (int)Math.Round(l.lineH * 0.2));
+            return l;
+        }
+
+        static int TextW(Graphics g, string t, Font f)
+        {
+            return TextRenderer.MeasureText(g, t, f, new Size(9999, 999), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+        }
 
         // size the badge for its text
         public Size Needed()
         {
-            using (Font f = BadgeFont())
+            using (Bitmap tmp = new Bitmap(1, 1))
+            using (Graphics g = Graphics.FromImage(tmp))
+            using (Font f = BadgeFont(Scale))
             {
+                Lay l = Layout(g, f, Scale);
                 int w = 0, rows = 0;
-                if (Live) { w = Math.Max(w, TextRenderer.MeasureText(LiveText(Live, LiveTime), f).Width); rows++; }
-                if (Rec) { w = Math.Max(w, TextRenderer.MeasureText(RecText(RecPaused, RecTime), f).Width); rows++; }
-                return new Size(w + 34, Math.Max(1, rows) * 24 + 6);
+                // widest the time can get ("88:88:88"), so the badge doesn't twitch every second
+                if (Live) { w = Math.Max(w, TextW(g, LiveText(true, ShowTime ? "88:88:88" : "", ShowTime), f)); rows++; }
+                if (Rec) { w = Math.Max(w, TextW(g, RecText(RecPaused, ShowTime ? (RecTime.Contains("test") ? RecTime : "88:88:88") : "", ShowTime), f)); rows++; }
+                rows = Math.Max(1, rows);
+                return new Size(l.padX + l.dot + l.gap + w + l.padX + 2, l.padY * 2 + rows * l.lineH + (rows - 1) * l.rowGap + 2);
             }
         }
-
-        public static Font BadgeFont() { return new Font("Segoe UI", 10f, FontStyle.Bold); }
 
         public void Place(Point p, bool visible)
         {
             if (dragging) return;
             if (!visible) { if (Visible) Hide(); return; }
-            string look = Live + LiveTime + Rec + RecPaused + RecTime + ((DateTime.UtcNow.Millisecond / 500) == 0);
+            string look = Live + LiveTime + Rec + RecPaused + RecTime + ((DateTime.UtcNow.Millisecond / 500) == 0) + Scale + ShowTime;
             if (look != lastLook)
             {
                 // only redraw when the text or the blink changed
@@ -579,43 +607,52 @@ using System.Windows.Forms;
             }
         }
 
-        public static void Draw(Graphics g, int w, int h, bool live, string liveTime, bool rec, bool recPaused, string recTime)
+        public static void Draw(Graphics g, int w, int h, bool live, string liveTime, bool rec, bool recPaused, string recTime, float scale, bool showTime)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
             using (SolidBrush bg = new SolidBrush(Color.FromArgb(230, 14, 14, 16)))
                 g.FillRectangle(bg, 0, 0, w, h);
             bool blink = (DateTime.UtcNow.Millisecond / 500) == 0;
-            int y = 3;
-            using (Font f = BadgeFont())
+            using (Font f = BadgeFont(scale))
             {
+                Lay l = Layout(g, f, scale);
+                int y = 1 + l.padY;
+                int tx = 1 + l.padX + l.dot + l.gap;
+                TextFormatFlags tf = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
                 if (live)
                 {
-                    using (SolidBrush d = new SolidBrush(Color.FromArgb(235, 40, 40))) g.FillEllipse(d, 10, y + 7, 10, 10);
-                    TextRenderer.DrawText(g, LiveText(live, liveTime), f, new Point(26, y + 2), Color.White);
-                    y += 24;
+                    using (SolidBrush d = new SolidBrush(Color.FromArgb(235, 40, 40))) g.FillEllipse(d, 1 + l.padX, y + (l.lineH - l.dot) / 2, l.dot, l.dot);
+                    TextRenderer.DrawText(g, LiveText(live, liveTime, showTime), f, new Point(tx, y), Color.White, tf);
+                    y += l.lineH + l.rowGap;
                 }
                 if (rec)
                 {
                     Color dot = recPaused ? Color.FromArgb(150, 150, 150) : blink ? Color.FromArgb(235, 40, 40) : Color.FromArgb(120, 30, 30);
-                    using (SolidBrush d = new SolidBrush(dot)) g.FillEllipse(d, 10, y + 7, 10, 10);
-                    TextRenderer.DrawText(g, RecText(recPaused, recTime), f, new Point(26, y + 2), Color.White);
+                    using (SolidBrush d = new SolidBrush(dot)) g.FillEllipse(d, 1 + l.padX, y + (l.lineH - l.dot) / 2, l.dot, l.dot);
+                    TextRenderer.DrawText(g, RecText(recPaused, recTime, showTime), f, new Point(tx, y), Color.White, tf);
                 }
             }
-            using (Pen p = new Pen(Color.FromArgb(235, 40, 40), 1.5f)) g.DrawRectangle(p, 1, 1, w - 2, h - 2);
+            using (Pen p = new Pen(Color.FromArgb(235, 40, 40), 1f)) g.DrawRectangle(p, 0, 0, w - 1, h - 1);
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            Draw(e.Graphics, ClientSize.Width, ClientSize.Height, Live, LiveTime, Rec, RecPaused, RecTime);
+            Draw(e.Graphics, ClientSize.Width, ClientSize.Height, Live, LiveTime, Rec, RecPaused, RecTime, Scale, ShowTime);
         }
+
+        bool resizing;
+        float startScale;
+        int startY;
 
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
             if (clickThrough || e.Button != MouseButtons.Left) return;
             dragging = true;
+            resizing = (Control.ModifierKeys & Keys.Alt) != 0;   // Alt + drag: bigger / smaller
             grab = e.Location;
+            startScale = Scale;
+            startY = Cursor.Position.Y;
             Capture = true;
         }
 
@@ -624,6 +661,12 @@ using System.Windows.Forms;
             base.OnMouseMove(e);
             if (!dragging) return;
             Point c = Cursor.Position;
+            if (resizing)
+            {
+                float ns = Math.Max(0.6f, Math.Min(3f, startScale * (1f + (c.Y - startY) / 120f)));
+                if (Math.Abs(ns - Scale) > 0.01f) { Scale = ns; Size = Needed(); lastLook = ""; Invalidate(); }
+                return;
+            }
             Location = new Point(c.X - grab.X, c.Y - grab.Y);
         }
 
@@ -633,6 +676,7 @@ using System.Windows.Forms;
             if (!dragging) return;
             dragging = false;
             Capture = false;
+            if (resizing) { resizing = false; if (Resized != null) Resized(Scale); return; }
             if (Dropped != null) Dropped(Location);
         }
     }
