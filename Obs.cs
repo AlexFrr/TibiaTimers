@@ -567,6 +567,14 @@ using System.Windows.Forms;
             return TextRenderer.MeasureText(g, t, f, new Size(9999, 999), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
         }
 
+        // "4:19" -> "8:88": as wide as the time can get with this many digits, so the badge only grows at 10:00 / 1:00:00
+        static string Eights(string t)
+        {
+            System.Text.StringBuilder sb = new System.Text.StringBuilder();
+            foreach (char c in t ?? "") sb.Append(char.IsDigit(c) ? '8' : c);
+            return sb.ToString();
+        }
+
         // size the badge for its text
         public Size Needed()
         {
@@ -577,8 +585,8 @@ using System.Windows.Forms;
                 Lay l = Layout(g, f, Scale);
                 int w = 0, rows = 0;
                 // widest the time can get ("88:88:88"), so the badge doesn't twitch every second
-                if (Live) { w = Math.Max(w, TextW(g, LiveText(true, ShowTime ? "88:88:88" : "", ShowTime), f)); rows++; }
-                if (Rec) { w = Math.Max(w, TextW(g, RecText(RecPaused, ShowTime ? (RecTime.Contains("test") ? RecTime : "88:88:88") : "", ShowTime), f)); rows++; }
+                if (Live) { w = Math.Max(w, TextW(g, LiveText(true, ShowTime ? Eights(LiveTime) : "", ShowTime), f)); rows++; }
+                if (Rec) { w = Math.Max(w, TextW(g, RecText(RecPaused, ShowTime ? Eights(RecTime) : "", ShowTime), f)); rows++; }
                 rows = Math.Max(1, rows);
                 return new Size(l.padX + l.dot + l.gap + w + l.padX + 2, l.padY * 2 + rows * l.lineH + (rows - 1) * l.rowGap + 2);
             }
