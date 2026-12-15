@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.20.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.20.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.20.1",
+                "Name changes are also picked up when you were already logged in on the renamed character." },
             new string[] { "1.20.0",
                 "Name changes: when a character got renamed (e.g. Last Goordito -> Toza), it keeps its profile with all timers and settings - TibiaTimers sees the old name on tibia.com by itself.",
                 "Booked spawns: bookings and exp still made under the old name count for the renamed character." },
@@ -3470,6 +3472,7 @@ namespace TibiaTimers
             Perf.Mark("music");
 
             if (tibiaFg) { string pc = TibiaWindow.Character(fg); if (pc != null || playingChar == null) playingChar = pc; }
+            if (tibiaFg && playingChar != null && settings.AutoProfile) CheckRename(playingChar);   // also when you were logged in already (once per 12 h)
 
             // switch to the profile named like the character you're playing
             if (tibiaFg && settings.AutoProfile && !setupOpen && !moveMode)
