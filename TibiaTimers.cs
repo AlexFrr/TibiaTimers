@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.20.7.0")]
+[assembly: System.Reflection.AssemblyVersion("1.20.8.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.20.8",
+                "The red \"waiting at 0:00\" frame is just the frame - no name under it." },
             new string[] { "1.20.7",
                 "Red \"waiting at 0:00\" frame also on switched-off slots (the ones that only feed trackers)." },
             new string[] { "1.20.6",
@@ -3203,7 +3205,7 @@ namespace TibiaTimers
             Color c = flash ? Color.Lime : kept ? Color.FromArgb(235, 60, 50) : (z.IsSpell ? Color.FromArgb(120, 190, 255) : Color.FromArgb(232, 178, 54));
             if (flash) using (SolidBrush b = new SolidBrush(Color.FromArgb(0, 200, 0))) g.FillRectangle(b, r.X, r.Y, r.Width, 4);
             using (Pen p = new Pen(c, kept ? 3f : 2f)) g.DrawRectangle(p, r.X, r.Y, r.Width - 1, r.Height - 1);
-            if (names) using (SolidBrush tb = new SolidBrush(c)) g.DrawString(z.Name, LabelFont, tb, r.X, r.Bottom + 1);
+            if (names && !kept) using (SolidBrush tb = new SolidBrush(c)) g.DrawString(z.Name, LabelFont, tb, r.X, r.Bottom + 1);   // the red "waiting" frame never gets a name
         }
 
         public string Look
@@ -5599,10 +5601,10 @@ namespace TibiaTimers
                     bool kept = ow.Kept.Contains(z.Id);
                     if (!kept && (!ow.ShowAll || z.Disabled)) continue;
                     Rectangle r = z.RectIn(ow.ClientSize);
-                    int lh = ow.ShowNames ? 18 : 0;
-                    Rectangle area = new Rectangle(r.X - 1, r.Y - 1, Math.Max(r.Width + 2, ow.ShowNames ? 160 : 0), r.Height + 2 + lh);
+                    bool names = ow.ShowNames && !kept;
+                    int lh = names ? 18 : 0;
+                    Rectangle area = new Rectangle(r.X - 2, r.Y - 2, Math.Max(r.Width + 4, names ? 160 : 0), r.Height + 4 + lh);
                     Zone zz = z;
-                    bool names = ow.ShowNames;
                     AddBox(sb, ref first, alive, "ol" + z.Id, kept + "_" + names + "_" + r.Width + "x" + r.Height + zz.Name, ow.Left + area.X - c.X + dx, ow.Top + area.Y - c.Y + dy, area.Width, area.Height,
                            g => { g.TranslateTransform(-area.X, -area.Y); OutlineWindow.DrawZone(g, r, zz, false, kept, names); }, 100);
                 }
