@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.20.6.0")]
+[assembly: System.Reflection.AssemblyVersion("1.20.7.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.20.7",
+                "Red \"waiting at 0:00\" frame also on switched-off slots (the ones that only feed trackers)." },
             new string[] { "1.20.6",
                 "Slot frames can be shown without the names under them.",
                 "New: red frame on the action bar slot while its timer waits at 0:00 (Look page)." },
@@ -3188,7 +3190,7 @@ namespace TibiaTimers
             {
                 if (z.KeyOnly) continue;
                 bool kept = Kept.Contains(z.Id);
-                if (!ShowAll && !kept) continue;
+                if (!kept && (!ShowAll || z.Disabled)) continue;
                 Rectangle r = z.RectIn(ClientSize);
                 DateTime t;
                 bool flash = flashes.TryGetValue(z.Id, out t) && (DateTime.UtcNow - t).TotalMilliseconds < 700;
@@ -3555,7 +3557,7 @@ namespace TibiaTimers
             if (outlinesOn && outlines == null)
             {
                 outlines = new OutlineWindow();
-                outlines.GetZones = () => settings.Zones.FindAll(oz => !oz.Disabled);
+                outlines.GetZones = () => settings.Zones;   // switched-off slots only get the red "waiting at 0:00" frame
             }
             if (outlines != null)
             {
@@ -3940,7 +3942,7 @@ namespace TibiaTimers
                 if (!g.State.Done || !KeepAtZero(g.Key)) continue;
                 foreach (Zone z in settings.Zones)
                 {
-                    if (z.Disabled || z.KeyOnly) continue;
+                    if (z.KeyOnly) continue;   // switched-off slots too: their timer still runs (for the trackers)
                     if (z.ItemKey == g.Key) { ids.Add(z.Id); continue; }
                     if (z.Multi)
                         foreach (Zone.MultiAction a in z.ActionList)
@@ -5595,7 +5597,7 @@ namespace TibiaTimers
                 {
                     if (z.KeyOnly) continue;
                     bool kept = ow.Kept.Contains(z.Id);
-                    if (!ow.ShowAll && !kept) continue;
+                    if (!kept && (!ow.ShowAll || z.Disabled)) continue;
                     Rectangle r = z.RectIn(ow.ClientSize);
                     int lh = ow.ShowNames ? 18 : 0;
                     Rectangle area = new Rectangle(r.X - 1, r.Y - 1, Math.Max(r.Width + 2, ow.ShowNames ? 160 : 0), r.Height + 2 + lh);
