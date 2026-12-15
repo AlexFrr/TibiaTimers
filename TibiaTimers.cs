@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.20.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.20.6.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.20.6",
+                "Slot frames can be shown without the names under them.",
+                "New: red frame on the action bar slot while its timer waits at 0:00 (Look page)." },
             new string[] { "1.20.5",
                 "Small improvements." },
             new string[] { "1.20.4",
@@ -689,6 +692,9 @@ namespace TibiaTimers
         public bool Sound = true;
         public bool AlwaysShow = false;
         public bool ShowItems = true, ShowSpells = true, ShowOutlines = false;
+        public bool OutlineNames = true;          // name under each slot frame
+        public bool OutlineKept = false;          // red frame on the slot while its timer waits at 0:00
+        public bool OutlinesInObs = true;         // the frames in the OBS overlay too
         public int MinSeconds = 0;
         public bool AutoProfile = true;   // switch to the profile named like the logged-in character
         public int Volume = 80;
@@ -902,6 +908,9 @@ namespace TibiaTimers
                         else if (key == "ShowItems") s.ShowItems = val.Trim() == "1";
                         else if (key == "ShowSpells") s.ShowSpells = val.Trim() == "1";
                         else if (key == "ShowOutlines") s.ShowOutlines = val.Trim() == "1";
+                        else if (key == "OutlineNames") s.OutlineNames = val.Trim() == "1";
+                        else if (key == "OutlineKept") s.OutlineKept = val.Trim() == "1";
+                        else if (key == "OutlinesInObs") s.OutlinesInObs = val.Trim() == "1";
                         else if (key == "MinSeconds") { int n; if (int.TryParse(val.Trim(), out n)) s.MinSeconds = Math.Max(0, n); }
                         else if (key == "Zone") { Zone z = Zone.Parse(val); if (z != null) s.ProfileZones("Default").Add(z); }
                         else if (key == "Profile" && CleanName(val).Length > 0) s.ProfileZones(CleanName(val));
@@ -1065,6 +1074,9 @@ namespace TibiaTimers
                 lines.Add("ShowItems=" + (ShowItems ? "1" : "0"));
                 lines.Add("ShowSpells=" + (ShowSpells ? "1" : "0"));
                 lines.Add("ShowOutlines=" + (ShowOutlines ? "1" : "0"));
+                lines.Add("OutlineNames=" + (OutlineNames ? "1" : "0"));
+                lines.Add("OutlineKept=" + (OutlineKept ? "1" : "0"));
+                lines.Add("OutlinesInObs=" + (OutlinesInObs ? "1" : "0"));
                 lines.Add("MinSeconds=" + MinSeconds);
                 lines.Add("AutoProfile=" + (AutoProfile ? "1" : "0"));
                 lines.Add("CopiesFixed=" + (CopiesFixed ? "1" : "0"));
@@ -3099,6 +3111,9 @@ namespace TibiaTimers
         const uint SWP_NOACTIVATE = 0x10, SWP_SHOWWINDOW = 0x40;
 
         public Func<List<Zone>> GetZones;
+        public bool ShowAll = true;      // every slot (else only the highlighted ones)
+        public bool ShowNames = true;    // the slot's name under its frame
+        public HashSet<string> Kept = new HashSet<string>();   // slots whose timer waits at 0:00 (red frame)
         readonly Dictionary<string, DateTime> flashes = new Dictionary<string, DateTime>();
         static readonly Color Key = Color.FromArgb(255, 0, 255);
         static readonly Font LabelFont = new Font("Segoe UI", 9f, FontStyle.Bold);
@@ -3172,14 +3187,26 @@ namespace TibiaTimers
             foreach (Zone z in GetZones())
             {
                 if (z.KeyOnly) continue;
+                bool kept = Kept.Contains(z.Id);
+                if (!ShowAll && !kept) continue;
                 Rectangle r = z.RectIn(ClientSize);
                 DateTime t;
                 bool flash = flashes.TryGetValue(z.Id, out t) && (DateTime.UtcNow - t).TotalMilliseconds < 700;
-                Color c = flash ? Color.Lime : (z.IsSpell ? Color.FromArgb(120, 190, 255) : Color.FromArgb(232, 178, 54));
-                if (flash) using (SolidBrush b = new SolidBrush(Color.FromArgb(0, 200, 0))) g.FillRectangle(b, r.X, r.Y, r.Width, 4);
-                using (Pen p = new Pen(c, 2f)) g.DrawRectangle(p, r.X, r.Y, r.Width - 1, r.Height - 1);
-                using (SolidBrush tb = new SolidBrush(c)) g.DrawString(z.Name, LabelFont, tb, r.X, r.Bottom + 1);
+                DrawZone(g, r, z, flash, kept, ShowNames);
             }
+        }
+
+        public static void DrawZone(Graphics g, Rectangle r, Zone z, bool flash, bool kept, bool names)
+        {
+            Color c = flash ? Color.Lime : kept ? Color.FromArgb(235, 60, 50) : (z.IsSpell ? Color.FromArgb(120, 190, 255) : Color.FromArgb(232, 178, 54));
+            if (flash) using (SolidBrush b = new SolidBrush(Color.FromArgb(0, 200, 0))) g.FillRectangle(b, r.X, r.Y, r.Width, 4);
+            using (Pen p = new Pen(c, kept ? 3f : 2f)) g.DrawRectangle(p, r.X, r.Y, r.Width - 1, r.Height - 1);
+            if (names) using (SolidBrush tb = new SolidBrush(c)) g.DrawString(z.Name, LabelFont, tb, r.X, r.Bottom + 1);
+        }
+
+        public string Look
+        {
+            get { return ShowAll + "|" + ShowNames + "|" + string.Join(",", new List<string>(Kept).ToArray()); }
         }
     }
 
@@ -3521,8 +3548,10 @@ namespace TibiaTimers
                 }
             }
 
-            // slot outlines
-            bool outlinesOn = (settings.ShowOutlines || DateTime.UtcNow < outlinesUntil) && !setupOpen && settings.Zones.Count > 0;
+            // slot outlines (all slots, and/or a red frame on slots whose timer waits at 0:00)
+            bool justSetUp = DateTime.UtcNow < outlinesUntil;
+            HashSet<string> kept = settings.OutlineKept && !justSetUp ? KeptSlots() : new HashSet<string>();
+            bool outlinesOn = (settings.ShowOutlines || justSetUp || kept.Count > 0) && !setupOpen && settings.Zones.Count > 0;
             if (outlinesOn && outlines == null)
             {
                 outlines = new OutlineWindow();
@@ -3530,6 +3559,11 @@ namespace TibiaTimers
             }
             if (outlines != null)
             {
+                string was = outlines.Look;
+                outlines.ShowAll = settings.ShowOutlines || justSetUp;
+                outlines.ShowNames = settings.OutlineNames || justSetUp;
+                outlines.Kept = kept;
+                if (outlines.Look != was) outlines.Invalidate();
                 outlines.Place(client, outlinesOn && show);
                 if (outlines.Flashing) outlines.Invalidate();
             }
@@ -3895,6 +3929,25 @@ namespace TibiaTimers
             settings.MuteKeys.Remove(k);
             if (muted) settings.MuteKeys.Add(k);
             settings.Save();
+        }
+
+        // slots of timers that ran out and wait at 0:00
+        HashSet<string> KeptSlots()
+        {
+            HashSet<string> ids = new HashSet<string>();
+            foreach (Group g in running.Values)
+            {
+                if (!g.State.Done || !KeepAtZero(g.Key)) continue;
+                foreach (Zone z in settings.Zones)
+                {
+                    if (z.Disabled || z.KeyOnly) continue;
+                    if (z.ItemKey == g.Key) { ids.Add(z.Id); continue; }
+                    if (z.Multi)
+                        foreach (Zone.MultiAction a in z.ActionList)
+                            if ((a.Name ?? "").Trim().ToLowerInvariant() == g.Key) { ids.Add(z.Id); break; }
+                }
+            }
+            return ids;
         }
 
         bool KeepAtZero(string key)
@@ -5534,6 +5587,23 @@ namespace TibiaTimers
                 string k = "w" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(w);
                 string v = w.PaintKey + "_" + w.Width + "x" + w.Height + "_" + op + "_" + Look.Style + Look.IconShape + Look.DrainRight;
                 AddBox(sb, ref first, alive, k, v, w.Left - c.X + dx, w.Top - c.Y + dy, w.Width, w.Height, g => w.PaintTo(g), op);
+            }
+            if (settings.OutlinesInObs && outlines != null && !outlines.IsDisposed && outlines.Visible && outlines.GetZones != null)
+            {
+                OutlineWindow ow = outlines;
+                foreach (Zone z in ow.GetZones())
+                {
+                    if (z.KeyOnly) continue;
+                    bool kept = ow.Kept.Contains(z.Id);
+                    if (!ow.ShowAll && !kept) continue;
+                    Rectangle r = z.RectIn(ow.ClientSize);
+                    int lh = ow.ShowNames ? 18 : 0;
+                    Rectangle area = new Rectangle(r.X - 1, r.Y - 1, Math.Max(r.Width + 2, ow.ShowNames ? 160 : 0), r.Height + 2 + lh);
+                    Zone zz = z;
+                    bool names = ow.ShowNames;
+                    AddBox(sb, ref first, alive, "ol" + z.Id, kept + "_" + names + "_" + r.Width + "x" + r.Height + zz.Name, ow.Left + area.X - c.X + dx, ow.Top + area.Y - c.Y + dy, area.Width, area.Height,
+                           g => { g.TranslateTransform(-area.X, -area.Y); OutlineWindow.DrawZone(g, r, zz, false, kept, names); }, 100);
+                }
             }
             if (bookWin != null && !bookWin.IsDisposed && bookWin.Visible)
             {
