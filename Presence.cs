@@ -20,6 +20,17 @@ static class Presence
     static string Key(string n) { return (n ?? "").Trim().ToLowerInvariant(); }
     static long Now() { return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(); }
 
+    // TibiaData API v5 (v4 is switched off on 31 Dec 2026; v5 has the same answers). v4 only as a fallback until then.
+    static string TibiaData(string path)
+    {
+        try { return TibiaLoot.GetApi("https://api.tibiadata.com/v5/" + path); }
+        catch
+        {
+            if (DateTime.UtcNow >= new DateTime(2027, 1, 1)) throw;
+            return TibiaLoot.GetApi("https://api.tibiadata.com/v4/" + path);
+        }
+    }
+
     static JavaScriptSerializer Json()
     {
         JavaScriptSerializer js = new JavaScriptSerializer();
@@ -76,7 +87,7 @@ static class Presence
     // the world's online list (call from a background thread)
     public static void Poll(string world)
     {
-        string body = TibiaLoot.GetApi("https://api.tibiadata.com/v4/world/" + Uri.EscapeDataString(world));
+        string body = TibiaData("world/" + Uri.EscapeDataString(world));
         object players = Get(Get(Json().DeserializeObject(body), "world"), "online_players");
         System.Collections.IEnumerable list = players as System.Collections.IEnumerable;
         HashSet<string> now = new HashSet<string>();
@@ -107,7 +118,7 @@ static class Presence
     {
         try
         {
-            string body = TibiaLoot.GetApi("https://api.tibiadata.com/v4/character/" + Uri.EscapeDataString(name.Trim()));
+            string body = TibiaData("character/" + Uri.EscapeDataString(name.Trim()));
             object c = Get(Get(Json().DeserializeObject(body), "character"), "character");
             if (c == null) return null;
             List<string> l = new List<string>();
@@ -139,7 +150,7 @@ static class Presence
         }
         try
         {
-            string body = TibiaLoot.GetApi("https://api.tibiadata.com/v4/character/" + Uri.EscapeDataString(name.Trim()));
+            string body = TibiaData("character/" + Uri.EscapeDataString(name.Trim()));
             object c = Get(Get(Json().DeserializeObject(body), "character"), "character");
             if (c == null) throw new Exception("no character");
             string[] r = new string[] { Convert.ToString(Get(c, "level")), Convert.ToString(Get(c, "vocation")), Convert.ToString(Get(c, "world")) };

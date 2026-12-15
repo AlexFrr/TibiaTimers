@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.20.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.20.3.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.20.3",
+                "Uses the new TibiaData API v5 for who's online, levels, vocations and name changes (v4 stops working on 31 December 2026)." },
             new string[] { "1.20.2",
                 "Toza uses Last Goordito's profile right away, without having to ask tibia.com first." },
             new string[] { "1.20.1",
