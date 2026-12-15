@@ -65,6 +65,8 @@ namespace TibiaTimers
             if (sb != null) Write(sb.ToString());
         }
 
+        public static void Note(string line) { Write(line); }
+
         static void Write(string line)
         {
             try

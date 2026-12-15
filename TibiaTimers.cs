@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.20.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.20.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.20.2",
+                "Toza uses Last Goordito's profile right away, without having to ask tibia.com first." },
             new string[] { "1.20.1",
                 "Name changes are also picked up when you were already logged in on the renamed character." },
             new string[] { "1.20.0",
@@ -709,6 +711,7 @@ namespace TibiaTimers
         public Dictionary<string, List<Dock>> DockProfiles = new Dictionary<string, List<Dock>>();
         public Dictionary<string, string> CharProfile = new Dictionary<string, string>(); // character (lower case) -> profile it uses
         public Dictionary<string, List<string>> CharAliases = new Dictionary<string, List<string>>(); // character (lower case) -> its former names
+        public static readonly string[][] KnownRenames = { new string[] { "toza", "Last Goordito" } };   // told by hand
         // OBS
         public bool ObsBadge = false;            // LIVE / REC badge on top of Tibia
         public int ObsPort = 4455;
@@ -4053,12 +4056,25 @@ namespace TibiaTimers
 
         void CheckRename(string ch)
         {
+            // names we already know (by hand or from before) work right away, without asking tibia.com
+            foreach (string[] kr in Settings.KnownRenames)
+                if (string.Equals(kr[0], ch, StringComparison.OrdinalIgnoreCase))
+                {
+                    List<string> al;
+                    if (!settings.CharAliases.TryGetValue(ch.ToLowerInvariant(), out al) || !al.Exists(a => string.Equals(a, kr[1], StringComparison.OrdinalIgnoreCase)))
+                        ApplyRename(ch, new List<string>(new string[] { kr[1] }));
+                }
+            List<string> knownOld = settings.NamesOf(ch);
+            knownOld.RemoveAt(0);
+            if (knownOld.Count > 0 && settings.ProfileForChar(ch) != null && EmptyProfile(settings.ProfileForChar(ch))) ApplyRename(ch, knownOld);
+
             DateTime at;
             if (renameChecked.TryGetValue(ch, out at) && (DateTime.UtcNow - at).TotalHours < 12) return;
             renameChecked[ch] = DateTime.UtcNow;
             ThreadPool.QueueUserWorkItem(_ =>
             {
                 List<string> former = Presence.FormerNames(ch);
+                Perf.Note("name check " + ch + ": " + (former == null ? "tibia.com didn't answer" : former.Count == 0 ? "no former names" : "was " + string.Join(", ", former.ToArray())));
                 if (former == null) { invoker.BeginInvoke((Action)(() => renameChecked[ch] = DateTime.UtcNow.AddHours(-12).AddMinutes(10))); return; }
                 if (former.Count == 0) return;
                 try { invoker.BeginInvoke((Action)(() => ApplyRename(ch, former))); } catch { }
@@ -4098,6 +4114,7 @@ namespace TibiaTimers
                 moved = true;
             }
             if (newAlias || moved) settings.Save();
+            Perf.Note("name change " + ch + ": profile now \"" + settings.ProfileForChar(ch) + "\"" + (moved ? " (moved from \"" + cur + "\")" : ""));
             if (moved) Toast.Popup(ch + " was " + oldName + " - it keeps that character's timers and settings (profile \"" + old + "\").", false);
             if (newAlias) RefreshBookings(true);
         }
