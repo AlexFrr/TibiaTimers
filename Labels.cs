@@ -673,7 +673,7 @@ namespace TibiaTimers
             Add("City", "Kazordoon", "Dwarf Guard", "KAZORDOON", w);
             Add("City", "Krailos", "Ogre Brute", "KRAILOS", w);
             Add("City", "Liberty Bay", "Pirate Cutthroat", "LIBERTY BAY", w);
-            Add("City", "Marapur", "Naga Warrior", "MARAPUR", w);
+            Add("City", "Marapur", "The Moonsnow Magnolia", "MARAPUR", w);
             Add("City", "Port Hope", "Kongra", "PORT HOPE", w);
             Add("City", "Rathleton", "Glooth Golem", "RATHLETON", w);
             Add("City", "Roshamuul", "Guzzlemaw", "ROSHAMUUL", w);

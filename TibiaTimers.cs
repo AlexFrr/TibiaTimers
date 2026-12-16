@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.9.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.10.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.10",
+                "Marapur buttons show The Moonsnow Magnolia." },
             new string[] { "1.29.9",
                 "Opening the tray menu (or settings) while another program is in front no longer puts the timers / cards / pictures over that program.",
                 "Automatic updates wait until Tibia isn't the active window, and \"What's new\" only opens then - nothing pops up while you play (\"Check for updates\" still works right away)." },
