@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.21.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.21.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.21.1",
+                "Timers, booking cards, the music card and slot frames hide while you're not logged in (Tibia's window is then just called \"Tibia\")." },
             new string[] { "1.21.0",
                 "Booked spawns: \"Always show the bookings of\" - pick characters whose bookings you see whoever you're logged in with (their name is on the card)." },
             new string[] { "1.20.8",
@@ -3514,13 +3516,17 @@ namespace TibiaTimers
             }
 
             bool show = !client.IsEmpty && (tibiaFg || menuOpen || settings.AlwaysShow || moveMode) && (!settings.HideAll || moveMode);
+            // not logged in (Tibia's title is just "Tibia", without " - character"): nothing on top of Tibia
+            // (the LIVE / REC badge stays - it's about OBS, not the game)
+            bool badgeShow = show;
+            if (show && !moveMode && !setupOpen && TibiaWindow.Character(tibiaHwnd) == null) show = false;
 
             // hold Ctrl (move) or Alt (resize) while in Tibia -> timers can be grabbed
             bool grab = moveMode || (tibiaFg && (IsDown(VK_CONTROL) || IsDown(VK_MENU)));
             foreach (TimerWindow tw in AllWindows())
                 if (!tw.IsDisposed && !tw.Busy && tw.ClickThrough == grab) tw.SetClickThrough(!grab);
             Perf.Mark("input");
-            UpdateBadge(client, show, grab);
+            UpdateBadge(client, badgeShow, grab);
             Perf.Mark("badge");
             UpdateBookings(client, show, grab);
             Perf.Mark("bookings");
