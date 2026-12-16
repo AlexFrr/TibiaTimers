@@ -25,6 +25,27 @@ namespace TibiaTimers
         const string Api = "https://tibia.fandom.com/api.php?action=parse&prop=wikitext&format=json&redirects=1&page=";
         const string FilePath = "https://tibia.fandom.com/wiki/Special:FilePath/";
 
+        // last way, if switched on (Pictures page): the free picture service wsrv.nl fetches it from the wiki and passes it on
+        public static bool UseProxy = true;
+        public static byte[] ViaProxy(string url)
+        {
+            if (!UseProxy) return null;
+            try
+            {
+                string bare = url.StartsWith("https://") ? url.Substring(8) : url.StartsWith("http://") ? url.Substring(7) : url;
+                string path = bare.Split('?')[0].ToLowerInvariant();
+                string fmt = path.Contains(".png") ? "png" : path.Contains(".jpg") || path.Contains(".jpeg") ? "jpg" : "gif";
+                string u = "https://wsrv.nl/?url=" + Uri.EscapeDataString(bare) + "&output=" + fmt + (fmt == "gif" ? "&n=-1" : "");
+                using (WebClient wc = Client())
+                {
+                    byte[] b = wc.DownloadData(u);
+                    if (b != null && b.Length > 8) { Log("got it through wsrv.nl: " + url); return b; }
+                }
+            }
+            catch (Exception ex) { Log("wsrv.nl failed too: " + ex.Message + " (" + url + ")"); }
+            return null;
+        }
+
         // Windows' own curl.exe (it gets through where .NET is refused with 403)
         public static byte[] CurlBytes(string url)
         {
@@ -364,6 +385,7 @@ namespace TibiaTimers
                         if (tr > 0) System.Threading.Thread.Sleep(1500 * tr);
                         data = CurlBytes(url);
                     }
+                    if (data == null) data = ViaProxy(url);
                     if (data == null) { refused = true; throw; }
                     Log(file + " <- " + url + " : " + ex.Message + " -> got it with curl");
                 }

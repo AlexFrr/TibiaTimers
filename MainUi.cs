@@ -1666,6 +1666,9 @@ namespace TibiaTimers
                                     "the ones it knows; name the others once and they're recognized from then on. Changing the picture of a name changes it on every button with that name. " +
                                     "Moved your bars? Take a new screenshot and find them again."));
                 AddToggle(f, "Show pictures on text buttons", d.LabelsOn, null, v => { d.LabelsOn = v; d.Save(); });
+                AddToggle(f, "Refused TibiaWiki pictures: try through wsrv.nl", app.settings.WikiProxy,
+                    "If the wiki refuses a picture download, the free picture service wsrv.nl fetches it and passes it on (it sees which pictures you get).",
+                    v => { app.settings.WikiProxy = v; Wiki.UseProxy = v; });
                 AddToggle(f, "Animated pictures (moving fire, ice, energy ...)", d.Animated, "Pictures that move on TibiaWiki move here too - on the buttons and your own pictures.", v => { d.Animated = v; d.Save(); });
                 AddToggle(f, "Text on the pictures (VENORE, FIRE ...)", d.Captions, "Switch it off for single names below (\"Text\"), or type your own text there.", v => { d.Captions = v; d.Save(); });
                 Label ol = new Label(); ol.AutoSize = true; ol.ForeColor = Theme.Text; ol.Font = Theme.F(10f); ol.Margin = new Padding(0, 4, 0, 2);

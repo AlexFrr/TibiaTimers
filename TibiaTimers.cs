@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.3.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.3",
+                "Pictures the wiki refuses to send to your PC are fetched through wsrv.nl (a free picture service) as a last try - switch it off on the Pictures page if you don't want that." },
             new string[] { "1.29.2",
                 "Quick timers open with Alt + T now (was Ctrl + Alt + T). Change it on the Hotkeys page." },
             new string[] { "1.29.1",
@@ -902,7 +904,8 @@ namespace TibiaTimers
         public Keys SpawnToggleKeys = Keys.Alt | Keys.B;                 // hide / show the spawn cards (while Tibia is in front)
         public Keys OwnToggleKeys = Keys.Alt | Keys.O;                   // hide / show your own booking cards (while Tibia is in front)
         public Keys MarkKeys = Keys.Alt | Keys.Oemplus;
-        public Dictionary<string, bool> Folds = new Dictionary<string, bool>();   // settings sections open / closed                  // draw an area marker on Tibia (while Tibia is in front)
+        public Dictionary<string, bool> Folds = new Dictionary<string, bool>();
+        public bool WikiProxy = true;   // refused picture downloads: try through wsrv.nl   // settings sections open / closed                  // draw an area marker on Tibia (while Tibia is in front)
         public bool BookHidden = false, SpawnHidden = false;
         public Dictionary<string, Rectangle> WinBounds = new Dictionary<string, Rectangle>();   // where our windows were, and how big             // hidden with those keys (stays through restarts)
         public int SpawnWinX = int.MinValue, SpawnWinY = int.MinValue;
@@ -1133,6 +1136,7 @@ namespace TibiaTimers
                         else if (key == "SpawnKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnKeys = (Keys)n; }
                         else if (key == "OwnToggleKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.OwnToggleKeys = (Keys)n; }
                         else if (key == "MarkKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.MarkKeys = (Keys)n; }
+                        else if (key == "WikiProxy") s.WikiProxy = val.Trim() == "1";
                         else if (key == "Fold") { string[] fp = val.Split('\t'); if (fp.Length == 2) s.Folds[fp[0]] = fp[1] == "1"; }
                         else if (key == "BookHidden") s.BookHidden = val.Trim() == "1";
                         else if (key == "WinBounds")
@@ -1293,6 +1297,7 @@ namespace TibiaTimers
                 lines.Add("SpawnToggleKeys2=" + (int)SpawnToggleKeys);
                 lines.Add("OwnToggleKeys=" + (int)OwnToggleKeys);
                 lines.Add("MarkKeys=" + (int)MarkKeys);
+                lines.Add("WikiProxy=" + (WikiProxy ? "1" : "0"));
                 foreach (KeyValuePair<string, bool> kv in Folds) lines.Add("Fold=" + kv.Key + "\t" + (kv.Value ? "1" : "0"));
                 lines.Add("BookHidden=" + (BookHidden ? "1" : "0"));
                 foreach (KeyValuePair<string, Rectangle> kv in WinBounds)
@@ -3721,6 +3726,7 @@ namespace TibiaTimers
             RestoreQuick();     // quick timers, raids, stopwatches and spawn cards too
 
             Perf.StartWatchdog();
+            Wiki.UseProxy = settings.WikiProxy;
             Perf.Note("TibiaTimers v" + Updater.CurrentText + " started");
             tick = new System.Windows.Forms.Timer();
             tick.Interval = 15;
@@ -6324,6 +6330,7 @@ namespace TibiaTimers
             {
                 // refused (403 on some PCs): Windows' own curl
                 byte[] data = Wiki.CurlBytes(url);
+                if (data == null || data.Length < 8) data = Wiki.ViaProxy(url);
                 if (data == null || data.Length < 8) throw;
                 string ext = data[0] == 'G' && data[1] == 'I' && data[2] == 'F' ? ".gif" : data[0] == 0x89 && data[1] == 'P' ? ".png" :
                              data[0] == 0xFF && data[1] == 0xD8 ? ".jpg" : data[0] == 'B' && data[1] == 'M' ? ".bmp" : null;
