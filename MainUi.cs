@@ -1804,9 +1804,10 @@ namespace TibiaTimers
                 {
                     if (ls.RefW <= 0 || !take(ls)) continue;
                     List<LabelSlot> hit = null;
+                    // one row per button text (the same text on several bars = one row); different texts with the
+                    // same name stay separate rows, so each can be renamed on its own
                     foreach (List<LabelSlot> r in rows)
-                        if (ls.Name.Length > 0 ? string.Equals(r[0].Name, ls.Name, StringComparison.OrdinalIgnoreCase)
-                                               : r[0].Name.Length == 0 && LabelFinder.Diff(r[0].Ink, ls.Ink) < 0.10) { hit = r; break; }
+                        if (string.Equals(r[0].Name, ls.Name, StringComparison.OrdinalIgnoreCase) && LabelFinder.Diff(r[0].Ink, ls.Ink) < 0.05) { hit = r; break; }
                     if (hit != null) hit.Add(ls);
                     else rows.Add(new List<LabelSlot> { ls });
                 }

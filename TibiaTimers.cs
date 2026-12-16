@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.6.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.6",
+                "Pictures page: every different button text has its own row (two different buttons with the same name no longer hide in one row), so each can be renamed on its own." },
             new string[] { "1.29.5",
                 "\"Show while Tibia isn't the active window\": everything now stays right on top of Tibia only - a program you put over Tibia (Paint, a browser ...) covers it like it covers Tibia.",
                 "Pictures page: recognized buttons are grouped into Cities, Elements, Bosses and your own names.",
