@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.6.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.7.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.7",
+                "Your MARA button is Marapur again (it had been renamed to Magnolia) and shows under Cities." },
             new string[] { "1.29.6",
                 "Pictures page: every different button text has its own row (two different buttons with the same name no longer hide in one row), so each can be renamed on its own." },
             new string[] { "1.29.5",
@@ -914,7 +916,8 @@ namespace TibiaTimers
         public Keys OwnToggleKeys = Keys.Alt | Keys.O;                   // hide / show your own booking cards (while Tibia is in front)
         public Keys MarkKeys = Keys.Alt | Keys.Oemplus;
         public Dictionary<string, bool> Folds = new Dictionary<string, bool>();
-        public bool WikiProxy = true;   // refused picture downloads: try through wsrv.nl   // settings sections open / closed                  // draw an area marker on Tibia (while Tibia is in front)
+        public bool WikiProxy = true;
+        public bool MaraFixed = false;   // refused picture downloads: try through wsrv.nl   // settings sections open / closed                  // draw an area marker on Tibia (while Tibia is in front)
         public bool BookHidden = false, SpawnHidden = false;
         public Dictionary<string, Rectangle> WinBounds = new Dictionary<string, Rectangle>();   // where our windows were, and how big             // hidden with those keys (stays through restarts)
         public int SpawnWinX = int.MinValue, SpawnWinY = int.MinValue;
@@ -1146,6 +1149,7 @@ namespace TibiaTimers
                         else if (key == "OwnToggleKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.OwnToggleKeys = (Keys)n; }
                         else if (key == "MarkKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.MarkKeys = (Keys)n; }
                         else if (key == "WikiProxy") s.WikiProxy = val.Trim() == "1";
+                        else if (key == "MaraFixed") s.MaraFixed = val.Trim() == "1";
                         else if (key == "Fold") { string[] fp = val.Split('\t'); if (fp.Length == 2) s.Folds[fp[0]] = fp[1] == "1"; }
                         else if (key == "BookHidden") s.BookHidden = val.Trim() == "1";
                         else if (key == "WinBounds")
@@ -1307,6 +1311,7 @@ namespace TibiaTimers
                 lines.Add("OwnToggleKeys=" + (int)OwnToggleKeys);
                 lines.Add("MarkKeys=" + (int)MarkKeys);
                 lines.Add("WikiProxy=" + (WikiProxy ? "1" : "0"));
+                lines.Add("MaraFixed=" + (MaraFixed ? "1" : "0"));
                 foreach (KeyValuePair<string, bool> kv in Folds) lines.Add("Fold=" + kv.Key + "\t" + (kv.Value ? "1" : "0"));
                 lines.Add("BookHidden=" + (BookHidden ? "1" : "0"));
                 foreach (KeyValuePair<string, Rectangle> kv in WinBounds)

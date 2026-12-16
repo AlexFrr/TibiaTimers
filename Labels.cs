@@ -1278,9 +1278,25 @@ namespace TibiaTimers
                     }
                     pictures = PictureData.Load(prof);
                     picsDirty = true;
+                    FixMara(pictures);
                 }
                 return pictures;
             }
+        }
+
+        // your MARA button had been named "Magnolia" - it's Marapur (TibiaTimers knows that text): once
+        void FixMara(PictureData d)
+        {
+            if (settings.MaraFixed) return;
+            string mara = null;
+            foreach (string seed in LabelNames.Seeds) if (seed.StartsWith("Marapur|")) { mara = seed.Substring(8); break; }
+            bool changed = false;
+            if (mara != null)
+                foreach (LabelSlot ls in d.Slots)
+                    if (ls.Name == "Magnolia" && LabelFinder.Diff(ls.Ink, mara) < 0.05) { ls.Name = "Marapur"; ls.On = true; changed = true; }
+            if (changed) { d.Save(); Perf.Note("MARA button renamed back to Marapur"); }
+            settings.MaraFixed = true;
+            settings.Save();
         }
 
         // the picture for a name (your choice > TibiaTimers' default > the name itself on TibiaWiki)
