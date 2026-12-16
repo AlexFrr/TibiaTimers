@@ -1324,6 +1324,7 @@ namespace TibiaTimers
             }
 
             bool finding, showUnnamed;
+            int labelSortCol = -1; bool labelSortDown;
             void FindInBackground(string path)
             {
                 if (finding) return;
@@ -1553,7 +1554,11 @@ namespace TibiaTimers
                 DataGridViewTextBoxColumn cCap = new DataGridViewTextBoxColumn(); cCap.HeaderText = "Text on it"; cCap.Width = (int)(150 * k);
                 DataGridViewTextBoxColumn cCount = new DataGridViewTextBoxColumn(); cCount.HeaderText = "Buttons"; cCount.Width = (int)(60 * k); cCount.ReadOnly = true;
                 g.Columns.AddRange(new DataGridViewColumn[] { cBtn, cOn, cName, cPic, cChange, cDef, cCapOn, cCap, cCount });
-                foreach (DataGridViewColumn c in g.Columns) c.SortMode = DataGridViewColumnSortMode.NotSortable;
+                // click a column title to sort (pictures and buttons can't be sorted); the order stays when the page is redrawn
+                foreach (DataGridViewColumn c in g.Columns)
+                    c.SortMode = c is DataGridViewImageColumn || c is DataGridViewButtonColumn ? DataGridViewColumnSortMode.NotSortable : DataGridViewColumnSortMode.Automatic;
+                cCount.ValueType = typeof(int);
+                g.Sorted += (s, e) => { if (g.SortedColumn != null) { labelSortCol = g.SortedColumn.Index; labelSortDown = g.SortOrder == SortOrder.Descending; } };
                 cBtn.ReadOnly = true; cPic.ReadOnly = true;
 
                 foreach (List<LabelSlot> same in rows)
@@ -1564,7 +1569,7 @@ namespace TibiaTimers
                     int i = g.Rows.Add(Shrunk(prev, thumb), named && ls.On, ls.Name,
                                        named ? Shrunk(app.PictureBitmap(app.PictureFor(ls.Name)), thumb) : Shrunk(null, thumb),
                                        named ? "Change..." : "", named && d.Chosen.ContainsKey(ls.Name) ? "Default" : "",
-                                       named && !d.NoCaption.Contains(ls.Name), named ? app.CaptionFor(ls.Name) : "", same.Count.ToString());
+                                       named && !d.NoCaption.Contains(ls.Name), named ? app.CaptionFor(ls.Name) : "", same.Count);
                     if (prev != null) prev.Dispose();
                     DataGridViewRow row = g.Rows[i];
                     row.Tag = same;
@@ -1578,7 +1583,19 @@ namespace TibiaTimers
                 foreach (DataGridViewColumn c in g.Columns) g.Width += c.Width;
                 g.Width += SystemInformation.VerticalScrollBarWidth + 4;
                 int hh = g.ColumnHeadersHeight > 0 ? g.ColumnHeadersHeight : (int)(28 * k);
-                g.Height = hh + Math.Min(Math.Max(1, rows.Count), 12) * g.RowTemplate.Height + 4;
+                // as tall as all its rows: no second scroll bar, the page scrolls (also with the wheel over the table)
+                g.ScrollBars = ScrollBars.None;
+                g.Width -= SystemInformation.VerticalScrollBarWidth;
+                g.Height = hh + Math.Max(1, rows.Count) * g.RowTemplate.Height + 4;
+                g.MouseWheel += (s, e) =>
+                {
+                    HandledMouseEventArgs he = e as HandledMouseEventArgs;
+                    if (he != null) he.Handled = true;
+                    int v = Math.Max(content.VerticalScroll.Minimum, Math.Min(content.VerticalScroll.Maximum, content.VerticalScroll.Value - e.Delta));
+                    content.AutoScrollPosition = new Point(0, v);
+                };
+                if (labelSortCol >= 0 && labelSortCol < g.Columns.Count && g.Columns[labelSortCol].SortMode == DataGridViewColumnSortMode.Automatic)
+                    g.Sort(g.Columns[labelSortCol], labelSortDown ? System.ComponentModel.ListSortDirection.Descending : System.ComponentModel.ListSortDirection.Ascending);
 
                 // autocomplete for names
                 g.EditingControlShowing += (s, e) =>
