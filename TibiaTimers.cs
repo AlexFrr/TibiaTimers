@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.27.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.27.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.27.1",
+                "Animated creatures move at about their normal speed again (no more hectic walking), still in step with the other animations." },
             new string[] { "1.27.0",
                 "Area markers: press Alt + \"+\" in Tibia, drag a rectangle around any area, give it a name - the frame stays on Tibia (per profile).",
                 "Hold Ctrl on a frame: drag to move it, Alt + drag to size it, right click for hide / name / colour / delete. All of them are also listed on the Pictures page." },

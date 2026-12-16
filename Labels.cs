@@ -28,7 +28,9 @@ namespace TibiaTimers
         public Bitmap At(long ms)
         {
             if (Total <= 0) return Frames[0];
-            long t = (ms % Cycle) * Total / Cycle;
+            // close to its own speed, but always a whole number of beats long - so everything still starts together
+            long period = Math.Max(1, (long)Math.Round(Total / (double)Cycle)) * Cycle;
+            long t = (ms % period) * Total / period;
             for (int i = 0; i < Ends.Length; i++) if (t < Ends[i]) return Frames[i];
             return Frames[Frames.Length - 1];
         }
