@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.24.8.0")]
+[assembly: System.Reflection.AssemblyVersion("1.24.9.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.24.9",
+                "Pictures page: the text buttons are in one table now - opens and scrolls without lag, and the text field is wide enough." },
             new string[] { "1.24.8",
                 "Pictures page scrolls smoothly: thumbnails are made once, and the not-recognized buttons are folded away until you open them.",
                 "Looks for updates every hour instead of every 3 hours." },

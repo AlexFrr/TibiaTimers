@@ -1473,99 +1473,178 @@ namespace TibiaTimers
                 AutoCompleteStringCollection nameSource = new AutoCompleteStringCollection();
                 nameSource.AddRange(names.ToArray());
 
-                // one row per name (several buttons with the same text = one row), then the unnamed ones
-                List<string> shown = new List<string>();
-                bool anyUnnamed = false;
-                foreach (LabelSlot ls0 in d.Slots)
+                // one table for all text buttons (one row per name; unnamed ones at the end) - a table instead of
+                // hundreds of little boxes, which made the page slow to open and to scroll
+                f.Controls.Add(LabelGrid(d, names, nameSource));
+                CheckBox su = new CheckBox();
+                su.Text = "Also list the buttons that weren't recognized (to name them)";
+                su.ForeColor = Theme.Text; su.AutoSize = true; su.Margin = new Padding(0, 8, 0, 0);
+                su.Checked = showUnnamed;
+                su.CheckedChanged += (s, e) => { showUnnamed = su.Checked; RefreshPage(); };
+                f.Controls.Add(su);
+            }
+
+            static Bitmap Shrunk(Bitmap b, int size)
+            {
+                Bitmap t = new Bitmap(size, size);
+                using (Graphics g = Graphics.FromImage(t))
                 {
-                    if (ls0.RefW <= 0) continue;
-                    if (ls0.Name.Length > 0 && shown.Contains(ls0.Name.ToLowerInvariant())) continue;
-                    if (ls0.Name.Length == 0 && !anyUnnamed) { anyUnnamed = true; }
-                    if (ls0.Name.Length > 0) shown.Add(ls0.Name.ToLowerInvariant());
-                }
-                foreach (int pass in new int[] { 0, 1 })
-                {
-                    if (pass == 1 && anyUnnamed)
+                    g.Clear(Color.FromArgb(40, 40, 44));
+                    if (b != null)
                     {
-                        f.Controls.Add(Note("Not recognized - type what it is (a city, element, creature ...) or leave it empty:"));
-                        if (!showUnnamed)
-                        {
-                            FlatBtn su = new FlatBtn("Show the buttons that weren't recognized", false);
-                            su.Click += (s, e) => { showUnnamed = true; RefreshPage(); };
-                            f.Controls.Add(su);
-                            break;
-                        }
-                    }
-                    HashSet<string> done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                    List<LabelSlot> rowsDone = new List<LabelSlot>();
-                    foreach (LabelSlot ls0 in d.Slots)
-                    {
-                        LabelSlot ls = ls0;
-                        if (ls.RefW <= 0) continue;
-                        if ((pass == 0) != (ls.Name.Length > 0)) continue;
-                        if (pass == 0 && done.Contains(ls.Name)) continue;
-                        if (pass == 1 && rowsDone.Exists(o => LabelFinder.Diff(o.Ink, ls.Ink) < 0.10)) continue;
-                        done.Add(ls.Name); rowsDone.Add(ls);
-                        List<LabelSlot> same = d.Slots.FindAll(o => o.RefW > 0 && (pass == 0 ? string.Equals(o.Name, ls.Name, StringComparison.OrdinalIgnoreCase) : LabelFinder.Diff(o.Ink, ls.Ink) < 0.10));
-                        FlowLayoutPanel r = Row();
-                        r.WrapContents = false;
-                        PictureBox tp = Thumb(ls.Preview(), 40);
-                        r.Controls.Add(tp);
-                        CheckBox on = new CheckBox(); on.Checked = ls.On && ls.Name.Length > 0; on.AutoSize = true; on.Margin = new Padding(0, 12, 2, 0); on.Enabled = ls.Name.Length > 0;
-                        on.CheckedChanged += (s, e) => { foreach (LabelSlot o in same) o.On = on.Checked; d.Save(); };
-                        r.Controls.Add(on);
-                        ComboBox nm = new ComboBox(); nm.Width = 190; nm.Margin = new Padding(0, 8, 8, 0);
-                        nm.Text = ls.Name;
-                        nm.DropDown += (s, e) => { if (nm.Items.Count == 0) { string t = nm.Text; nm.Items.AddRange(names.ToArray()); nm.Text = t; } };   // filled when opened (quicker page)
-                        nm.AutoCompleteMode = AutoCompleteMode.SuggestAppend; nm.AutoCompleteSource = AutoCompleteSource.CustomSource;
-                        nm.AutoCompleteCustomSource = nameSource;
-                        nm.MouseWheel += (s, e) => { HandledMouseEventArgs he = e as HandledMouseEventArgs; if (he != null && !nm.DroppedDown) he.Handled = true; };   // scrolling the page doesn't change it
-                        Action apply = () =>
-                        {
-                            string n = nm.Text.Trim();
-                            LabelNames.Known k = LabelNames.Find(n);
-                            if (k != null) n = k.Name;
-                            if (n == ls.Name) return;
-                            foreach (LabelSlot o in same) { o.Name = n; o.On = n.Length > 0; }
-                            d.Save();
-                            if (n.Length > 0) { string src = app.PictureFor(n); if (app.PictureBitmap(src) == null) app.FetchPicture(src, null); }
-                            RefreshPage();
-                        };
-                        nm.SelectionChangeCommitted += (s, e) => { BeginInvoke(apply); };
-                        nm.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; apply(); } };
-                        nm.Leave += (s, e) => apply();
-                        r.Controls.Add(nm);
-                        if (ls.Name.Length > 0)
-                        {
-                            string nme = ls.Name;
-                            r.Controls.Add(Thumb(app.PictureBitmap(app.PictureFor(nme)), 40));
-                            FlatBtn ch = new FlatBtn("Change picture", false);
-                            ch.Click += (s, e) =>
-                            {
-                                string src = AskPicture("Picture for " + nme, app.PictureFor(nme));
-                                if (string.IsNullOrEmpty(src)) return;
-                                if (src.StartsWith("http://") || src.StartsWith("https://"))
-                                    app.FetchPicture(src, file => { if (file != null) { d.Chosen[nme] = file; d.Save(); RefreshPage(); } });
-                                else { d.Chosen[nme] = src; d.Save(); if (app.PictureBitmap(src) == null) app.FetchPicture(src, s2 => RefreshPage()); app.RefreshPictures(); RefreshPage(); }
-                            };
-                            r.Controls.Add(ch);
-                            if (d.Chosen.ContainsKey(nme))
-                            {
-                                FlatBtn df = new FlatBtn("Default", false);
-                                df.Click += (s, e) => { d.Chosen.Remove(nme); d.Save(); app.RefreshPictures(); RefreshPage(); };
-                                r.Controls.Add(df);
-                            }
-                            CheckBox capOn = new CheckBox(); capOn.Text = "Text:"; capOn.ForeColor = Theme.Text; capOn.AutoSize = true; capOn.Margin = new Padding(8, 12, 2, 0);
-                            capOn.Checked = !d.NoCaption.Contains(nme);
-                            TextBox capTb = new TextBox(); capTb.Width = 90; capTb.Margin = new Padding(0, 9, 8, 0); capTb.Text = app.CaptionFor(nme); capTb.Enabled = capOn.Checked;
-                            capOn.CheckedChanged += (s, e) => { if (capOn.Checked) d.NoCaption.Remove(nme); else d.NoCaption.Add(nme); capTb.Enabled = capOn.Checked; d.Save(); };
-                            capTb.TextChanged += (s, e) => { string t = capTb.Text.Trim(); if (t.Length == 0) d.CaptionText.Remove(nme); else d.CaptionText[nme] = t; d.Save(); };
-                            r.Controls.Add(capOn); r.Controls.Add(capTb);
-                            if (same.Count > 1) r.Controls.Add(Text2(same.Count + " buttons", Theme.Muted, 0));
-                        }
-                        f.Controls.Add(r);
+                        float k = Math.Min((float)size / b.Width, (float)size / b.Height);
+                        int w = Math.Max(1, (int)(b.Width * k)), h = Math.Max(1, (int)(b.Height * k));
+                        g.InterpolationMode = k >= 1.5f ? InterpolationMode.NearestNeighbor : InterpolationMode.HighQualityBicubic;
+                        g.PixelOffsetMode = PixelOffsetMode.Half;
+                        g.DrawImage(b, new Rectangle((size - w) / 2, (size - h) / 2, w, h));
                     }
                 }
+                return t;
+            }
+
+            DataGridView LabelGrid(PictureData d, List<string> names, AutoCompleteStringCollection nameSource)
+            {
+                float k;
+                using (Graphics gg = CreateGraphics()) k = gg.DpiX / 96f;
+                int thumb = (int)(36 * k);
+
+                // rows: one per name, then (if wanted) one per different unnamed text
+                List<List<LabelSlot>> rows = new List<List<LabelSlot>>();
+                foreach (LabelSlot ls in d.Slots)
+                {
+                    if (ls.RefW <= 0) continue;
+                    List<LabelSlot> hit = null;
+                    foreach (List<LabelSlot> r in rows)
+                        if (ls.Name.Length > 0 ? string.Equals(r[0].Name, ls.Name, StringComparison.OrdinalIgnoreCase)
+                                               : r[0].Name.Length == 0 && LabelFinder.Diff(r[0].Ink, ls.Ink) < 0.10) { hit = r; break; }
+                    if (hit != null) hit.Add(ls);
+                    else if (ls.Name.Length > 0 || showUnnamed) rows.Add(new List<LabelSlot> { ls });
+                }
+                rows.Sort((x, y) => (x[0].Name.Length == 0).CompareTo(y[0].Name.Length == 0));
+
+                DataGridView g = new DataGridView();
+                g.AllowUserToAddRows = false; g.AllowUserToDeleteRows = false; g.AllowUserToResizeRows = false;
+                g.RowHeadersVisible = false;
+                g.SelectionMode = DataGridViewSelectionMode.CellSelect;
+                g.EditMode = DataGridViewEditMode.EditOnEnter;
+                g.BorderStyle = BorderStyle.None;
+                g.BackgroundColor = Theme.Bg;
+                g.GridColor = Theme.Border;
+                g.EnableHeadersVisualStyles = false;
+                g.ColumnHeadersDefaultCellStyle.BackColor = Theme.Side;
+                g.ColumnHeadersDefaultCellStyle.ForeColor = Theme.Muted;
+                g.ColumnHeadersDefaultCellStyle.SelectionBackColor = Theme.Side;
+                g.ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize;
+                g.DefaultCellStyle.BackColor = Theme.Card;
+                g.DefaultCellStyle.ForeColor = Theme.Text;
+                g.DefaultCellStyle.SelectionBackColor = Theme.CardHover;
+                g.DefaultCellStyle.SelectionForeColor = Theme.Text;
+                g.DefaultCellStyle.Font = Theme.F(9.5f);
+                g.RowTemplate.Height = thumb + (int)(8 * k);
+                g.Margin = new Padding(0, 6, 0, 0);
+
+                DataGridViewImageColumn cBtn = new DataGridViewImageColumn(); cBtn.HeaderText = "Button"; cBtn.Width = thumb + (int)(14 * k); cBtn.ImageLayout = DataGridViewImageCellLayout.Normal;
+                DataGridViewCheckBoxColumn cOn = new DataGridViewCheckBoxColumn(); cOn.HeaderText = "Show"; cOn.Width = (int)(48 * k);
+                DataGridViewTextBoxColumn cName = new DataGridViewTextBoxColumn(); cName.HeaderText = "What it is (type to change)"; cName.Width = (int)(200 * k);
+                DataGridViewImageColumn cPic = new DataGridViewImageColumn(); cPic.HeaderText = "Picture"; cPic.Width = thumb + (int)(14 * k); cPic.ImageLayout = DataGridViewImageCellLayout.Normal;
+                DataGridViewButtonColumn cChange = new DataGridViewButtonColumn(); cChange.HeaderText = ""; cChange.Width = (int)(84 * k); cChange.FlatStyle = FlatStyle.Flat;
+                DataGridViewButtonColumn cDef = new DataGridViewButtonColumn(); cDef.HeaderText = ""; cDef.Width = (int)(70 * k); cDef.FlatStyle = FlatStyle.Flat;
+                DataGridViewCheckBoxColumn cCapOn = new DataGridViewCheckBoxColumn(); cCapOn.HeaderText = "Text"; cCapOn.Width = (int)(44 * k);
+                DataGridViewTextBoxColumn cCap = new DataGridViewTextBoxColumn(); cCap.HeaderText = "Text on it"; cCap.Width = (int)(150 * k);
+                DataGridViewTextBoxColumn cCount = new DataGridViewTextBoxColumn(); cCount.HeaderText = "Buttons"; cCount.Width = (int)(60 * k); cCount.ReadOnly = true;
+                g.Columns.AddRange(new DataGridViewColumn[] { cBtn, cOn, cName, cPic, cChange, cDef, cCapOn, cCap, cCount });
+                foreach (DataGridViewColumn c in g.Columns) c.SortMode = DataGridViewColumnSortMode.NotSortable;
+                cBtn.ReadOnly = true; cPic.ReadOnly = true;
+
+                foreach (List<LabelSlot> same in rows)
+                {
+                    LabelSlot ls = same[0];
+                    bool named = ls.Name.Length > 0;
+                    Bitmap prev = ls.Preview();
+                    int i = g.Rows.Add(Shrunk(prev, thumb), named && ls.On, ls.Name,
+                                       named ? Shrunk(app.PictureBitmap(app.PictureFor(ls.Name)), thumb) : Shrunk(null, thumb),
+                                       named ? "Change..." : "", named && d.Chosen.ContainsKey(ls.Name) ? "Default" : "",
+                                       named && !d.NoCaption.Contains(ls.Name), named ? app.CaptionFor(ls.Name) : "", same.Count.ToString());
+                    if (prev != null) prev.Dispose();
+                    DataGridViewRow row = g.Rows[i];
+                    row.Tag = same;
+                    if (!named)
+                    {
+                        row.Cells[1].ReadOnly = true; row.Cells[6].ReadOnly = true; row.Cells[7].ReadOnly = true;
+                        row.DefaultCellStyle.ForeColor = Theme.Muted;
+                    }
+                }
+                g.Width = 0;
+                foreach (DataGridViewColumn c in g.Columns) g.Width += c.Width;
+                g.Width += SystemInformation.VerticalScrollBarWidth + 4;
+                int hh = g.ColumnHeadersHeight > 0 ? g.ColumnHeadersHeight : (int)(28 * k);
+                g.Height = hh + Math.Min(Math.Max(1, rows.Count), 12) * g.RowTemplate.Height + 4;
+
+                // autocomplete for names
+                g.EditingControlShowing += (s, e) =>
+                {
+                    TextBox tb = e.Control as TextBox;
+                    if (tb == null) return;
+                    if (g.CurrentCell != null && g.CurrentCell.ColumnIndex == 2)
+                    {
+                        tb.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+                        tb.AutoCompleteSource = AutoCompleteSource.CustomSource;
+                        tb.AutoCompleteCustomSource = nameSource;
+                    }
+                    else tb.AutoCompleteMode = AutoCompleteMode.None;
+                };
+                g.CurrentCellDirtyStateChanged += (s, e) => { if (g.IsCurrentCellDirty && g.CurrentCell is DataGridViewCheckBoxCell) g.CommitEdit(DataGridViewDataErrorContexts.Commit); };
+                g.CellValueChanged += (s, e) =>
+                {
+                    if (e.RowIndex < 0) return;
+                    List<LabelSlot> same = g.Rows[e.RowIndex].Tag as List<LabelSlot>;
+                    if (same == null) return;
+                    object v = g.Rows[e.RowIndex].Cells[e.ColumnIndex].Value;
+                    string name = same[0].Name;
+                    if (e.ColumnIndex == 1) { bool on = v is bool && (bool)v; foreach (LabelSlot o in same) o.On = on && o.Name.Length > 0; d.Save(); }
+                    else if (e.ColumnIndex == 6 && name.Length > 0) { if (v is bool && (bool)v) d.NoCaption.Remove(name); else d.NoCaption.Add(name); d.Save(); }
+                    else if (e.ColumnIndex == 7 && name.Length > 0)
+                    {
+                        string t = (v as string ?? "").Trim();
+                        LabelNames.Known kn = LabelNames.Find(name);
+                        if (t.Length == 0 || (kn != null && t == kn.Caption)) d.CaptionText.Remove(name); else d.CaptionText[name] = t;
+                        d.Save();
+                    }
+                    else if (e.ColumnIndex == 2)
+                    {
+                        string n = (v as string ?? "").Trim();
+                        LabelNames.Known kn = LabelNames.Find(n);
+                        if (kn != null) n = kn.Name;
+                        if (n == name) return;
+                        foreach (LabelSlot o in same) { o.Name = n; o.On = n.Length > 0; }
+                        d.Save();
+                        if (n.Length > 0) { string src = app.PictureFor(n); if (app.PictureBitmap(src) == null) app.FetchPicture(src, x => RefreshPage()); }
+                        BeginInvoke((Action)RefreshPage);
+                    }
+                };
+                g.CellContentClick += (s, e) =>
+                {
+                    if (e.RowIndex < 0) return;
+                    List<LabelSlot> same = g.Rows[e.RowIndex].Tag as List<LabelSlot>;
+                    if (same == null || same[0].Name.Length == 0) return;
+                    string nme = same[0].Name;
+                    if (e.ColumnIndex == 4)
+                    {
+                        string src = AskPicture("Picture for " + nme, app.PictureFor(nme));
+                        if (string.IsNullOrEmpty(src)) return;
+                        if (src.StartsWith("http://") || src.StartsWith("https://"))
+                            app.FetchPicture(src, file => { if (file != null) { d.Chosen[nme] = file; d.Save(); RefreshPage(); } else MessageBox.Show(this, "Couldn't get a picture from that link.", "TibiaTimers"); });
+                        else { d.Chosen[nme] = src; d.Save(); if (app.PictureBitmap(src) == null) app.FetchPicture(src, x => RefreshPage()); app.RefreshPictures(); RefreshPage(); }
+                    }
+                    else if (e.ColumnIndex == 5 && d.Chosen.ContainsKey(nme)) { d.Chosen.Remove(nme); d.Save(); app.RefreshPictures(); RefreshPage(); }
+                };
+                g.DataError += (s, e) => { e.ThrowException = false; };
+                g.Disposed += (s, e) =>
+                {
+                    foreach (DataGridViewRow r in g.Rows)
+                        foreach (int c in new int[] { 0, 3 }) { Image im = r.Cells[c].Value as Image; if (im != null) im.Dispose(); }
+                };
+                return g;
             }
 
             void BuildMusic(FlowLayoutPanel f)
