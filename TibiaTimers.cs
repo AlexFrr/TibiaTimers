@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.27.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.27.3.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.27.3",
+                "Built in (no download needed): King Tibianus, Medusa, Eremo, Hellflayer, Draken Warmaster, Timira." },
             new string[] { "1.27.2",
                 "NPC pictures from TibiaWiki (King Tibianus & co) lose the green name and health bar above them - just the figure, bigger, animated." },
             new string[] { "1.27.1",
