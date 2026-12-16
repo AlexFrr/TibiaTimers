@@ -462,9 +462,18 @@ namespace TibiaTimers
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            Graphics g = e.Graphics;
-            int w = ClientSize.Width, h = ClientSize.Height;
-            g.Clear(Backdrop ? Color.FromArgb(40, 40, 44) : Color.FromArgb(255, 0, 255));
+            e.Graphics.Clear(Backdrop ? Color.FromArgb(40, 40, 44) : Color.FromArgb(255, 0, 255));
+            DrawTile(e.Graphics, new Rectangle(0, 0, ClientSize.Width, ClientSize.Height), Picture, Caption, CaptionColor, Backdrop);
+        }
+
+        // a picture (+ its text) in r; backdrop = on a dark square
+        public static void DrawTile(Graphics g, Rectangle r, Bitmap Picture, string Caption, Color CaptionColor, bool Backdrop)
+        {
+            int w = r.Width, h = r.Height;
+            GraphicsState gs = g.Save();
+            g.TranslateTransform(r.X, r.Y);
+            g.SetClip(new Rectangle(0, 0, w, h));
+            if (Backdrop) using (SolidBrush bb = new SolidBrush(Color.FromArgb(40, 40, 44))) g.FillRectangle(bb, 0, 0, w, h);
             int capH = 0;
             Font cf = null;
             if (Caption.Length > 0)
@@ -514,7 +523,7 @@ namespace TibiaTimers
                 using (cf)
                 {
                     StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Far, Trimming = StringTrimming.None, FormatFlags = StringFormatFlags.NoWrap };
-                    RectangleF rr = new RectangleF(-20, 0, w + 40, h);
+                    RectangleF rr = new RectangleF(-20, 0, w + 40, h - 1);
                     g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
                     using (SolidBrush black = new SolidBrush(Color.Black))
                         foreach (Point o in new Point[] { new Point(-1, 0), new Point(1, 0), new Point(0, -1), new Point(0, 1), new Point(1, 1) })
@@ -525,6 +534,7 @@ namespace TibiaTimers
                     using (SolidBrush b = new SolidBrush(CaptionColor)) g.DrawString(Caption, cf, b, rr, sf);
                 }
             }
+            g.Restore(gs);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -654,12 +664,94 @@ namespace TibiaTimers
         }
     }
 
+    // ---------------- all pictures on text buttons in ONE click-through window over Tibia ----------------
+    // (dozens of separate topmost windows made Windows slow whenever anything changed its place)
+    class LabelLayer : Form
+    {
+        public class Tile { public Rectangle R; public Bitmap Pic; public string Caption; public Color Color; }
+        List<Tile> tiles = new List<Tile>();
+        string sig = "";
+        int appliedAlpha = -1;
+        DateTime topAt = DateTime.MinValue;
+        Rectangle lastBounds = Rectangle.Empty;
+
+        const int WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOPMOST = 0x8, WS_EX_LAYERED = 0x80000;
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
+
+        public LabelLayer()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            TopMost = true;
+            BackColor = Color.FromArgb(255, 0, 255);
+            DoubleBuffered = true;
+            Text = "TibiaTimers button pictures";
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TRANSPARENT;
+                return cp;
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); appliedAlpha = -1; ApplyOpacity(100); }
+
+        public void ApplyOpacity(int pct)
+        {
+            if (!IsHandleCreated) return;
+            byte a = (byte)Math.Round(Math.Max(5, Math.Min(100, pct)) * 2.55);
+            if (a == appliedAlpha) return;
+            SetLayeredWindowAttributes(Handle, 0x00FF00FF, a, 0x1 | 0x2);
+            appliedAlpha = a;
+        }
+
+        // r = Tibia's client area on screen; tile rectangles are relative to it
+        public void Show(Rectangle client, List<Tile> l, bool visible)
+        {
+            if (!visible || client.IsEmpty || l.Count == 0) { if (Visible) Hide(); return; }
+            StringBuilder sb = new StringBuilder();
+            foreach (Tile t in l) sb.Append(t.R).Append(t.Pic != null ? t.Pic.GetHashCode() : 0).Append(t.Caption).Append(t.Color.ToArgb()).Append('|');
+            string ns = sb.ToString();
+            bool fresh = !Visible;
+            if (fresh) { Bounds = client; Show(); }
+            if (ns != sig || client.Size != lastBounds.Size) { sig = ns; tiles = l; Invalidate(); }
+            if (fresh || client != lastBounds)
+            {
+                lastBounds = client;
+                SetWindowPos(Handle, new IntPtr(-1), client.X, client.Y, client.Width, client.Height, 0x0010 | 0x0040);
+                topAt = DateTime.UtcNow;
+            }
+            else if ((DateTime.UtcNow - topAt).TotalMilliseconds > 1000 && !OwnFront.On)
+            {
+                topAt = DateTime.UtcNow;
+                SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Color.FromArgb(255, 0, 255));
+            foreach (Tile t in tiles)
+                if (e.ClipRectangle.IntersectsWith(t.R))
+                    PicWindow.DrawTile(g, t.R, t.Pic, t.Caption, t.Color, true);
+        }
+    }
+
     // ======================================================================
     partial class App
     {
         public PictureData pictures;
         readonly Dictionary<string, PicWindow> picWins = new Dictionary<string, PicWindow>();     // own pictures by Id
-        readonly List<PicWindow> labelWins = new List<PicWindow>();
+        LabelLayer labelLayer;
 
         public PictureData Pictures { get { if (pictures == null) pictures = PictureData.Load(); return pictures; } }
 
@@ -741,7 +833,6 @@ namespace TibiaTimers
         public void RefreshPictures()
         {
             foreach (PicWindow w in picWins.Values) w.Refresh2();
-            foreach (PicWindow w in labelWins) w.Refresh2();
             picsDirty = true;
         }
 
@@ -838,31 +929,32 @@ namespace TibiaTimers
             foreach (string id in new List<string>(picWins.Keys))
                 if (!d.Pics.Exists(p => p.Id == id)) { PicWindow w = picWins[id]; picWins.Remove(id); if (!w.IsDisposed) w.Close(); }
 
-            // ---- pictures on the text buttons ----
-            List<LabelSlot> on = d.LabelsOn ? d.Slots.FindAll(s => s.On && s.Name.Length > 0 && s.RefW > 0) : new List<LabelSlot>();
-            while (labelWins.Count < on.Count) { PicWindow w = new PicWindow(); w.Backdrop = true; labelWins.Add(w); }
-            for (int i = 0; i < labelWins.Count; i++)
-            {
-                PicWindow w = labelWins[i];
-                if (i >= on.Count) { if (w.Visible) w.Hide(); continue; }
-                LabelSlot s = on[i];
-                LabelNames.Known k = LabelNames.Find(s.Name);
-                w.Picture = PictureBitmap(PictureFor(s.Name));
-                w.Caption = d.Captions && !d.NoCaption.Contains(s.Name) ? CaptionFor(s.Name) : "";
-                w.CaptionColor = k != null ? k.Color : Color.White;
-                w.ApplyOpacity(d.LabelOpacity);
-                Rectangle r = client.IsEmpty ? Rectangle.Empty : s.RectIn(client.Size);
-                int nw = Math.Max(8, r.Width * d.LabelSize / 100), nh = Math.Max(8, r.Height * d.LabelSize / 100);
-                Rectangle at = new Rectangle(client.X + r.X + (r.Width - nw) / 2, client.Y + r.Y + (r.Height - nh) / 2, nw, nh);
-                w.Place(at, show && !client.IsEmpty);
-            }
+            // ---- pictures on the text buttons (one window for all) ----
+            List<LabelLayer.Tile> tiles = new List<LabelLayer.Tile>();
+            if (d.LabelsOn && !client.IsEmpty)
+                foreach (LabelSlot s in d.Slots)
+                {
+                    if (!s.On || s.Name.Length == 0 || s.RefW <= 0) continue;
+                    LabelNames.Known k = LabelNames.Find(s.Name);
+                    Rectangle r = s.RectIn(client.Size);
+                    int nw = Math.Max(8, r.Width * d.LabelSize / 100), nh = Math.Max(8, r.Height * d.LabelSize / 100);
+                    LabelLayer.Tile t = new LabelLayer.Tile();
+                    t.R = new Rectangle(r.X + (r.Width - nw) / 2, r.Y + (r.Height - nh) / 2, nw, nh);
+                    t.Pic = PictureBitmap(PictureFor(s.Name));
+                    t.Caption = d.Captions && !d.NoCaption.Contains(s.Name) ? CaptionFor(s.Name) : "";
+                    t.Color = k != null ? k.Color : Color.White;
+                    tiles.Add(t);
+                }
+            if (labelLayer == null || labelLayer.IsDisposed) labelLayer = new LabelLayer();
+            labelLayer.ApplyOpacity(d.LabelOpacity);
+            labelLayer.Show(client, tiles, show);
             picsDirty = false;
         }
 
         IEnumerable<Form> PictureWindows()
         {
             foreach (PicWindow w in picWins.Values) yield return w;
-            foreach (PicWindow w in labelWins) yield return w;
+            if (labelLayer != null) yield return labelLayer;
         }
 
         void PicMenu(PicWindow pw)

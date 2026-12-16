@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.24.6.0")]
+[assembly: System.Reflection.AssemblyVersion("1.24.7.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.24.7",
+                "Pictures on text buttons are drawn in one window instead of one per button - much less work for Windows (TibiaTimers could hang for seconds)." },
             new string[] { "1.24.6",
                 "Less work while TibiaTimers' own windows are in front.",
                 "When TibiaTimers hangs, lag.log now notes what it was doing (to find the Pictures page lag)." },
