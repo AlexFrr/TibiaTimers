@@ -644,7 +644,7 @@ namespace TibiaTimers
 
             public void RefreshPage()
             {
-                int scroll = content.VerticalScroll.Value;
+                int scroll = -content.AutoScrollPosition.Y;
                 content.SuspendLayout();
                 foreach (Control c in content.Controls) c.Dispose();
                 content.Controls.Clear();
@@ -672,6 +672,7 @@ namespace TibiaTimers
                 }
                 content.Controls.Add(f);
                 content.ResumeLayout();
+                content.PerformLayout();
                 // back to where you were (also once more after Windows is done laying it out)
                 content.AutoScrollPosition = new Point(0, scroll);
                 if (IsHandleCreated)   // (not while the window is still being made - that crashed v1.25.6 on start)
@@ -1571,23 +1572,47 @@ namespace TibiaTimers
                 g.Sorted += (s, e) => { if (g.SortedColumn != null) { labelSortCol = g.SortedColumn.Index; labelSortDown = g.SortOrder == SortOrder.Descending; } };
                 cBtn.ReadOnly = true; cPic.ReadOnly = true;
 
-                foreach (List<LabelSlot> same in rows)
+                // fills / updates one row in place (changes never redraw the whole page - it would jump)
+                bool filling = false;
+                Action<DataGridViewRow> fill = row =>
                 {
+                    List<LabelSlot> same = (List<LabelSlot>)row.Tag;
                     LabelSlot ls = same[0];
                     bool named = ls.Name.Length > 0;
-                    Bitmap prev = ls.Preview();
-                    int i = g.Rows.Add(Shrunk(prev, thumb), named && ls.On, ls.Name,
-                                       named ? Shrunk(app.PictureBitmap(app.PictureFor(ls.Name)), thumb) : Shrunk(null, thumb),
-                                       named ? "Change..." : "", named && d.Chosen.ContainsKey(ls.Name) ? "Default" : "",
-                                       named && !d.NoCaption.Contains(ls.Name), named ? app.CaptionFor(ls.Name) : "", same.Count);
-                    if (prev != null) prev.Dispose();
-                    DataGridViewRow row = g.Rows[i];
-                    row.Tag = same;
-                    if (!named)
+                    filling = true;
+                    try
                     {
-                        row.Cells[1].ReadOnly = true; row.Cells[6].ReadOnly = true; row.Cells[7].ReadOnly = true;
-                        row.DefaultCellStyle.ForeColor = Theme.Muted;
+                        Image old = row.Cells[3].Value as Image;
+                        row.Cells[1].Value = named && ls.On;
+                        row.Cells[2].Value = ls.Name;
+                        row.Cells[3].Value = named ? Shrunk(app.PictureBitmap(app.PictureFor(ls.Name)), thumb) : Shrunk(null, thumb);
+                        if (old != null) old.Dispose();
+                        row.Cells[4].Value = named ? "Change..." : "";
+                        row.Cells[5].Value = named && d.Chosen.ContainsKey(ls.Name) ? "Default" : "";
+                        row.Cells[6].Value = named && !d.NoCaption.Contains(ls.Name);
+                        row.Cells[7].Value = named ? app.CaptionFor(ls.Name) : "";
+                        row.Cells[8].Value = same.Count;
+                        row.Cells[1].ReadOnly = !named; row.Cells[6].ReadOnly = !named; row.Cells[7].ReadOnly = !named;
+                        row.DefaultCellStyle.ForeColor = named ? Theme.Text : Theme.Muted;
                     }
+                    finally { filling = false; }
+                };
+                Action<string> refill = name =>
+                {
+                    if (g.IsDisposed) return;
+                    foreach (DataGridViewRow r in g.Rows)
+                    {
+                        List<LabelSlot> same = r.Tag as List<LabelSlot>;
+                        if (same != null && (name == null || string.Equals(same[0].Name, name, StringComparison.OrdinalIgnoreCase))) fill(r);
+                    }
+                };
+                foreach (List<LabelSlot> same in rows)
+                {
+                    Bitmap prev = same[0].Preview();
+                    int i = g.Rows.Add(Shrunk(prev, thumb), false, "", null, "", "", false, "", same.Count);
+                    if (prev != null) prev.Dispose();
+                    g.Rows[i].Tag = same;
+                    fill(g.Rows[i]);
                 }
                 g.Width = 0;
                 foreach (DataGridViewColumn c in g.Columns) g.Width += c.Width;
@@ -1623,7 +1648,7 @@ namespace TibiaTimers
                 g.CurrentCellDirtyStateChanged += (s, e) => { if (g.IsCurrentCellDirty && g.CurrentCell is DataGridViewCheckBoxCell) g.CommitEdit(DataGridViewDataErrorContexts.Commit); };
                 g.CellValueChanged += (s, e) =>
                 {
-                    if (e.RowIndex < 0) return;
+                    if (e.RowIndex < 0 || filling) return;
                     List<LabelSlot> same = g.Rows[e.RowIndex].Tag as List<LabelSlot>;
                     if (same == null) return;
                     object v = g.Rows[e.RowIndex].Cells[e.ColumnIndex].Value;
@@ -1645,8 +1670,9 @@ namespace TibiaTimers
                         if (n == name) return;
                         foreach (LabelSlot o in same) { o.Name = n; o.On = n.Length > 0; }
                         d.Save();
-                        if (n.Length > 0) { string src = app.PictureFor(n); if (app.PictureBitmap(src) == null) app.FetchPicture(src, x => RefreshPage()); }
-                        BeginInvoke((Action)RefreshPage);
+                        DataGridViewRow row = g.Rows[e.RowIndex];
+                        BeginInvoke((Action)(() => { if (!g.IsDisposed) fill(row); }));   // after the edit is finished
+                        if (n.Length > 0) { string src = app.PictureFor(n); if (app.PictureBitmap(src) == null) app.FetchPicture(src, x => refill(n)); }
                     }
                 };
                 g.CellContentClick += (s, e) =>
@@ -1660,10 +1686,10 @@ namespace TibiaTimers
                         string src = AskPicture("Picture for " + nme, app.PictureFor(nme));
                         if (string.IsNullOrEmpty(src)) return;
                         if (src.StartsWith("http://") || src.StartsWith("https://"))
-                            app.FetchPicture(src, file => { if (file != null) { d.Chosen[nme] = file; d.Save(); RefreshPage(); } else MessageBox.Show(this, "Couldn't download that picture - the website refused it.\n\nWorks every time: right-click the picture in your browser, \"Copy image\", then \"Change...\" / \"Add a picture\" here and press \"Paste picture\".", "TibiaTimers"); });
-                        else { d.Chosen[nme] = src; d.Save(); if (app.PictureBitmap(src) == null) app.FetchPicture(src, x => RefreshPage()); app.RefreshPictures(); RefreshPage(); }
+                            app.FetchPicture(src, file => { if (file != null) { d.Chosen[nme] = file; d.Save(); refill(nme); } else MessageBox.Show(this, "Couldn't download that picture - the website refused it.\n\nWorks every time: right-click the picture in your browser, \"Copy image\", then \"Change...\" / \"Add a picture\" here and press \"Paste picture\".", "TibiaTimers"); });
+                        else { d.Chosen[nme] = src; d.Save(); if (app.PictureBitmap(src) == null) app.FetchPicture(src, x => refill(nme)); app.RefreshPictures(); refill(nme); }
                     }
-                    else if (e.ColumnIndex == 5 && d.Chosen.ContainsKey(nme)) { d.Chosen.Remove(nme); d.Save(); app.RefreshPictures(); RefreshPage(); }
+                    else if (e.ColumnIndex == 5 && d.Chosen.ContainsKey(nme)) { d.Chosen.Remove(nme); d.Save(); app.RefreshPictures(); refill(nme); }
                 };
                 g.DataError += (s, e) => { e.ThrowException = false; };
                 g.Disposed += (s, e) =>

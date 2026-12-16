@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.25.7.0")]
+[assembly: System.Reflection.AssemblyVersion("1.25.8.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.25.8",
+                "Pictures page: changing a name, text or picture in the table only updates that row - the page no longer jumps to the top." },
             new string[] { "1.25.7",
                 "Fixed: 1.25.6 showed an error when opening the settings window." },
             new string[] { "1.25.6",
