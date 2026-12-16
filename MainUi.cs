@@ -1292,10 +1292,25 @@ namespace TibiaTimers
             {
                 PictureBox pb = new PictureBox();
                 pb.Size = new Size(size, size);
-                pb.SizeMode = PictureBoxSizeMode.Zoom;
+                pb.SizeMode = PictureBoxSizeMode.Normal;
                 pb.BackColor = Color.FromArgb(40, 40, 44);
                 pb.Margin = new Padding(0, 0, 8, 0);
-                pb.Image = b;
+                if (b != null)
+                {
+                    // scaled once here, not on every repaint (scrolling)
+                    Bitmap t = new Bitmap(size, size);
+                    using (Graphics g = Graphics.FromImage(t))
+                    {
+                        g.Clear(Color.FromArgb(40, 40, 44));
+                        float k = Math.Min((float)size / b.Width, (float)size / b.Height);
+                        int w = Math.Max(1, (int)(b.Width * k)), h = Math.Max(1, (int)(b.Height * k));
+                        g.InterpolationMode = k >= 1.5f ? InterpolationMode.NearestNeighbor : InterpolationMode.HighQualityBicubic;
+                        g.PixelOffsetMode = PixelOffsetMode.Half;
+                        g.DrawImage(b, new Rectangle((size - w) / 2, (size - h) / 2, w, h));
+                    }
+                    pb.Image = t;
+                    pb.Disposed += (s, e) => t.Dispose();
+                }
                 return pb;
             }
 
@@ -1308,7 +1323,7 @@ namespace TibiaTimers
                 return l;
             }
 
-            bool finding;
+            bool finding, showUnnamed;
             void FindInBackground(string path)
             {
                 if (finding) return;
@@ -1470,7 +1485,17 @@ namespace TibiaTimers
                 }
                 foreach (int pass in new int[] { 0, 1 })
                 {
-                    if (pass == 1 && anyUnnamed) f.Controls.Add(Note("Not recognized - type what it is (a city, element, creature ...) or leave it empty:"));
+                    if (pass == 1 && anyUnnamed)
+                    {
+                        f.Controls.Add(Note("Not recognized - type what it is (a city, element, creature ...) or leave it empty:"));
+                        if (!showUnnamed)
+                        {
+                            FlatBtn su = new FlatBtn("Show the buttons that weren't recognized", false);
+                            su.Click += (s, e) => { showUnnamed = true; RefreshPage(); };
+                            f.Controls.Add(su);
+                            break;
+                        }
+                    }
                     HashSet<string> done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     List<LabelSlot> rowsDone = new List<LabelSlot>();
                     foreach (LabelSlot ls0 in d.Slots)

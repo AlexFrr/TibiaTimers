@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.24.7.0")]
+[assembly: System.Reflection.AssemblyVersion("1.24.8.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.24.8",
+                "Pictures page scrolls smoothly: thumbnails are made once, and the not-recognized buttons are folded away until you open them.",
+                "Looks for updates every hour instead of every 3 hours." },
             new string[] { "1.24.7",
                 "Pictures on text buttons are drawn in one window instead of one per button - much less work for Windows (TibiaTimers could hang for seconds)." },
             new string[] { "1.24.6",
@@ -3589,6 +3592,7 @@ namespace TibiaTimers
             RestoreQuick();     // quick timers, raids, stopwatches and spawn cards too
 
             Perf.StartWatchdog();
+            Perf.Note("TibiaTimers v" + Updater.CurrentText + " started");
             tick = new System.Windows.Forms.Timer();
             tick.Interval = 15;
             tick.Tick += OnTick;
@@ -3596,7 +3600,7 @@ namespace TibiaTimers
 
             updateTimer = new System.Windows.Forms.Timer();
             updateTimer.Interval = 15000;
-            updateTimer.Tick += (s, e) => { updateTimer.Interval = 3 * 60 * 60 * 1000; CheckForUpdates(false); };
+            updateTimer.Tick += (s, e) => { updateTimer.Interval = 60 * 60 * 1000; CheckForUpdates(false); };
             updateTimer.Start();
 
             ApplyObsSettings();
