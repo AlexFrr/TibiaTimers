@@ -10,6 +10,8 @@ using System.Windows.Forms;
 // Click-through; hold Ctrl and drag to move, Alt and drag to resize (like the booking cards).
 class MusicWindow : Form
 {
+    public static bool HoldTop;   // one of our own windows is in front: don't push above it
+
     public NowPlaying.Info Song;   // null = nothing to show
     public bool ShowElapsed = true, ShowLeft = true, ShowLength = false, ShowBar = true;
     public string CoverMode = "cover";   // cover / icon (music note) / none
@@ -197,7 +199,7 @@ class MusicWindow : Form
         if (fresh) Show();
         Point p = at(Size);
         if (Location != p) Location = p;
-        if (fresh || ((DateTime.UtcNow - topAt).TotalMilliseconds > 1000 && !TibiaTimers.OwnFront.On))
+        if (fresh || ((DateTime.UtcNow - topAt).TotalMilliseconds > 1000 && !HoldTop))
         {
             topAt = DateTime.UtcNow;
             SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);

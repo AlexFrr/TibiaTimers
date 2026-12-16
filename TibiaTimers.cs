@@ -5928,7 +5928,7 @@ namespace TibiaTimers
                 uint pid; GetWindowPidApp(fg, out pid);
                 own = pid == ownPid && (GetWindowLongApp(fg, -20) & 0x08000000) == 0;   // not one of the overlays (they never take the focus)
             }
-            OwnFront.On = own;
+            OwnFront.On = own; MusicWindow.HoldTop = own;
             if (!own || ownRaised.Count == 0 || ownRaised[ownRaised.Count - 1] != fg)
             {
                 foreach (IntPtr h in ownRaised) SetWindowPosApp(h, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);   // not topmost any more
