@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.28.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.28.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.28.1",
+                "Even lighter: the slot frames no longer redraw the whole Tibia area on every click (only the clicked frame flashes), the frame window only covers the frame lines, and timer boxes are only repositioned when they move." },
             new string[] { "1.28.0",
                 "Much lighter on your PC while playing: pictures, button pictures and area markers are only redrawn when something actually changed, animations run at a steady 12 frames a second and only redraw the squares that move, and button pictures sit in a few small windows instead of one over all of Tibia.",
                 "Pictures are loaded in the background - nothing waits for a picture any more (no hitch when switching characters)." },
@@ -2246,14 +2248,22 @@ namespace TibiaTimers
                 if (Visible) Hide();
                 return;
             }
-            if (!Visible)
+            bool fresh = !Visible;
+            if (fresh)
             {
                 Location = p;
                 Show();
             }
+            // only when it appears / moves, or once a second to stay on top - not on every update
             // (while one of our own windows is in front, only moved - not raised above it)
-            SetWindowPos(Handle, HWND_TOPMOST, p.X, p.Y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW | (OwnFront.On ? 0x0004u : 0u));
+            bool moved = Location != p;
+            if (fresh || moved || ((DateTime.UtcNow - raisedAt).TotalMilliseconds > 1000 && !OwnFront.On))
+            {
+                raisedAt = DateTime.UtcNow;
+                SetWindowPos(Handle, HWND_TOPMOST, p.X, p.Y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW | (OwnFront.On ? 0x0004u : 0u));
+            }
         }
+        DateTime raisedAt = DateTime.MinValue;
 
         protected override void OnPaint(PaintEventArgs e)
         {
@@ -3363,18 +3373,64 @@ namespace TibiaTimers
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
         }
 
-        public void Flash(string id)
+        // frames are worked out once (when slots / options / size change); a flash or a blink only redraws its own frame,
+        // and the window itself only consists of the frame lines (Windows has far less to draw on top of Tibia)
+        List<Frame> cached;
+        bool lastBlink;
+
+        public void Rebuild()
         {
-            flashes[id] = DateTime.UtcNow;
+            cached = Frames();
+            Region rg = new Region(Rectangle.Empty);
+            foreach (Frame f in cached)
+            {
+                Rectangle o = Area(f), i = Rectangle.Inflate(f.Rect, -5, -5);
+                rg.Union(o);
+                if (i.Width > 0 && i.Height > 0) rg.Exclude(i);
+                if (ShowNames && !f.Kept) rg.Union(new Rectangle(f.Rect.X, f.Rect.Bottom, 200, 18));
+            }
+            Region old = Region;
+            Region = rg;
+            if (old != null) old.Dispose();
             Invalidate();
         }
 
-        public bool Flashing
+        static Rectangle Area(Frame f) { return Rectangle.Inflate(f.Rect, 3, 3); }
+
+        void InvalidateFrame(Frame f)
         {
-            get
+            Rectangle a = Area(f);
+            if (ShowNames && !f.Kept) a = Rectangle.Union(a, new Rectangle(f.Rect.X, f.Rect.Bottom, 200, 18));
+            Invalidate(a);
+        }
+
+        public void Flash(string id)
+        {
+            flashes[id] = DateTime.UtcNow;
+            if (cached == null) { Invalidate(); return; }
+            foreach (Frame f in cached) if (f.Zones.Exists(z => z.Id == id)) InvalidateFrame(f);
+        }
+
+        // once per update: flashes that just ended and blinking frames get redrawn - nothing else
+        public void TickEffects()
+        {
+            if (cached == null || !Visible) return;
+            if (flashes.Count > 0)
             {
-                foreach (DateTime t in flashes.Values) if ((DateTime.UtcNow - t).TotalMilliseconds < 700) return true;
-                return false;
+                List<string> ended = null;
+                foreach (KeyValuePair<string, DateTime> kv in flashes)
+                    if ((DateTime.UtcNow - kv.Value).TotalMilliseconds >= 700) { if (ended == null) ended = new List<string>(); ended.Add(kv.Key); }
+                if (ended != null)
+                    foreach (string id in ended)
+                    {
+                        flashes.Remove(id);
+                        foreach (Frame f in cached) if (f.Zones.Exists(z => z.Id == id)) InvalidateFrame(f);
+                    }
+            }
+            if (Blink && Kept.Count > 0 && BlinkOn != lastBlink)
+            {
+                lastBlink = BlinkOn;
+                foreach (Frame f in cached) if (f.Kept) InvalidateFrame(f);
             }
         }
 
@@ -3393,9 +3449,10 @@ namespace TibiaTimers
             if (client != lastBounds || !placedOnce)
             {
                 // only when it moves / appears - and then the cards are put back above it (Raised)
+                bool resized = client.Size != lastBounds.Size || !placedOnce;
                 lastBounds = client;
                 placedOnce = true;
-                Invalidate();
+                if (resized) { ClientSize = client.Size; Rebuild(); }
                 SetWindowPos(Handle, HWND_TOPMOST, client.X, client.Y, client.Width, client.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
                 if (Raised != null) Raised();
             }
@@ -3408,7 +3465,8 @@ namespace TibiaTimers
             g.SmoothingMode = SmoothingMode.None;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit; // no pink edges
             if (GetZones == null) return;
-            foreach (Frame fr in Frames())
+            if (cached == null) cached = Frames();
+            foreach (Frame fr in cached)
             {
                 if (fr.Kept && Blink && !BlinkOn) continue;   // the "off" half of the blink
                 bool flash = false;
@@ -3465,9 +3523,18 @@ namespace TibiaTimers
             if (names && !kept) using (SolidBrush tb = new SolidBrush(c)) g.DrawString(z.Name, LabelFont, tb, r.X, r.Bottom + 1);   // the red "waiting" frame never gets a name
         }
 
-        public string Look
+        // what decides the frames (not the blink - that only redraws the red frames)
+        public int Look
         {
-            get { return ShowAll + "|" + ShowNames + "|" + string.Join(",", new List<string>(Kept).ToArray()) + "|" + (Blink && Kept.Count > 0 ? BlinkOn.ToString() : ""); }
+            get
+            {
+                int h = (ShowAll ? 1 : 0) + (ShowNames ? 2 : 0) + (Blink ? 4 : 0);
+                foreach (string k in Kept) h = h * 31 + k.GetHashCode();
+                if (GetZones != null)
+                    foreach (Zone z in GetZones())
+                        h = h * 31 + z.Id.GetHashCode() + z.X * 7 + z.Y * 13 + z.W * 17 + z.H * 19 + z.RefW + z.RefH * 3 + (z.Disabled ? 5 : 0) + (z.KeyOnly ? 11 : 0) + (z.AnchorRight ? 23 : 0) + (z.AnchorBottom ? 29 : 0) + (z.Name ?? "").GetHashCode();
+                return h;
+            }
         }
     }
 
@@ -3855,14 +3922,14 @@ namespace TibiaTimers
             }
             if (outlines != null)
             {
-                string was = outlines.Look;
                 outlines.ShowAll = settings.ShowOutlines || justSetUp;
                 outlines.ShowNames = settings.OutlineNames || justSetUp;
                 outlines.Kept = kept;
                 outlines.Blink = settings.OutlineBlink;
-                if (outlines.Look != was) outlines.Invalidate();
+                int look = outlines.Look;
+                if (look != outlinesLook) { outlinesLook = look; if (outlines.Visible) outlines.Rebuild(); }
                 outlines.Place(client, outlinesOn && show);
-                if (outlines.Flashing) outlines.Invalidate();
+                outlines.TickEffects();
             }
             List<string> finished = null;
             DateTime now = DateTime.UtcNow;
@@ -5980,6 +6047,7 @@ namespace TibiaTimers
         readonly Dictionary<QuickBox, string> quickAnchor = new Dictionary<QuickBox, string>();
         QuickWindow quickWin;
         bool quickKeyWas, spawnKeyWas, spawnToggleWas, ownToggleWas, markKeyWas;
+        int outlinesLook;
         SpawnSearch spawnWin;
 
         [DllImport("user32.dll", EntryPoint = "SetWindowPos")] static extern bool SetWindowPosApp(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
