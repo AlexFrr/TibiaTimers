@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.10.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.11.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.11",
+                "Spawn cards show every booking and free time - they used to stop after 8 lines." },
             new string[] { "1.29.10",
                 "Marapur buttons show The Moonsnow Magnolia." },
             new string[] { "1.29.9",

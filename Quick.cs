@@ -132,11 +132,10 @@ namespace TibiaTimers
                 if (it.CheckedAt == DateTime.MinValue && rows.Count <= 1) l.Add(new Line { Text = "looking...", Color = grey });
                 else
                 {
-                    int n = 0;
+                    // the whole list (it used to stop after 8 lines with "...")
                     foreach (SpawnTime.Row row in rows)
                     {
                         if (row.Day != null) { l.Add(new Line { Text = row.Day, Color = Color.FromArgb(128, 134, 142) }); continue; }
-                        if (++n > 8) { l.Add(new Line { Text = "...", Color = grey }); break; }
                         l.Add(new Line { Text = SpawnTime.Plain(row.Parts), Color = Color.White, Parts = row.Parts });
                     }
                 }
