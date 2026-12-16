@@ -34,7 +34,7 @@ $extra = @(
   'Blessed Wooden Stake','Obsidian Knife','Rope','Shovel','Pick','Machete','Scythe',
   # default pictures for city / element / boss buttons (Pictures page)
   'Elf','Mummy','Amazon','Bandit','Ancient Scarab','Hero','Dwarf Miner','Faun','Lost Basher','Feral Sphinx','Dwarf Guard','Ogre Brute',
-  'Pirate Cutthroat','Naga Warrior','Kongra','Glooth Golem','Guzzlemaw','Barbarian Brutetamer','Minotaur','Swamp Troll','Yalahari','Draken Elite',
+  'Pirate Cutthroat','Naga Warrior','Kongra','Glooth Golem','Guzzlemaw','Barbarian Brutetamer','Minotaur','Swamp Troll','Yalahari (NPC)','Draken Elite',
   'Grand Master Oberon','Timira the Many-Headed','Drume','Lion Commander'
 )
 foreach ($e in $extra) { if (-not $names.Contains($e)) { $names.Add($e) } }

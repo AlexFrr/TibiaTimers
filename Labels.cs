@@ -186,7 +186,7 @@ namespace TibiaTimers
             Add("City", "Svargrond", "Barbarian Brutetamer", "SVARGROND", w);
             Add("City", "Thais", "Minotaur", "THAIS", w);
             Add("City", "Venore", "Swamp Troll", "VENORE", w);
-            Add("City", "Yalahar", "Yalahari", "YALAHAR", w);
+            Add("City", "Yalahar", "Yalahari (NPC)", "YALAHAR", w);
             Add("City", "Zao", "Draken Elite", "ZAO", w);
             // elements: Tibia's runes of that element
             Add("Element", "Fire", "Great Fireball Rune", "FIRE", Color.FromArgb(255, 120, 40));

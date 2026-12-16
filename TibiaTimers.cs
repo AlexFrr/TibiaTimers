@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.24.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.24.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.24.1",
+                "Yalahar buttons get their picture too." },
             new string[] { "1.24.0",
                 "New Pictures page: put your own pictures on top of Tibia - Ctrl + drag moves them, Alt + drag resizes, Ctrl + Shift + drag moves a whole group, Ctrl + right click for a menu. Size and position are remembered.",
                 "Pictures on text buttons: action bar buttons that only show text (cities like VENO / Yala / THAIS, elements like FIRE / ICE, bosses ...) are found on your Tibia screenshot and get a picture on top.",
