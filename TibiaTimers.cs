@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.23.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.23.3.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.23.3",
+                "Quick timers, raid boxes, stopwatches and spawn cards stay through updates and restarts (where you put them).",
+                "Bookings of a spawn: \"Book on TibiaLoot\" opens that spawn's page in your browser." },
             new string[] { "1.23.2",
                 "Bookings of a spawn: the window lists every spawn of the board right away (scroll through them), filters while you type and shows if each is free or taken.",
                 "Click a spawn for its bookings - names in green / red with level and vocation, like on the booking cards." },
@@ -3522,6 +3525,7 @@ namespace TibiaTimers
             if (IsAutostartOn()) SetAutostart(true);
 
             RestoreRunning();   // timers that were running before an update / restart carry on
+            RestoreQuick();     // quick timers, raids, stopwatches and spawn cards too
 
             tick = new System.Windows.Forms.Timer();
             tick.Interval = 15;
@@ -3684,6 +3688,7 @@ namespace TibiaTimers
             spawnToggleWas = tk;
             UpdateQuick(client, show, grab);
             SaveRunning(false);
+            SaveQuick(false);
 
             if (tibiaFg) { string pc = TibiaWindow.Character(fg); if (pc != null || playingChar == null) playingChar = pc; }
             if (tibiaFg && playingChar != null && settings.AutoProfile) CheckRename(playingChar);   // also when you were logged in already (once per 12 h)
@@ -5913,6 +5918,12 @@ namespace TibiaTimers
 
         void AddQuick(QuickItem it)
         {
+            QuickBox b = NewQuickBox(it);
+            AddQuickBox(b, it);
+        }
+
+        QuickBox NewQuickBox(QuickItem it)
+        {
             QuickBox b = new QuickBox();
             b.Item = it;
             b.Scale = settings.QuickScale;
@@ -5930,6 +5941,11 @@ namespace TibiaTimers
             };
             b.Resized = (qb, sc) => { settings.QuickScale = sc; settings.Save(); };
             b.Closing = qb => CloseQuick(qb);
+            return b;
+        }
+
+        void AddQuickBox(QuickBox b, QuickItem it)
+        {
             // the last place you put one; next to the others (away from the kept corner) if that's taken
             string an0 = settings.QuickAnchor == "" ? "tl" : settings.QuickAnchor;
             bool up = an0.StartsWith("b");
@@ -6072,6 +6088,71 @@ namespace TibiaTimers
                 if (!quickAnchor.TryGetValue(b, out qa)) qa = "tl";
                 b.Place(sz => TopLeft(client, rel, qa, sz), show && !client.IsEmpty, now);
             }
+        }
+
+        // ---- quick boxes survive updates and restarts (quick.txt in the settings folder) ----
+        string quickSaved = null;
+        DateTime quickSavedAt = DateTime.MinValue;
+
+        static string Esc(string v) { return (v ?? "").Replace("\\", "\\\\").Replace("\t", "\\t").Replace("\n", "\\n").Replace("|", "\\p"); }
+        static string Unesc(string v) { return (v ?? "").Replace("\\p", "|").Replace("\\n", "\n").Replace("\\t", "\t").Replace("\\\\", "\\"); }
+
+        void SaveQuick(bool now)
+        {
+            if (!now && (DateTime.UtcNow - quickSavedAt).TotalMilliseconds < 1000) return;
+            quickSavedAt = DateTime.UtcNow;
+            StringBuilder sb = new StringBuilder();
+            foreach (QuickBox b in quickBoxes)
+            {
+                QuickItem it = b.Item;
+                Point pos; quickPos.TryGetValue(b, out pos);
+                string an; if (!quickAnchor.TryGetValue(b, out an)) an = "tl";
+                List<string> pics = it.Pictures.ConvertAll(Esc);
+                sb.Append(Esc(it.Kind)).Append('\t').Append(Esc(it.Title)).Append('\t').Append(string.Join("|", pics.ToArray())).Append('\t')
+                  .Append(it.Start.Ticks).Append('\t').Append(it.End.Ticks).Append('\t').Append(it.Alerted ? "1" : "0").Append('\t')
+                  .Append(it.Raid != null ? Esc(it.Raid.Raid.Name) : "").Append('\t').Append(it.Raid != null ? it.Raid.Index : 0).Append('\t')
+                  .Append(it.Raid != null ? it.Raid.At.Ticks : 0).Append('\t').Append(Esc(it.Spawn)).Append('\t')
+                  .Append(pos.X).Append('\t').Append(pos.Y).Append('\t').Append(an).Append('\n');
+            }
+            string text = sb.ToString();
+            if (text == quickSaved) return;
+            try { File.WriteAllText(Path.Combine(Settings.Dir, "quick.txt"), text); quickSaved = text; } catch { }
+        }
+
+        void RestoreQuick()
+        {
+            try
+            {
+                string f = Path.Combine(Settings.Dir, "quick.txt");
+                if (!File.Exists(f)) return;
+                DateTime now = DateTime.Now;
+                foreach (string line in File.ReadAllLines(f))
+                {
+                    string[] p = line.Split('\t');
+                    if (p.Length < 13) continue;
+                    QuickItem it = new QuickItem();
+                    it.Kind = Unesc(p[0]); it.Title = Unesc(p[1]);
+                    foreach (string pic in p[2].Split('|')) if (pic.Length > 0) it.Pictures.Add(Unesc(pic));
+                    it.Start = new DateTime(long.Parse(p[3])); it.End = new DateTime(long.Parse(p[4])); it.Alerted = p[5] == "1";
+                    it.Spawn = Unesc(p[9]);
+                    if (it.Kind == "raid")
+                    {
+                        string rn = Unesc(p[6]);
+                        Raid rd = Raids.All.Find(x => x.Name == rn);
+                        if (rd == null) continue;
+                        RaidHit h = new RaidHit(); h.Raid = rd; h.Index = Math.Max(0, Math.Min(rd.Events.Count - 1, int.Parse(p[7]))); h.At = new DateTime(long.Parse(p[8]));
+                        if (now > h.Start.AddSeconds(rd.LastSecond).AddMinutes(3)) continue;   // over meanwhile
+                        it.Raid = h;
+                    }
+                    if (it.Kind == "timer" && (now - it.End).TotalSeconds > settings.QuickKeep) continue;   // ran out meanwhile
+                    if (it.Kind == "spawn") it.CheckedAt = DateTime.MinValue;   // look up its bookings again right away
+                    QuickBox b = NewQuickBox(it);
+                    quickBoxes.Add(b);
+                    quickPos[b] = new Point(int.Parse(p[10]), int.Parse(p[11]));
+                    quickAnchor[b] = p[12];
+                }
+            }
+            catch { }
         }
 
         public void StopAllQuick() { foreach (QuickBox b in quickBoxes.ToArray()) CloseQuick(b); }
@@ -6318,6 +6399,7 @@ namespace TibiaTimers
         void ExitApp()
         {
             SaveRunning(true);
+            SaveQuick(true);
             tick.Stop();
             obs.Stop();
             overlay.Stop();

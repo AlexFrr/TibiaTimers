@@ -466,6 +466,7 @@ namespace TibiaTimers
         public Func<string> Server;                                // board id
         public Action<string, List<TibiaLoot.Reservation>> Pin;    // put a spawn's bookings on screen
         public static Point? LastPos;
+        public static Func<string, string> SlugOf;   // spawn name -> its page name on TibiaLoot
         static List<string> cachedNames;
         static List<TibiaLoot.Reservation> cachedRes;
         static DateTime cachedAt = DateTime.MinValue;
@@ -628,11 +629,21 @@ namespace TibiaTimers
                 detail.Controls.Add(f);
             }
             foreach (TibiaLoot.Reservation r in l) detail.Controls.Add(new BookingRow(r, now));
+            FlowLayoutPanel btns = new FlowLayoutPanel(); btns.AutoSize = true; btns.Margin = new Padding(0, 12, 0, 0);
             FlatBtn pin = new FlatBtn("Show on screen", true);
-            pin.Margin = new Padding(0, 12, 0, 0);
             string spn = n;
             pin.Click += (s, e) => { if (Pin != null) Pin(spn, Of(spn)); };
-            detail.Controls.Add(pin);
+            btns.Controls.Add(pin);
+            // booking itself happens on TibiaLoot (you're logged in there with Discord)
+            string slug = null;
+            foreach (TibiaLoot.Reservation r in res) if (r.Spawn == n && r.Slug.Length > 0) { slug = r.Slug; break; }
+            if (slug == null) slug = SlugOf != null ? SlugOf(n) : null;
+            FlatBtn book = new FlatBtn("Book on TibiaLoot", false);
+            string server = Server != null ? Server() : "";
+            string url = slug != null ? "https://tibialoot.com/servers/" + server + "/spots/" + slug : "https://tibialoot.com/servers/" + server + "/reservations?q=" + Uri.EscapeDataString(n);
+            book.Click += (s, e) => { try { System.Diagnostics.Process.Start(url); } catch { } };
+            btns.Controls.Add(book);
+            detail.Controls.Add(btns);
             // levels / vocations of the people on it (then draw again)
             List<string> who = new List<string>();
             foreach (TibiaLoot.Reservation r in l) foreach (string w in r.Who.Split('/')) if (w.Trim().Length > 0 && !Presence.Known(w.Trim())) who.Add(w.Trim());
