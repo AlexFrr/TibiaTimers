@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.23.8.0")]
+[assembly: System.Reflection.AssemblyVersion("1.24.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,10 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.24.0",
+                "New Pictures page: put your own pictures on top of Tibia - Ctrl + drag moves them, Alt + drag resizes, Ctrl + Shift + drag moves a whole group, Ctrl + right click for a menu. Size and position are remembered.",
+                "Pictures on text buttons: action bar buttons that only show text (cities like VENO / Yala / THAIS, elements like FIRE / ICE, bosses ...) are found on your Tibia screenshot and get a picture on top.",
+                "Known cities, elements and some bosses are recognized by themselves with a fitting picture; name the others once. Change any picture - it changes on every button with that name." },
             new string[] { "1.23.8",
                 "TibiaTimers' window, the spawn window and the quick timer window open where - and as big as - they were last time.",
                 "Slot frames (e.g. the red Berserk frame) stay underneath the booking cards and other boxes instead of covering them." },
@@ -3728,6 +3732,8 @@ namespace TibiaTimers
             if (ok2 && !ownToggleWas) { settings.BookHidden = !settings.BookHidden; settings.Save(); }
             ownToggleWas = ok2;
             UpdateQuick(client, show, grab);
+            UpdatePictures(client, show, grab);
+            Perf.Mark("pictures");
             SaveRunning(false);
             SaveQuick(false);
 
@@ -5900,6 +5906,7 @@ namespace TibiaTimers
             if (musicWin != null) l.Add(musicWin);
             if (badge != null) l.Add(badge);
             l.AddRange(quickBoxes.ToArray());
+            l.AddRange(PictureWindows());
             foreach (Form f in l)
                 if (f != null && !f.IsDisposed && f.Visible && f.IsHandleCreated)
                     SetWindowPosApp(f.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);

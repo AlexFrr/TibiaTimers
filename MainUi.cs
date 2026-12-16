@@ -545,6 +545,7 @@ namespace TibiaTimers
                 AddNav(navPanel, "\uE77B", "Profiles", "profiles");
                 AddNav(navPanel, "\uE787", "Bookings", "bookings");
                 AddNav(navPanel, "\uE916", "Quick timers", "quick");
+                AddNav(navPanel, "\uE91B", "Pictures", "pictures");
                 AddNav(navPanel, "\uE765", "Hotkeys", "hotkeys");
                 AddNav(navPanel, "\uE8D6", "Music", "music");
                 AddNav(navPanel, "\uE714", "OBS", "obs");
@@ -657,6 +658,7 @@ namespace TibiaTimers
                     case "music": pageTitle.Text = "Music"; BuildMusic(f); break;
                     case "quick": pageTitle.Text = "Quick timers"; BuildQuick(f); break;
                     case "hotkeys": pageTitle.Text = "Hotkeys"; BuildHotkeys(f); break;
+                    case "pictures": pageTitle.Text = "Pictures"; BuildPictures(f); break;
                     case "app": pageTitle.Text = "App & updates"; BuildApp(f); break;
                     case "help": pageTitle.Text = "How to use"; BuildHelp(f); break;
                     default: pageTitle.Text = "Timers"; BuildTimers(f); break;
@@ -1282,6 +1284,230 @@ namespace TibiaTimers
                 stop.Click += (s, e) => app.StopAllQuick();
                 FlowLayoutPanel br = Row(); br.Controls.Add(rs); br.Controls.Add(stop);
                 f.Controls.Add(br);
+            }
+
+            // ---------- Pictures ----------
+            static PictureBox Thumb(Bitmap b, int size)
+            {
+                PictureBox pb = new PictureBox();
+                pb.Size = new Size(size, size);
+                pb.SizeMode = PictureBoxSizeMode.Zoom;
+                pb.BackColor = Color.FromArgb(40, 40, 44);
+                pb.Margin = new Padding(0, 0, 8, 0);
+                pb.Image = b;
+                return pb;
+            }
+
+            static Label Text2(string t, Color c, int w)
+            {
+                Label l = new Label();
+                l.Text = t; l.ForeColor = c; l.Font = Theme.F(9.5f);
+                if (w > 0) { l.AutoSize = false; l.Size = new Size(w, 26); l.TextAlign = ContentAlignment.MiddleLeft; }
+                else { l.AutoSize = true; l.Margin = new Padding(0, 6, 6, 0); }
+                return l;
+            }
+
+            // a picture from a file (copied to TibiaTimers' folder), a link or a TibiaWiki name
+            string AskPicture(string title, string current)
+            {
+                using (OpenFileDialog dlg = new OpenFileDialog())
+                {
+                    dlg.Title = title + " - pick a picture (Cancel: type a link or a TibiaWiki name instead)";
+                    dlg.Filter = "Pictures|*.png;*.gif;*.jpg;*.jpeg;*.bmp;*.webp";
+                    if (dlg.ShowDialog(this) == DialogResult.OK) return app.KeepFile(dlg.FileName);
+                }
+                string n = InputForm.Ask(title, "A link to a picture (imgur & co work too) or a name from TibiaWiki (creature, item, spell, NPC), e.g. \"Swamp Troll\".", current ?? "");
+                return n == null ? null : n.Trim();
+            }
+
+            void BuildPictures(FlowLayoutPanel f)
+            {
+                PictureData d = app.Pictures;
+                f.Controls.Add(Note("Pictures on top of Tibia. Like the timers, they only show while you're logged in and Tibia is in front, and clicks go through them."));
+
+                // ---- own pictures ----
+                f.Controls.Add(Section("Your pictures"));
+                f.Controls.Add(Note("In Tibia: hold Ctrl and drag a picture to move it, Alt + drag to resize it, Ctrl + Shift + drag moves its whole group, Ctrl + right click for a menu. Position and size are remembered."));
+                FlowLayoutPanel ar = Row();
+                FlatBtn add = new FlatBtn("\u2795  Add a picture...", true);
+                add.Click += (s, e) =>
+                {
+                    string src = AskPicture("Add a picture", "");
+                    if (string.IsNullOrEmpty(src)) return;
+                    if (src.StartsWith("http://") || src.StartsWith("https://"))
+                        app.FetchPicture(src, file => { if (file == null) { MessageBox.Show(this, "Couldn't get a picture from that link.", "TibiaTimers"); return; } app.AddPicture(file); RefreshPage(); });
+                    else { app.AddPicture(src); RefreshPage(); }
+                };
+                ar.Controls.Add(add);
+                f.Controls.Add(ar);
+                List<string> groups = new List<string>();
+                foreach (OverlayPic o in d.Pics) if (o.Group.Length > 0 && !groups.Contains(o.Group)) groups.Add(o.Group);
+                if (groups.Count > 0)
+                {
+                    FlowLayoutPanel gr = Row();
+                    gr.Controls.Add(Text2("Groups:", Theme.Muted, 0));
+                    foreach (string g0 in groups)
+                    {
+                        string g = g0;
+                        bool hidden = d.HiddenGroups.Contains(g);
+                        FlatBtn gb = new FlatBtn((hidden ? "Show " : "Hide ") + g, !hidden);
+                        gb.Click += (s, e) => { if (hidden) d.HiddenGroups.Remove(g); else d.HiddenGroups.Add(g); d.Save(); RefreshPage(); };
+                        gr.Controls.Add(gb);
+                    }
+                    f.Controls.Add(gr);
+                }
+                foreach (OverlayPic o0 in d.Pics)
+                {
+                    OverlayPic o = o0;
+                    FlowLayoutPanel r = Row();
+                    r.WrapContents = false;
+                    r.Controls.Add(Thumb(app.PictureBitmap(o.Source), 40));
+                    CheckBox sh = new CheckBox(); sh.Text = "Show"; sh.Checked = o.Shown; sh.ForeColor = Theme.Text; sh.AutoSize = true; sh.Margin = new Padding(0, 10, 8, 0);
+                    sh.CheckedChanged += (s, e) => { o.Shown = sh.Checked; d.Save(); };
+                    r.Controls.Add(sh);
+                    r.Controls.Add(Text2("Group", Theme.Muted, 0));
+                    ComboBox gcb = new ComboBox(); gcb.Width = 110; gcb.Text = o.Group; gcb.Margin = new Padding(0, 8, 8, 0);
+                    foreach (string g in groups) gcb.Items.Add(g);
+                    gcb.TextChanged += (s, e) => { o.Group = gcb.Text.Trim(); d.Save(); };
+                    gcb.Leave += (s, e) => RefreshPage();
+                    r.Controls.Add(gcb);
+                    r.Controls.Add(Text2("Visible %", Theme.Muted, 0));
+                    NumericUpDown op = new NumericUpDown(); op.Minimum = 5; op.Maximum = 100; op.Increment = 5; op.Width = 56; op.Value = Math.Max(5, Math.Min(100, o.Opacity)); op.Margin = new Padding(0, 8, 8, 0);
+                    op.ValueChanged += (s, e) => { o.Opacity = (int)op.Value; d.Save(); };
+                    r.Controls.Add(op);
+                    FlatBtn ch = new FlatBtn("Change", false);
+                    ch.Click += (s, e) =>
+                    {
+                        string src = AskPicture("Change picture", o.Source);
+                        if (string.IsNullOrEmpty(src)) return;
+                        app.FetchPicture(src, file => { if (file != null) { o.Source = file; d.Save(); RefreshPage(); } });
+                        if (!src.StartsWith("http")) { o.Source = src; d.Save(); app.RefreshPictures(); RefreshPage(); }
+                    };
+                    FlatBtn del = new FlatBtn("Delete", false);
+                    del.Click += (s, e) => { app.RemovePicture(o); RefreshPage(); };
+                    r.Controls.Add(ch); r.Controls.Add(del);
+                    f.Controls.Add(r);
+                }
+
+                // ---- text buttons ----
+                f.Controls.Add(Section("Pictures on text buttons (cities, elements, bosses ...)"));
+                f.Controls.Add(Note("Action bar buttons that only show text (\"VENO\", \"FIRE\" ...) get a picture on top. TibiaTimers finds them on your newest Tibia screenshot and recognizes " +
+                                    "the ones it knows; name the others once and they're recognized from then on. Changing the picture of a name changes it on every button with that name. " +
+                                    "Moved your bars? Take a new screenshot and find them again."));
+                AddToggle(f, "Show pictures on text buttons", d.LabelsOn, null, v => { d.LabelsOn = v; d.Save(); });
+                AddToggle(f, "Name on the picture (VENORE, FIRE ...)", d.Captions, null, v => { d.Captions = v; d.Save(); });
+                Label ol = new Label(); ol.AutoSize = true; ol.ForeColor = Theme.Text; ol.Font = Theme.F(10f); ol.Margin = new Padding(0, 4, 0, 2);
+                ol.Text = "Pictures are " + d.LabelOpacity + "% visible";
+                f.Controls.Add(ol);
+                Slider osl = new Slider(10, 100, d.LabelOpacity);
+                osl.ValueChanged += (s, e) => { d.LabelOpacity = osl.Value; ol.Text = "Pictures are " + osl.Value + "% visible"; d.Save(); };
+                f.Controls.Add(osl);
+                Label zl = new Label(); zl.AutoSize = true; zl.ForeColor = Theme.Text; zl.Font = Theme.F(10f); zl.Margin = new Padding(0, 4, 0, 2);
+                zl.Text = "Size: " + d.LabelSize + "% of the button";
+                f.Controls.Add(zl);
+                Slider zsl = new Slider(50, 130, d.LabelSize);
+                zsl.ValueChanged += (s, e) => { d.LabelSize = zsl.Value; zl.Text = "Size: " + zsl.Value + "% of the button"; d.Save(); };
+                f.Controls.Add(zsl);
+
+                FlowLayoutPanel fr = Row();
+                FlatBtn find = new FlatBtn("Find text buttons (newest screenshot)", true);
+                find.Click += (s, e) => { Cursor = Cursors.WaitCursor; string m; try { m = app.FindLabels(null); } finally { Cursor = Cursors.Default; } MessageBox.Show(this, m, "TibiaTimers"); RefreshPage(); };
+                FlatBtn pick = new FlatBtn("Pick a screenshot...", false);
+                pick.Click += (s, e) =>
+                {
+                    using (OpenFileDialog dlg = new OpenFileDialog())
+                    {
+                        dlg.Title = "Pick a Tibia screenshot that shows your action bars";
+                        dlg.Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp";
+                        if (System.IO.Directory.Exists(app.settings.Folder)) dlg.InitialDirectory = app.settings.Folder;
+                        if (dlg.ShowDialog(this) != DialogResult.OK) return;
+                        Cursor = Cursors.WaitCursor; string m; try { m = app.FindLabels(dlg.FileName); } finally { Cursor = Cursors.Default; }
+                        MessageBox.Show(this, m, "TibiaTimers"); RefreshPage();
+                    }
+                };
+                fr.Controls.Add(find); fr.Controls.Add(pick);
+                f.Controls.Add(fr);
+
+                List<string> names = new List<string>();
+                foreach (LabelNames.Known k in LabelNames.All) names.Add(k.Name);
+                foreach (LabelSlot ls in d.Slots) if (ls.Name.Length > 0 && !names.Contains(ls.Name)) names.Add(ls.Name);
+                names.Sort(StringComparer.OrdinalIgnoreCase);
+
+                // one row per name (several buttons with the same text = one row), then the unnamed ones
+                List<string> shown = new List<string>();
+                bool anyUnnamed = false;
+                foreach (LabelSlot ls0 in d.Slots)
+                {
+                    if (ls0.RefW <= 0) continue;
+                    if (ls0.Name.Length > 0 && shown.Contains(ls0.Name.ToLowerInvariant())) continue;
+                    if (ls0.Name.Length == 0 && !anyUnnamed) { anyUnnamed = true; }
+                    if (ls0.Name.Length > 0) shown.Add(ls0.Name.ToLowerInvariant());
+                }
+                foreach (int pass in new int[] { 0, 1 })
+                {
+                    if (pass == 1 && anyUnnamed) f.Controls.Add(Note("Not recognized - type what it is (a city, element, creature ...) or leave it empty:"));
+                    HashSet<string> done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    List<LabelSlot> rowsDone = new List<LabelSlot>();
+                    foreach (LabelSlot ls0 in d.Slots)
+                    {
+                        LabelSlot ls = ls0;
+                        if (ls.RefW <= 0) continue;
+                        if ((pass == 0) != (ls.Name.Length > 0)) continue;
+                        if (pass == 0 && done.Contains(ls.Name)) continue;
+                        if (pass == 1 && rowsDone.Exists(o => LabelFinder.Diff(o.Ink, ls.Ink) < 0.10)) continue;
+                        done.Add(ls.Name); rowsDone.Add(ls);
+                        List<LabelSlot> same = d.Slots.FindAll(o => o.RefW > 0 && (pass == 0 ? string.Equals(o.Name, ls.Name, StringComparison.OrdinalIgnoreCase) : LabelFinder.Diff(o.Ink, ls.Ink) < 0.10));
+                        FlowLayoutPanel r = Row();
+                        r.WrapContents = false;
+                        PictureBox tp = Thumb(ls.Preview(), 40);
+                        r.Controls.Add(tp);
+                        CheckBox on = new CheckBox(); on.Checked = ls.On && ls.Name.Length > 0; on.AutoSize = true; on.Margin = new Padding(0, 12, 2, 0); on.Enabled = ls.Name.Length > 0;
+                        on.CheckedChanged += (s, e) => { foreach (LabelSlot o in same) o.On = on.Checked; d.Save(); };
+                        r.Controls.Add(on);
+                        ComboBox nm = new ComboBox(); nm.Width = 190; nm.Margin = new Padding(0, 8, 8, 0);
+                        nm.Items.AddRange(names.ToArray());
+                        nm.Text = ls.Name;
+                        nm.AutoCompleteMode = AutoCompleteMode.SuggestAppend; nm.AutoCompleteSource = AutoCompleteSource.ListItems;
+                        Action apply = () =>
+                        {
+                            string n = nm.Text.Trim();
+                            LabelNames.Known k = LabelNames.Find(n);
+                            if (k != null) n = k.Name;
+                            if (n == ls.Name) return;
+                            foreach (LabelSlot o in same) { o.Name = n; o.On = n.Length > 0; }
+                            d.Save();
+                            if (n.Length > 0) { string src = app.PictureFor(n); if (app.PictureBitmap(src) == null) app.FetchPicture(src, null); }
+                            RefreshPage();
+                        };
+                        nm.SelectionChangeCommitted += (s, e) => { BeginInvoke(apply); };
+                        nm.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; apply(); } };
+                        nm.Leave += (s, e) => apply();
+                        r.Controls.Add(nm);
+                        if (ls.Name.Length > 0)
+                        {
+                            string nme = ls.Name;
+                            r.Controls.Add(Thumb(app.PictureBitmap(app.PictureFor(nme)), 40));
+                            FlatBtn ch = new FlatBtn("Change picture", false);
+                            ch.Click += (s, e) =>
+                            {
+                                string src = AskPicture("Picture for " + nme, app.PictureFor(nme));
+                                if (string.IsNullOrEmpty(src)) return;
+                                if (src.StartsWith("http://") || src.StartsWith("https://"))
+                                    app.FetchPicture(src, file => { if (file != null) { d.Chosen[nme] = file; d.Save(); RefreshPage(); } });
+                                else { d.Chosen[nme] = src; d.Save(); if (app.PictureBitmap(src) == null) app.FetchPicture(src, s2 => RefreshPage()); app.RefreshPictures(); RefreshPage(); }
+                            };
+                            r.Controls.Add(ch);
+                            if (d.Chosen.ContainsKey(nme))
+                            {
+                                FlatBtn df = new FlatBtn("Default", false);
+                                df.Click += (s, e) => { d.Chosen.Remove(nme); d.Save(); app.RefreshPictures(); RefreshPage(); };
+                                r.Controls.Add(df);
+                            }
+                            if (same.Count > 1) r.Controls.Add(Text2(same.Count + " buttons", Theme.Muted, 0));
+                        }
+                        f.Controls.Add(r);
+                    }
+                }
             }
 
             void BuildMusic(FlowLayoutPanel f)
