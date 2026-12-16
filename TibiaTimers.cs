@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.22.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.23.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,11 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.23.0",
+                "Quick timers now open with Ctrl + Alt + T.",
+                "New: Ctrl + Alt + B finds the bookings of any spawn on your TibiaLoot board - \"Show on screen\" puts them on a card (updated every minute, with the spawn's creatures).",
+                "New: Ctrl + B (in Tibia) hides / shows those spawn cards, for a quick look now and then.",
+                "New Hotkeys page: change all three key combinations." },
             new string[] { "1.22.4",
                 "The red \"waiting at 0:00\" frame can blink (Look page)." },
             new string[] { "1.22.3",
@@ -789,6 +794,10 @@ namespace TibiaTimers
         public bool BookFreeAfter = true;         // "Free after you until 08:15"
         // quick timers (Ctrl + Alt + R): raid messages, own timers, stopwatches
         public bool QuickOn = true;
+        public Keys QuickKeys = Keys.Control | Keys.Alt | Keys.T;        // quick timers window
+        public Keys SpawnKeys = Keys.Control | Keys.Alt | Keys.B;        // find a spawn's bookings
+        public Keys SpawnToggleKeys = Keys.Control | Keys.B;             // hide / show the spawn cards (while Tibia is in front)
+        public int SpawnWinX = int.MinValue, SpawnWinY = int.MinValue;
         public int QuickX = 300, QuickY = 120;    // where the last one was put (new ones go there)
         public float QuickScale = 1f;
         public int QuickOpacity = 0;
@@ -1011,6 +1020,11 @@ namespace TibiaTimers
                         else if (key == "MusicAnchor") s.MusicAnchor = val.Trim();
                         else if (key == "QuickAnchor") s.QuickAnchor = val.Trim();
                         else if (key == "QuickOn") s.QuickOn = val.Trim() == "1";
+                        else if (key == "QuickKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickKeys = (Keys)n; }
+                        else if (key == "SpawnKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnKeys = (Keys)n; }
+                        else if (key == "SpawnToggleKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnToggleKeys = (Keys)n; }
+                        else if (key == "SpawnWinX") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnWinX = n; }
+                        else if (key == "SpawnWinY") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnWinY = n; }
                         else if (key == "QuickX") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickX = n; }
                         else if (key == "QuickY") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickY = n; }
                         else if (key == "QuickScale") { float f; if (float.TryParse(val.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)) s.QuickScale = Math.Max(0.6f, Math.Min(2.5f, f)); }
@@ -1152,6 +1166,10 @@ namespace TibiaTimers
                 lines.Add("MusicAnchor=" + MusicAnchor);
                 lines.Add("QuickAnchor=" + QuickAnchor);
                 lines.Add("QuickOn=" + (QuickOn ? "1" : "0"));
+                lines.Add("QuickKeys=" + (int)QuickKeys);
+                lines.Add("SpawnKeys=" + (int)SpawnKeys);
+                lines.Add("SpawnToggleKeys=" + (int)SpawnToggleKeys);
+                if (SpawnWinX != int.MinValue) { lines.Add("SpawnWinX=" + SpawnWinX); lines.Add("SpawnWinY=" + SpawnWinY); }
                 lines.Add("QuickX=" + QuickX);
                 lines.Add("QuickY=" + QuickY);
                 lines.Add("QuickScale=" + QuickScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -3533,7 +3551,8 @@ namespace TibiaTimers
             open.Font = new Font(open.Font, FontStyle.Bold);
             menu.Items.Add(open);
             menu.Items.Add("Set up slots (latest screenshot)", null, (s, e) => OpenSetup());
-            menu.Items.Add("Quick timer / raid message...   (Ctrl+Alt+R)", null, (s, e) => OpenQuick());
+            menu.Items.Add("Quick timer / raid message...", null, (s, e) => OpenQuick());
+            menu.Items.Add("Bookings of a spawn...", null, (s, e) => OpenSpawnSearch());
             menu.Items.Add(new ToolStripSeparator());
             hideItem = new ToolStripMenuItem("Hide all timers");
             hideItem.Checked = settings.HideAll;
@@ -3647,9 +3666,16 @@ namespace TibiaTimers
             Perf.Mark("bookings");
             UpdateMusic(client, show, grab);
             Perf.Mark("music");
-            bool qk = settings.QuickOn && IsDown(0x52) && IsDown(0x11) && IsDown(0x12);   // Ctrl + Alt + R (anywhere)
+            // hotkeys (changeable on the Hotkeys page)
+            bool qk = settings.QuickOn && Hotkey.Pressed(settings.QuickKeys);          // anywhere (e.g. right after copying a raid message in Discord)
             if (qk && !quickKeyWas) OpenQuick();
             quickKeyWas = qk;
+            bool sk = Hotkey.Pressed(settings.SpawnKeys);
+            if (sk && !spawnKeyWas) OpenSpawnSearch();
+            spawnKeyWas = sk;
+            bool tk = tibiaFg && Hotkey.Pressed(settings.SpawnToggleKeys);            // only in Tibia
+            if (tk && !spawnToggleWas) spawnCardsHidden = !spawnCardsHidden;
+            spawnToggleWas = tk;
             UpdateQuick(client, show, grab);
             SaveRunning(false);
 
@@ -5807,7 +5833,57 @@ namespace TibiaTimers
         readonly Dictionary<QuickBox, Point> quickPos = new Dictionary<QuickBox, Point>();   // the box's kept corner, relative to Tibia's window
         readonly Dictionary<QuickBox, string> quickAnchor = new Dictionary<QuickBox, string>();
         QuickWindow quickWin;
-        bool quickKeyWas;
+        bool quickKeyWas, spawnKeyWas, spawnToggleWas, spawnCardsHidden;
+        SpawnSearch spawnWin;
+
+        public void OpenSpawnSearch()
+        {
+            if (spawnWin != null && !spawnWin.IsDisposed) { spawnWin.Activate(); return; }
+            SpawnSearch.LastPos = settings.SpawnWinX != int.MinValue ? new Point(settings.SpawnWinX, settings.SpawnWinY) : (Point?)null;
+            spawnWin = new SpawnSearch();
+            spawnWin.Server = LootServer;
+            spawnWin.Pin = PinSpawn;
+            SpawnSearch sw = spawnWin;
+            sw.FormClosing += (s, e) => { settings.SpawnWinX = sw.Left; settings.SpawnWinY = sw.Top; settings.Save(); };
+            sw.Show();
+            sw.Activate();
+        }
+
+        void PinSpawn(string spawn, List<TibiaLoot.Reservation> found)
+        {
+            foreach (QuickBox o in quickBoxes) if (o.Item.Kind == "spawn" && o.Item.Spawn == spawn) return;   // already there
+            QuickItem it = new QuickItem();
+            it.Kind = "spawn"; it.Spawn = spawn; it.Title = spawn; it.Start = DateTime.Now;
+            it.Bookings = found; it.CheckedAt = DateTime.Now;
+            string hf = null;
+            try { hf = BookingsPath(); } catch { }
+            it.Pictures.AddRange(HuntPlaces.Creatures(spawn, hf));
+            spawnCardsHidden = false;
+            AddQuick(it);
+        }
+
+        // spawn cards: TibiaLoot again every minute
+        void RefreshSpawnCards()
+        {
+            string server = LootServer();
+            if (string.IsNullOrEmpty(server)) return;
+            foreach (QuickBox b in quickBoxes)
+            {
+                QuickItem it = b.Item;
+                if (it.Kind != "spawn" || (DateTime.Now - it.CheckedAt).TotalSeconds < 60) continue;
+                it.CheckedAt = DateTime.Now;
+                string sp = it.Spawn;
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    try
+                    {
+                        List<TibiaLoot.Reservation> l = TibiaLoot.Parse(TibiaLoot.Get(TibiaLoot.BoardUrl(server, sp))).FindAll(r => r.Spawn == sp);
+                        invoker.BeginInvoke((Action)(() => it.Bookings = l));
+                    }
+                    catch { }
+                });
+            }
+        }
 
         public void OpenQuick()
         {
@@ -5958,6 +6034,7 @@ namespace TibiaTimers
         void UpdateQuick(Rectangle client, bool show, bool grab)
         {
             if (quickBoxes.Count == 0) return;
+            RefreshSpawnCards();
             DateTime now = DateTime.Now;
             foreach (QuickBox b in quickBoxes.ToArray())
             {
@@ -5973,6 +6050,7 @@ namespace TibiaTimers
                     if ((now - it.End).TotalSeconds > settings.QuickKeep) { CloseQuick(b); continue; }
                 }
                 if (it.Kind == "raid" && it.Raid != null && now > it.Raid.Start.AddSeconds(it.Raid.Raid.LastSecond).AddMinutes(3)) { CloseQuick(b); continue; }
+                if (it.Kind == "spawn" && spawnCardsHidden) { if (b.Visible) b.Hide(); continue; }
                 b.ShowPics = settings.QuickPics; b.MaxPics = settings.QuickMaxPics;
                 b.ShowCity = settings.QuickCity; b.ShowNext = settings.QuickNext; b.ShowEnd = settings.QuickEnd; b.ShowMsg = settings.QuickMsg; b.ShowClock = settings.QuickClock;
                 if (!b.Busy) b.SetClickThrough(!grab);

@@ -545,6 +545,7 @@ namespace TibiaTimers
                 AddNav(navPanel, "\uE77B", "Profiles", "profiles");
                 AddNav(navPanel, "\uE787", "Bookings", "bookings");
                 AddNav(navPanel, "\uE916", "Quick timers", "quick");
+                AddNav(navPanel, "\uE765", "Hotkeys", "hotkeys");
                 AddNav(navPanel, "\uE8D6", "Music", "music");
                 AddNav(navPanel, "\uE714", "OBS", "obs");
                 AddNav(navPanel, "\uE713", "App & updates", "app");
@@ -655,6 +656,7 @@ namespace TibiaTimers
                     case "bookings": pageTitle.Text = "Booked spawns"; BuildBookings(f); break;
                     case "music": pageTitle.Text = "Music"; BuildMusic(f); break;
                     case "quick": pageTitle.Text = "Quick timers"; BuildQuick(f); break;
+                    case "hotkeys": pageTitle.Text = "Hotkeys"; BuildHotkeys(f); break;
                     case "app": pageTitle.Text = "App & updates"; BuildApp(f); break;
                     case "help": pageTitle.Text = "How to use"; BuildHelp(f); break;
                     default: pageTitle.Text = "Timers"; BuildTimers(f); break;
@@ -1205,12 +1207,31 @@ namespace TibiaTimers
             }
 
             // ---------- Bookings ----------
+            void BuildHotkeys(FlowLayoutPanel f)
+            {
+                Settings st = app.settings;
+                f.Controls.Add(Note("Click a box and press the keys you want (Backspace = no hotkey). TibiaTimers only listens - the keys still reach Tibia too, so pick ones you don't use in Tibia."));
+                Action<string, string, Keys, Action<Keys>> row = (label, hint, val, set) =>
+                {
+                    FlowLayoutPanel r = Row();
+                    Label l = new Label(); l.Text = label; l.AutoSize = false; l.Size = new Size(300, 28); l.ForeColor = Theme.Text; l.Font = Theme.F(10f); l.TextAlign = ContentAlignment.MiddleLeft;
+                    HotkeyBox hb = new HotkeyBox(val);
+                    hb.Changed += (s, e) => { set(hb.Value); app.settings.Save(); };
+                    r.Controls.Add(l); r.Controls.Add(hb);
+                    f.Controls.Add(r);
+                    if (hint != null) { Label h = new Label(); h.Text = hint; h.AutoSize = true; h.ForeColor = Theme.Muted; h.Font = Theme.F(9f); h.Margin = new Padding(0, 0, 0, 10); f.Controls.Add(h); }
+                };
+                row("Quick timers (raid message / timer / stopwatch)", "Works anywhere - e.g. right after copying a raid message in Discord.", st.QuickKeys, k => st.QuickKeys = k);
+                row("Find the bookings of a spawn", "Works anywhere.", st.SpawnKeys, k => st.SpawnKeys = k);
+                row("Hide / show the spawn cards", "Only while Tibia is in front.", st.SpawnToggleKeys, k => st.SpawnToggleKeys = k);
+            }
+
             void BuildQuick(FlowLayoutPanel f)
             {
                 Settings st = app.settings;
-                f.Controls.Add(Note("Press Ctrl + Alt + R (or tray menu > Quick timer) and pick: paste a raid message, an own timer (\"15m\", \"1 hour\", \"1:30\") or a stopwatch. " +
+                f.Controls.Add(Note("Press " + Hotkey.Text(st.QuickKeys) + " (or tray menu > Quick timer) and pick: paste a raid message, an own timer (\"15m\", \"1 hour\", \"1:30\") or a stopwatch. " +
                                     "If a raid message is on the clipboard, it opens with that right away. Ctrl + drag moves a box (new ones then appear there), Alt + drag resizes, Ctrl + right click closes it."));
-                AddToggle(f, "Ctrl + Alt + R opens quick timers", st.QuickOn, null, v => { st.QuickOn = v; app.settings.Save(); });
+                AddToggle(f, Hotkey.Text(st.QuickKeys) + " opens quick timers", st.QuickOn, "Change the keys on the Hotkeys page.", v => { st.QuickOn = v; app.settings.Save(); });
                 FlatBtn open = new FlatBtn("Open quick timers now", true);
                 open.Click += (s, e) => app.OpenQuick();
                 f.Controls.Add(open);

@@ -24,6 +24,9 @@ namespace TibiaTimers
         public DateTime Start, End;        // local time; End for timers
         public RaidHit Raid;
         public bool Alerted;
+        public string Spawn = "";                                                   // kind "spawn": a spawn's bookings
+        public List<TibiaLoot.Reservation> Bookings = new List<TibiaLoot.Reservation>();
+        public DateTime CheckedAt = DateTime.MinValue;
     }
 
     class QuickBox : Form
@@ -121,6 +124,22 @@ namespace TibiaTimers
             {
                 l.Add(new Line { Text = Durations.Clock(now - it.Start), Color = Color.White, Big = true });
                 if (ShowClock) l.Add(new Line { Text = "since " + it.Start.ToString("HH:mm"), Color = grey });
+            }
+            else if (it.Kind == "spawn")
+            {
+                List<TibiaLoot.Reservation> l2 = it.Bookings.FindAll(r => r.End > now);
+                l2.Sort((a, b) => a.Start.CompareTo(b.Start));
+                if (l2.Count == 0) l.Add(new Line { Text = it.CheckedAt == DateTime.MinValue ? "looking..." : "free - no bookings", Color = Color.FromArgb(127, 209, 139) });
+                int n = 0;
+                foreach (TibiaLoot.Reservation r in l2)
+                {
+                    if (++n > 6) break;
+                    bool on = now >= r.Start;
+                    string day = r.Start.Date == now.Date ? "" : r.Start.Date == now.Date.AddDays(1) ? "Tomorrow " : r.Start.ToString("ddd ", CultureInfo.InvariantCulture);
+                    l.Add(new Line { Text = day + r.Start.ToString("HH:mm") + "\u2013" + r.End.ToString("HH:mm") + "  " + r.Who, Color = on ? gold : Color.White });
+                }
+                // a gap of free time right now
+                if (l2.Count > 0 && l2[0].Start > now) l.Insert(0, new Line { Text = "free for " + Durations.Clock(l2[0].Start - now), Color = Color.FromArgb(127, 209, 139) });
             }
             else if (it.Raid != null)
             {
@@ -334,7 +353,178 @@ namespace TibiaTimers
     }
 
     // ======================================================================
-    // Ctrl + Alt + R: paste a raid message / own timer / stopwatch
+    // Hotkeys (key + Ctrl / Alt / Shift), changeable on the Hotkeys page
+    // ======================================================================
+    static class Hotkey
+    {
+        [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
+        static bool Down(int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; }
+
+        public static bool Pressed(Keys k)
+        {
+            Keys key = k & Keys.KeyCode;
+            if (key == Keys.None) return false;
+            if (!Down((int)key)) return false;
+            return Down(0x11) == ((k & Keys.Control) != 0) && Down(0x12) == ((k & Keys.Alt) != 0) && Down(0x10) == ((k & Keys.Shift) != 0);
+        }
+
+        public static string Text(Keys k)
+        {
+            Keys key = k & Keys.KeyCode;
+            if (key == Keys.None) return "(none)";
+            string t = "";
+            if ((k & Keys.Control) != 0) t += "Ctrl + ";
+            if ((k & Keys.Alt) != 0) t += "Alt + ";
+            if ((k & Keys.Shift) != 0) t += "Shift + ";
+            string n = key.ToString();
+            if (n.Length == 2 && n[0] == 'D' && char.IsDigit(n[1])) n = n.Substring(1);
+            return t + n;
+        }
+    }
+
+    // click it, press the keys you want
+    class HotkeyBox : TextBox
+    {
+        public Keys Value;
+        public event EventHandler Changed;
+
+        public HotkeyBox(Keys v)
+        {
+            Value = v; ReadOnly = true; Width = 200; Font = Theme.F(10.5f); Cursor = Cursors.Hand;
+            BackColor = Theme.Card; ForeColor = Theme.Text;
+            Text = Hotkey.Text(v);
+            ShortcutsEnabled = false;
+        }
+
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Text = "press the keys..."; }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Text = Hotkey.Text(Value); }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            Keys key = keyData & Keys.KeyCode;
+            if (key == Keys.ControlKey || key == Keys.Menu || key == Keys.ShiftKey) return true;   // wait for the real key
+            if (key == Keys.Escape) { Parent.Focus(); return true; }
+            Value = key == Keys.Back || key == Keys.Delete ? Keys.None : keyData;   // Backspace: no hotkey
+            Text = Hotkey.Text(Value);
+            if (Changed != null) Changed(this, EventArgs.Empty);
+            if (Parent != null) Parent.Focus();
+            return true;
+        }
+    }
+
+    // ======================================================================
+    // Find the bookings of a spawn (TibiaLoot board) and pin them on screen
+    // ======================================================================
+    class SpawnSearch : Form
+    {
+        public Func<string> Server;                  // board id
+        public Action<string, List<TibiaLoot.Reservation>> Pin;   // put a spawn's bookings on screen
+        public static Point? LastPos;
+        readonly TextBox q;
+        readonly FlowLayoutPanel results;
+        readonly Label status;
+
+        public SpawnSearch()
+        {
+            Text = "TibiaTimers - bookings of a spawn";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false; MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            if (LastPos != null)
+                foreach (Screen sc in Screen.AllScreens)
+                    if (sc.WorkingArea.IntersectsWith(new Rectangle(LastPos.Value, new Size(560, 460)))) { StartPosition = FormStartPosition.Manual; Location = LastPos.Value; break; }
+            TopMost = true;
+            BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.F(10f);
+            ClientSize = new Size(560, 460);
+            KeyPreview = true;
+
+            FlowLayoutPanel top = new FlowLayoutPanel();
+            top.Dock = DockStyle.Top; top.Height = 52; top.Padding = new Padding(10, 10, 10, 0); top.BackColor = Theme.Bg;
+            q = new TextBox(); q.Width = 330; q.Font = Theme.F(11f);
+            FlatBtn go = new FlatBtn("Search", true);
+            go.Click += (s, e) => Search();
+            q.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Search(); } };
+            top.Controls.Add(q); top.Controls.Add(go);
+            status = new Label(); status.Dock = DockStyle.Top; status.Height = 24; status.ForeColor = Theme.Muted; status.Padding = new Padding(12, 2, 0, 0);
+            status.Text = "Spawn name or part of it, e.g. \"norcferatu\", \"feru dt\"";
+            results = new FlowLayoutPanel();
+            results.Dock = DockStyle.Fill; results.FlowDirection = FlowDirection.TopDown; results.WrapContents = false; results.AutoScroll = true;
+            results.Padding = new Padding(12, 4, 12, 12); results.BackColor = Theme.Bg;
+            Controls.Add(results); Controls.Add(status); Controls.Add(top);
+            ActiveControl = q;
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if (e.KeyCode == Keys.Escape) Close(); }
+
+        void Search()
+        {
+            string text = q.Text.Trim();
+            if (text.Length < 2) return;
+            string server = Server != null ? Server() : "";
+            if (string.IsNullOrEmpty(server)) { status.Text = "Set your TibiaLoot reservation board on the Bookings page first."; return; }
+            status.Text = "Looking on TibiaLoot...";
+            results.Controls.Clear();
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                List<TibiaLoot.Reservation> found = null;
+                string err = null;
+                try { found = TibiaLoot.Parse(TibiaLoot.Get(TibiaLoot.BoardUrl(server, text))); }
+                catch (Exception ex) { err = ex.Message; }
+                try { BeginInvoke((Action)(() => ShowResults(text, found, err))); } catch { }
+            });
+        }
+
+        void ShowResults(string text, List<TibiaLoot.Reservation> found, string err)
+        {
+            if (IsDisposed) return;
+            results.Controls.Clear();
+            if (found == null) { status.Text = "Couldn't read TibiaLoot (" + err + ")"; return; }
+            DateTime now = DateTime.Now;
+            // per spawn, only spawns whose name fits (the board also finds characters)
+            Dictionary<string, List<TibiaLoot.Reservation>> by = new Dictionary<string, List<TibiaLoot.Reservation>>();
+            List<string> order = new List<string>();
+            string tl = text.ToLowerInvariant();
+            foreach (TibiaLoot.Reservation r in found)
+            {
+                if (r.Spawn.ToLowerInvariant().IndexOf(tl, StringComparison.Ordinal) < 0 && !AllWords(r.Spawn, tl)) continue;
+                if (!by.ContainsKey(r.Spawn)) { by[r.Spawn] = new List<TibiaLoot.Reservation>(); order.Add(r.Spawn); }
+                if (r.End > now) by[r.Spawn].Add(r);
+            }
+            status.Text = order.Count == 0 ? "No spawn found with \"" + text + "\" (only spawns with bookings show up on the board)." : order.Count + " spawn" + (order.Count == 1 ? "" : "s");
+            foreach (string sp in order)
+            {
+                List<TibiaLoot.Reservation> l = by[sp];
+                l.Sort((a, b) => a.Start.CompareTo(b.Start));
+                Label h = new Label(); h.Text = sp; h.AutoSize = true; h.Font = Theme.F(11f, FontStyle.Bold); h.ForeColor = Theme.Text; h.Margin = new Padding(0, 8, 0, 2);
+                results.Controls.Add(h);
+                if (l.Count == 0) { Label f = new Label(); f.Text = "free - no bookings"; f.AutoSize = true; f.ForeColor = Theme.Green; results.Controls.Add(f); }
+                foreach (TibiaLoot.Reservation r in l)
+                {
+                    bool on = now >= r.Start;
+                    string day = r.Start.Date == now.Date ? "" : r.Start.Date == now.Date.AddDays(1) ? "Tomorrow " : r.Start.ToString("ddd dd.MM. ", CultureInfo.InvariantCulture);
+                    Label b = new Label(); b.AutoSize = true; b.ForeColor = on ? Theme.Accent : Theme.Text;
+                    b.Text = day + r.Start.ToString("HH:mm") + " \u2013 " + r.End.ToString("HH:mm") + "   " + r.Who + (on ? "   (now)" : "");
+                    results.Controls.Add(b);
+                }
+                FlatBtn pin = new FlatBtn("Show on screen", false);
+                string spn = sp;
+                List<TibiaLoot.Reservation> copy = new List<TibiaLoot.Reservation>(l);
+                pin.Click += (s, e) => { if (Pin != null) Pin(spn, copy); };
+                pin.Margin = new Padding(0, 4, 0, 4);
+                results.Controls.Add(pin);
+            }
+        }
+
+        static bool AllWords(string spawn, string q)
+        {
+            string sl = spawn.ToLowerInvariant();
+            foreach (string w in q.Split(' ')) if (w.Length > 0 && sl.IndexOf(w, StringComparison.Ordinal) < 0) return false;
+            return true;
+        }
+    }
+
+    // ======================================================================
+    // Ctrl + Alt + T: paste a raid message / own timer / stopwatch
     // ======================================================================
     class QuickWindow : Form
     {
