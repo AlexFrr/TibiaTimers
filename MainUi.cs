@@ -1403,7 +1403,7 @@ namespace TibiaTimers
                                     "the ones it knows; name the others once and they're recognized from then on. Changing the picture of a name changes it on every button with that name. " +
                                     "Moved your bars? Take a new screenshot and find them again."));
                 AddToggle(f, "Show pictures on text buttons", d.LabelsOn, null, v => { d.LabelsOn = v; d.Save(); });
-                AddToggle(f, "Name on the picture (VENORE, FIRE ...)", d.Captions, null, v => { d.Captions = v; d.Save(); });
+                AddToggle(f, "Text on the pictures (VENORE, FIRE ...)", d.Captions, "Switch it off for single names below (\"Text\"), or type your own text there.", v => { d.Captions = v; d.Save(); });
                 Label ol = new Label(); ol.AutoSize = true; ol.ForeColor = Theme.Text; ol.Font = Theme.F(10f); ol.Margin = new Padding(0, 4, 0, 2);
                 ol.Text = "Pictures are " + d.LabelOpacity + "% visible";
                 f.Controls.Add(ol);
@@ -1511,6 +1511,12 @@ namespace TibiaTimers
                                 df.Click += (s, e) => { d.Chosen.Remove(nme); d.Save(); app.RefreshPictures(); RefreshPage(); };
                                 r.Controls.Add(df);
                             }
+                            CheckBox capOn = new CheckBox(); capOn.Text = "Text:"; capOn.ForeColor = Theme.Text; capOn.AutoSize = true; capOn.Margin = new Padding(8, 12, 2, 0);
+                            capOn.Checked = !d.NoCaption.Contains(nme);
+                            TextBox capTb = new TextBox(); capTb.Width = 90; capTb.Margin = new Padding(0, 9, 8, 0); capTb.Text = app.CaptionFor(nme); capTb.Enabled = capOn.Checked;
+                            capOn.CheckedChanged += (s, e) => { if (capOn.Checked) d.NoCaption.Remove(nme); else d.NoCaption.Add(nme); capTb.Enabled = capOn.Checked; d.Save(); };
+                            capTb.TextChanged += (s, e) => { string t = capTb.Text.Trim(); if (t.Length == 0) d.CaptionText.Remove(nme); else d.CaptionText[nme] = t; d.Save(); };
+                            r.Controls.Add(capOn); r.Controls.Add(capTb);
                             if (same.Count > 1) r.Controls.Add(Text2(same.Count + " buttons", Theme.Muted, 0));
                         }
                         f.Controls.Add(r);

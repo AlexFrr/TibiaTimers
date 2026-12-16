@@ -98,6 +98,8 @@ namespace TibiaTimers
         public List<LabelSlot> Slots = new List<LabelSlot>();
         public List<OverlayPic> Pics = new List<OverlayPic>();
         public Dictionary<string, string> Chosen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // name -> your picture for it
+        public Dictionary<string, string> CaptionText = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // name -> your own text under the picture
+        public HashSet<string> NoCaption = new HashSet<string>(StringComparer.OrdinalIgnoreCase);                          // names without text
         public HashSet<string> HiddenGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public bool LabelsOn = true, Captions = true;
         public int LabelOpacity = 100, LabelSize = 100;
@@ -119,6 +121,8 @@ namespace TibiaTimers
                     else if (p[0] == "pic") { OverlayPic o = OverlayPic.Load(p); if (o != null) d.Pics.Add(o); }
                     else if (p[0] == "chosen" && p.Length >= 3) d.Chosen[p[1]] = p[2];
                     else if (p[0] == "hidden" && p.Length >= 2) d.HiddenGroups.Add(p[1]);
+                    else if (p[0] == "captext" && p.Length >= 3) d.CaptionText[p[1]] = p[2];
+                    else if (p[0] == "nocap" && p.Length >= 2) d.NoCaption.Add(p[1]);
                     else if (p[0] == "opt" && p.Length >= 5)
                     {
                         d.LabelsOn = p[1] == "1"; d.Captions = p[2] == "1";
@@ -137,6 +141,8 @@ namespace TibiaTimers
             sb.Append("opt\t").Append(LabelsOn ? "1" : "0").Append('\t').Append(Captions ? "1" : "0").Append('\t').Append(LabelOpacity).Append('\t').Append(LabelSize).Append('\n');
             foreach (KeyValuePair<string, string> kv in Chosen) sb.Append("chosen\t").Append(kv.Key).Append('\t').Append(kv.Value).Append('\n');
             foreach (string g in HiddenGroups) sb.Append("hidden\t").Append(g).Append('\n');
+            foreach (KeyValuePair<string, string> kv in CaptionText) sb.Append("captext\t").Append(kv.Key).Append('\t').Append(kv.Value.Replace("\t", " ")).Append('\n');
+            foreach (string n in NoCaption) sb.Append("nocap\t").Append(n).Append('\n');
             foreach (LabelSlot s in Slots) sb.Append(s.Save()).Append('\n');
             foreach (OverlayPic o in Pics) sb.Append(o.Save()).Append('\n');
             return sb.ToString();
@@ -453,6 +459,14 @@ namespace TibiaTimers
             {
                 float px = Math.Max(6f, Math.Min(14f, h / 5.2f));
                 cf = new Font("Segoe UI", px, FontStyle.Bold, GraphicsUnit.Pixel);
+                // long names (KAZORDOON) get smaller so they fit the width
+                float tw = g.MeasureString(Caption, cf).Width;
+                if (tw > w + 2 && px > 6f)
+                {
+                    px = Math.Max(5f, px * (w + 2) / tw);
+                    cf.Dispose();
+                    cf = new Font("Segoe UI", px, FontStyle.Bold, GraphicsUnit.Pixel);
+                }
                 capH = (int)Math.Ceiling(px * 1.25f);
             }
             if (Picture != null)
@@ -565,6 +579,14 @@ namespace TibiaTimers
             if (Pictures.Chosen.TryGetValue(name, out c) && c.Length > 0) return c;
             LabelNames.Known k = LabelNames.Find(name);
             return k != null ? k.Picture : name;
+        }
+
+        public string CaptionFor(string name)
+        {
+            string t;
+            if (Pictures.CaptionText.TryGetValue(name, out t) && t.Length > 0) return t;
+            LabelNames.Known k = LabelNames.Find(name);
+            return k != null ? k.Caption : name.ToUpperInvariant();
         }
 
         public Bitmap PictureBitmap(string source)
@@ -734,7 +756,7 @@ namespace TibiaTimers
                 LabelSlot s = on[i];
                 LabelNames.Known k = LabelNames.Find(s.Name);
                 w.Picture = PictureBitmap(PictureFor(s.Name));
-                w.Caption = d.Captions ? (k != null ? k.Caption : s.Name.ToUpperInvariant()) : "";
+                w.Caption = d.Captions && !d.NoCaption.Contains(s.Name) ? CaptionFor(s.Name) : "";
                 w.CaptionColor = k != null ? k.Color : Color.White;
                 w.ApplyOpacity(d.LabelOpacity);
                 Rectangle r = client.IsEmpty ? Rectangle.Empty : s.RectIn(client.Size);

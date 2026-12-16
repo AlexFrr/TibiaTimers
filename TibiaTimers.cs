@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.24.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.24.4.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.24.4",
+                "Pictures on text buttons: switch the text under the picture on / off per name, and type your own text (e.g. KAZ instead of KAZORDOON).",
+                "Long texts get smaller so they fit the button." },
             new string[] { "1.24.3",
                 "Pictures page: \"Find text buttons\" and \"Add a picture\" are right at the top.",
                 "The page list on the left scrolls when the window is small." },
