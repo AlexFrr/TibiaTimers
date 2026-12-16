@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.23.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.23.5.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.23.5",
+                "Spawn cards and the spawn window show the day like the Bestiary: free times in green between the bookings (\"13:00-18:24 free 5 h 24 min\"), a line per day, how long each booking is / has left." },
             new string[] { "1.23.4",
                 "Spawn cards get their own see-through setting (Bookings page)." },
             new string[] { "1.23.3",

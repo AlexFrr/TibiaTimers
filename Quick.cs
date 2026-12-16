@@ -127,40 +127,19 @@ namespace TibiaTimers
             }
             else if (it.Kind == "spawn")
             {
-                List<TibiaLoot.Reservation> l2 = it.Bookings.FindAll(r => r.End > now);
-                l2.Sort((a, b) => a.Start.CompareTo(b.Start));
-                if (l2.Count == 0) l.Add(new Line { Text = it.CheckedAt == DateTime.MinValue ? "looking..." : "free - no bookings", Color = Color.FromArgb(127, 209, 139) });
-                int n = 0;
-                foreach (TibiaLoot.Reservation r in l2)
+                // like the Bestiary: free times between the bookings, a line per day
+                List<SpawnTime.Row> rows = SpawnTime.Rows(it.Bookings, now);
+                if (it.CheckedAt == DateTime.MinValue && rows.Count <= 1) l.Add(new Line { Text = "looking...", Color = grey });
+                else
                 {
-                    if (++n > 6) break;
-                    bool on = now >= r.Start;
-                    string day = r.Start.Date == now.Date ? "" : r.Start.Date == now.Date.AddDays(1) ? "Tomorrow " : r.Start.ToString("ddd ", CultureInfo.InvariantCulture);
-                    // like the booking cards: name green online / red offline, level + vocation in its colour
-                    List<KeyValuePair<string, Color>> parts = new List<KeyValuePair<string, Color>>();
-                    parts.Add(new KeyValuePair<string, Color>(day + r.Start.ToString("HH:mm") + "\u2013" + r.End.ToString("HH:mm") + "  ", on ? gold : grey));
-                    bool firstName = true;
-                    foreach (string raw in r.Who.Split('/'))
+                    int n = 0;
+                    foreach (SpawnTime.Row row in rows)
                     {
-                        string nm = raw.Trim();
-                        if (nm.Length == 0) continue;
-                        if (!firstName) parts.Add(new KeyValuePair<string, Color>(" / ", grey));
-                        firstName = false;
-                        parts.Add(new KeyValuePair<string, Color>(nm, Presence.StatusColor(nm)));
-                        string[] inf = Presence.Info(nm);
-                        if (inf != null)
-                        {
-                            string vs = Presence.VocShort(inf[1]);
-                            string tag = ((inf[0] == "0" ? "" : inf[0]) + " " + vs).Trim();
-                            if (tag.Length > 0) parts.Add(new KeyValuePair<string, Color>(" " + tag, Presence.VocColor(vs)));
-                        }
+                        if (row.Day != null) { l.Add(new Line { Text = row.Day, Color = Color.FromArgb(128, 134, 142) }); continue; }
+                        if (++n > 8) { l.Add(new Line { Text = "...", Color = grey }); break; }
+                        l.Add(new Line { Text = SpawnTime.Plain(row.Parts), Color = Color.White, Parts = row.Parts });
                     }
-                    string all = "";
-                    foreach (var pt in parts) all += pt.Key;
-                    l.Add(new Line { Text = all, Color = Color.White, Parts = parts });
                 }
-                // a gap of free time right now
-                if (l2.Count > 0 && l2[0].Start > now) l.Insert(0, new Line { Text = "free for " + Durations.Clock(l2[0].Start - now), Color = Color.FromArgb(127, 209, 139) });
             }
             else if (it.Raid != null)
             {
@@ -399,6 +378,89 @@ namespace TibiaTimers
     }
 
     // ======================================================================
+    // A spawn's day: free times between the bookings (as in the Bestiary)
+    // ======================================================================
+    static class SpawnTime
+    {
+        public class Row { public string Day; public List<KeyValuePair<string, Color>> Parts; }
+
+        static readonly Color Green = Color.FromArgb(127, 209, 139), Grey = Color.FromArgb(150, 150, 160), Gold = Color.FromArgb(242, 160, 70);
+
+        public static string DayName(DateTime d, DateTime now)
+        {
+            if (d.Date == now.Date) return "TODAY";
+            if (d.Date == now.Date.AddDays(1)) return "TOMORROW";
+            return d.ToString("dddd dd.MM.", CultureInfo.InvariantCulture).ToUpperInvariant();
+        }
+
+        public static string Span(TimeSpan t)
+        {
+            int m = (int)Math.Round(t.TotalMinutes);
+            if (m >= 60) return (m / 60) + " h" + (m % 60 > 0 ? " " + (m % 60) + " min" : "");
+            return m + " min";
+        }
+
+        public static string Plain(List<KeyValuePair<string, Color>> parts)
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (var p in parts) sb.Append(p.Key);
+            return sb.ToString();
+        }
+
+        public static List<Row> Rows(List<TibiaLoot.Reservation> bookings, DateTime now)
+        {
+            List<TibiaLoot.Reservation> l = bookings.FindAll(r => r.End > now);
+            l.Sort((a, b) => a.Start.CompareTo(b.Start));
+            List<Row> rows = new List<Row>();
+            DateTime cursor = now, lastDay = DateTime.MinValue;
+            Action<DateTime> day = d => { if (d.Date != lastDay) { rows.Add(new Row { Day = DayName(d, now) }); lastDay = d.Date; } };
+            for (int i = 0; i <= l.Count; i++)
+            {
+                TibiaLoot.Reservation r = i < l.Count ? l[i] : null;
+                DateTime nextStart = r == null ? DateTime.MaxValue : r.Start;
+                if (nextStart > cursor && (r == null || (nextStart - cursor).TotalMinutes >= 15))
+                {
+                    day(cursor);
+                    List<KeyValuePair<string, Color>> p = new List<KeyValuePair<string, Color>>();
+                    if (r == null) { p.Add(new KeyValuePair<string, Color>("from " + cursor.ToString("HH:mm") + "   free", Green)); }
+                    else
+                    {
+                        p.Add(new KeyValuePair<string, Color>(cursor.ToString("HH:mm") + "\u2013" + nextStart.AddMinutes(-1).ToString("HH:mm") + "   free" +
+                            (nextStart.Date != cursor.Date ? " until " + DayName(nextStart, now).ToLowerInvariant() : ""), Green));
+                        p.Add(new KeyValuePair<string, Color>("   " + Span(nextStart - cursor), Green));
+                    }
+                    rows.Add(new Row { Parts = p });
+                }
+                if (r == null) break;
+                day(r.Start < now ? now : r.Start);
+                bool on = now >= r.Start;
+                List<KeyValuePair<string, Color>> b = new List<KeyValuePair<string, Color>>();
+                b.Add(new KeyValuePair<string, Color>(r.Start.ToString("HH:mm") + "\u2013" + r.End.ToString("HH:mm") + "   ", on ? Gold : Grey));
+                bool first = true;
+                foreach (string raw in r.Who.Split('/'))
+                {
+                    string nm = raw.Trim();
+                    if (nm.Length == 0) continue;
+                    if (!first) b.Add(new KeyValuePair<string, Color>(" / ", Grey));
+                    first = false;
+                    b.Add(new KeyValuePair<string, Color>(nm, Presence.StatusColor(nm)));
+                    string[] inf = Presence.Info(nm);
+                    if (inf != null)
+                    {
+                        string vs = Presence.VocShort(inf[1]);
+                        string tag = ((inf[0] == "0" ? "" : inf[0]) + " " + vs).Trim();
+                        if (tag.Length > 0) b.Add(new KeyValuePair<string, Color>(" " + tag, Presence.VocColor(vs)));
+                    }
+                }
+                b.Add(new KeyValuePair<string, Color>("   " + (on ? Span(r.End - now) + " left" : Span(r.End - r.Start)), on ? Gold : Grey));
+                rows.Add(new Row { Parts = b });
+                if (r.End > cursor) cursor = r.End;
+            }
+            return rows;
+        }
+    }
+
+    // ======================================================================
     // Hotkeys (key + Ctrl / Alt / Shift), changeable on the Hotkeys page
     // ======================================================================
     static class Hotkey
@@ -622,13 +684,16 @@ namespace TibiaTimers
             h.Font = Theme.F(13f, FontStyle.Bold); h.ForeColor = Theme.Text; h.Margin = new Padding(0, 4, 0, 8);
             detail.Controls.Add(h);
             List<TibiaLoot.Reservation> l = Of(n);
-            if (l.Count == 0) { Label f = new Label(); f.Text = "free - no bookings"; f.AutoSize = true; f.ForeColor = Theme.Green; f.Font = Theme.F(10.5f); detail.Controls.Add(f); }
-            else if (l[0].Start > now)
+            foreach (SpawnTime.Row row in SpawnTime.Rows(l, now))
             {
-                Label f = new Label(); f.Text = "free for " + Durations.Clock(l[0].Start - now); f.AutoSize = true; f.ForeColor = Theme.Green; f.Font = Theme.F(10.5f); f.Margin = new Padding(0, 0, 0, 6);
-                detail.Controls.Add(f);
+                if (row.Day != null)
+                {
+                    Label d = new Label(); d.Text = row.Day; d.AutoSize = true; d.Font = Theme.F(8.5f, FontStyle.Bold); d.ForeColor = Theme.Muted; d.Margin = new Padding(0, 8, 0, 2);
+                    detail.Controls.Add(d);
+                    continue;
+                }
+                detail.Controls.Add(new BookingRow(row.Parts));
             }
-            foreach (TibiaLoot.Reservation r in l) detail.Controls.Add(new BookingRow(r, now));
             FlowLayoutPanel btns = new FlowLayoutPanel(); btns.AutoSize = true; btns.Margin = new Padding(0, 12, 0, 0);
             FlatBtn pin = new FlatBtn("Show on screen", true);
             string spn = n;
@@ -659,31 +724,13 @@ namespace TibiaTimers
         class BookingRow : Control
         {
             readonly List<KeyValuePair<string, Color>> parts = new List<KeyValuePair<string, Color>>();
-            public BookingRow(TibiaLoot.Reservation r, DateTime now)
+            public BookingRow(List<KeyValuePair<string, Color>> p)
             {
                 Font = Theme.F(10.5f);
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
-                bool on = now >= r.Start;
-                parts.Add(new KeyValuePair<string, Color>(When(r.Start, now) + " \u2013 " + r.End.ToString("HH:mm") + "   ", on ? Theme.Accent : Theme.Muted));
-                bool first = true;
-                foreach (string raw in r.Who.Split('/'))
-                {
-                    string nm = raw.Trim();
-                    if (nm.Length == 0) continue;
-                    if (!first) parts.Add(new KeyValuePair<string, Color>(" / ", Theme.Muted));
-                    first = false;
-                    parts.Add(new KeyValuePair<string, Color>(nm, Presence.StatusColor(nm)));
-                    string[] inf = Presence.Info(nm);
-                    if (inf != null)
-                    {
-                        string vs = Presence.VocShort(inf[1]);
-                        string tag = ((inf[0] == "0" ? "" : inf[0]) + " " + vs).Trim();
-                        if (tag.Length > 0) parts.Add(new KeyValuePair<string, Color>(" " + tag, Presence.VocColor(vs)));
-                    }
-                }
-                if (on) parts.Add(new KeyValuePair<string, Color>("   now", Theme.Accent));
+                parts.AddRange(p);
                 int w = 0;
-                foreach (var p in parts) w += TextRenderer.MeasureText(p.Key, Font, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+                foreach (var q in parts) w += TextRenderer.MeasureText(q.Key, Font, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
                 Size = new Size(w + 4, TextRenderer.MeasureText("Ag", Font).Height + 6);
                 Margin = new Padding(0, 0, 0, 2);
             }
