@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.28.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.28.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.28.2",
+                "Button pictures are only redrawn when they actually change." },
             new string[] { "1.28.1",
                 "Even lighter: the slot frames no longer redraw the whole Tibia area on every click (only the clicked frame flashes), the frame window only covers the frame lines, and timer boxes are only repositioned when they move." },
             new string[] { "1.28.0",

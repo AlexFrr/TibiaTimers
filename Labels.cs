@@ -1212,6 +1212,9 @@ namespace TibiaTimers
         public void Layout(Rectangle bounds, List<Tile> tiles, bool visible, bool raise)
         {
             if (!visible || tiles.Count == 0) { if (Visible) Hide(); return; }
+            bool same = tiles.Count == Tiles.Count;
+            for (int i = 0; same && i < tiles.Count; i++)
+                same = tiles[i].R == Tiles[i].R && tiles[i].Pic == Tiles[i].Pic && tiles[i].Caption == Tiles[i].Caption && tiles[i].Color == Tiles[i].Color;
             Tiles = tiles;
             bool fresh = !Visible;
             if (fresh) { Bounds = bounds; Show(); }
@@ -1226,7 +1229,7 @@ namespace TibiaTimers
                 topAt = DateTime.UtcNow;
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
             }
-            Invalidate();
+            if (!same || fresh) Invalidate();   // nothing changed: nothing redrawn
         }
 
         // only the picture of one tile changed (animation): redraw just that square
