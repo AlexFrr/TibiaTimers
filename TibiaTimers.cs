@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.7.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.8.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.8",
+                "TibiaSnap can show your timers, cards and pictures in its screenshots (switch it on in TibiaSnap's tray menu)." },
             new string[] { "1.29.7",
                 "Your MARA button is Marapur again (it had been renamed to Magnolia) and shows under Cities." },
             new string[] { "1.29.6",
@@ -3740,6 +3742,7 @@ namespace TibiaTimers
             RestoreQuick();     // quick timers, raids, stopwatches and spawn cards too
 
             Perf.StartWatchdog();
+            try { snapLink = new SnapLink(); snapLink.Render = SnapFrame; } catch { }
             Wiki.UseProxy = settings.WikiProxy;
             Perf.Note("TibiaTimers v" + Updater.CurrentText + " started");
             tick = new System.Windows.Forms.Timer();
@@ -6753,6 +6756,23 @@ namespace TibiaTimers
         void AddBox(StringBuilder sb, ref bool first, HashSet<string> alive, string k, string v, int x, int y, int w, int h, Action<Graphics> paint, int opacity)
         {
             alive.Add(k);
+            if (snapG != null)
+            {
+                // for TibiaSnap: drawn straight into one picture (no OBS files touched); not the LIVE / REC badge
+                if (k == "badge" || w <= 0 || h <= 0) return;
+                using (Bitmap b = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                {
+                    using (Graphics bg = Graphics.FromImage(b)) paint(bg);
+                    using (System.Drawing.Imaging.ImageAttributes ia = new System.Drawing.Imaging.ImageAttributes())
+                    {
+                        System.Drawing.Imaging.ColorMatrix cm = new System.Drawing.Imaging.ColorMatrix();
+                        cm.Matrix33 = Math.Max(5, Math.Min(100, opacity)) / 100f;
+                        ia.SetColorMatrix(cm);
+                        snapG.DrawImage(b, new Rectangle(x + snapOff.X, y + snapOff.Y, w, h), 0, 0, w, h, GraphicsUnit.Pixel, ia);
+                    }
+                }
+                return;
+            }
             string have;
             bool fresh;
             lock (boxPng) fresh = !boxVer.TryGetValue(k, out have) || have != v;
@@ -6794,6 +6814,57 @@ namespace TibiaTimers
             first = false;
             sb.Append("{\"k\":\"").Append(k).Append("\",\"v\":\"").Append(Math.Abs(v.GetHashCode())).Append("\",\"x\":").Append(x)
               .Append(",\"y\":").Append(y).Append(",\"w\":").Append(w).Append(",\"h\":").Append(h).Append('}');
+        }
+
+        // ---- TibiaSnap asks for a picture of everything TibiaTimers shows over Tibia right now (only if you switched that on there) ----
+        Graphics snapG;
+        Point snapOff;
+        SnapLink snapLink;
+
+        public static string SnapFile { get { return Path.Combine(Settings.Dir, "snap_overlay.png"); } }
+
+        bool SnapFrame()
+        {
+            Rectangle client = TibiaWindow.ClientArea(tibiaHwnd);
+            if (client.IsEmpty) return false;
+            Rectangle c = OverlayRect();
+            if (c.IsEmpty) c = client;
+            try
+            {
+                using (Bitmap b = new Bitmap(client.Width, client.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
+                {
+                    using (Graphics g = Graphics.FromImage(b))
+                    {
+                        g.Clear(Color.Transparent);
+                        snapG = g;
+                        snapOff = new Point(c.X - client.X - settings.OverlayDX, c.Y - client.Y - settings.OverlayDY);
+                        try { OverlayState(); } finally { snapG = null; }
+                    }
+                    string tmp = SnapFile + ".tmp";
+                    b.Save(tmp, System.Drawing.Imaging.ImageFormat.Png);
+                    if (File.Exists(SnapFile)) File.Delete(SnapFile);
+                    File.Move(tmp, SnapFile);
+                }
+                return true;
+            }
+            catch (Exception ex) { Perf.Note("picture for TibiaSnap failed: " + ex.Message); return false; }
+        }
+
+        // an invisible window TibiaSnap can find by its name and ask
+        class SnapLink : NativeWindow
+        {
+            public Func<bool> Render;
+            public SnapLink()
+            {
+                CreateParams cp = new CreateParams();
+                cp.Caption = "TibiaTimers snap link";
+                CreateHandle(cp);
+            }
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == 0x8000 + 77) { bool ok = false; try { ok = Render != null && Render(); } catch { } m.Result = new IntPtr(ok ? 1 : 0); return; }
+                base.WndProc(ref m);
+            }
         }
 
         // picture of everything TibiaTimers shows on top of Tibia, transparent around it (for the OBS Browser Source)
