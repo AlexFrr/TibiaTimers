@@ -774,7 +774,7 @@ namespace TibiaTimers
                         int dot = title.IndexOf(" \u00B7");
                         string key = pg + "/" + (dot > 0 ? title.Substring(0, dot) : title).Trim();
                         bool open;
-                        if (!app.settings.Folds.TryGetValue(key, out open)) open = index < (sections > 3 ? 1 : 2);   // first ones open
+                        if (!app.settings.Folds.TryGetValue(key, out open)) open = index < 2;   // the first two open
                         index++;
                         FlowLayoutPanel b = new FlowLayoutPanel();
                         b.FlowDirection = FlowDirection.TopDown; b.WrapContents = false; b.AutoSize = true;
@@ -794,6 +794,13 @@ namespace TibiaTimers
                     }
                     if (body != null) body.Controls.Add(c); else f.Controls.Add(c);
                 }
+                // a title with nothing under it (the part below starts with its own titles) isn't shown
+                for (int i = f.Controls.Count - 2; i >= 0; i--)
+                    if (f.Controls[i] is FoldHeader && f.Controls[i + 1] is FlowLayoutPanel && f.Controls[i + 1].Controls.Count == 0)
+                    {
+                        Control h = f.Controls[i], b = f.Controls[i + 1];
+                        f.Controls.Remove(b); f.Controls.Remove(h); b.Dispose(); h.Dispose();
+                    }
             }
 
             // ---------- Home: the important switches and a door to everything ----------

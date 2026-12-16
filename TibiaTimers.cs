@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.1",
+                "Settings: no empty section titles; the first two sections of a page start open." },
             new string[] { "1.29.0",
                 "New, simpler settings window: a Home page with the important switches, the common actions and a tile for everything else.",
                 "Fewer, clearer places: Timers (with behaviour and profiles), Quick timers, Bookings, Pictures & areas, Music - then Look & sound, Hotkeys, Streaming and App & help.",
