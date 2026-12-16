@@ -12,6 +12,9 @@ using System.Windows.Forms;
 
 namespace TibiaTimers
 {
+    // one of TibiaTimers' own windows is in front: the cards / boxes / pictures don't push themselves above it
+    static class OwnFront { public static bool On; }
+
     // ---------------- a text button on an action bar ----------------
     class LabelSlot
     {
@@ -49,14 +52,18 @@ namespace TibiaTimers
         public Bitmap Preview()
         {
             if (W <= 0 || Ink.Length != W * H) return null;
-            Bitmap b = new Bitmap(W, H);
-            for (int y = 0; y < H; y++)
-                for (int x = 0; x < W; x++)
-                {
-                    int v = Convert.ToInt32(Ink[y * W + x].ToString(), 16);
-                    int c = 60 + v * 13;
-                    b.SetPixel(x, y, v == 0 ? Color.FromArgb(48, 48, 52) : Color.FromArgb(Math.Min(255, c), Math.Min(255, c), Math.Min(255, c)));
-                }
+            int[] px = new int[W * H];
+            for (int i = 0; i < px.Length; i++)
+            {
+                char ch = Ink[i];
+                int v = ch <= '9' ? ch - '0' : ch - 'a' + 10;
+                int c = Math.Min(255, 60 + v * 13);
+                px[i] = v == 0 ? Color.FromArgb(48, 48, 52).ToArgb() : Color.FromArgb(c, c, c).ToArgb();
+            }
+            Bitmap b = new Bitmap(W, H, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            System.Drawing.Imaging.BitmapData d = b.LockBits(new Rectangle(0, 0, W, H), System.Drawing.Imaging.ImageLockMode.WriteOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            try { for (int y = 0; y < H; y++) Marshal.Copy(px, y * W, new IntPtr(d.Scan0.ToInt64() + (long)y * d.Stride), W); }
+            finally { b.UnlockBits(d); }
             return b;
         }
     }
@@ -209,6 +216,8 @@ namespace TibiaTimers
             Add("Boss", "Timira the Many-Headed", "Timira the Many-Headed", "TIMIRA", w);
             Add("Boss", "Drume", "Drume", "DRUME", w);
             Add("Boss", "Lion Commander", "Lion Commander", "LION CMD", w);
+            Add("Boss", "Magnolia", "Magnolia", "MAGNOLIA", w);
+            Add("Boss", "Mitmah Vanguard", "Mitmah Vanguard", "MITMAH", w);
         }
 
         public static Known Find(string name)
@@ -220,6 +229,9 @@ namespace TibiaTimers
         // the buttons on your bars when this was built (from your screenshot) - recognized without asking
         public static readonly string[] Seeds =
         {
+            "Mitmah Vanguard|121222222122222222221122122211212020000000000000000000000000000000001000000000000000000000000000000000200000000000000000000000000000000020000000000000000000000000000000001000000000000000000000000000000000200000000000000000000000000000000020000000000000000000000000000000001000000000000000000000000000000000200008200850088658888082008500000010000cb01c9005b000c400cb01c900000020000c82a89003b000c100c82a8900000010000c0c659003b000c100c0c65900000010000c02059003b000c100c0205900000010000c0005901cca00c100c0005900000010000000000000000000000000000000002000000000000000000000000000000000200000000000000000000000000000000020000000000000000000000000000000002000000000006800080007000000000000100000000000cb000c002b00000000000020000000000384800c759b00000000000020000000000b41c00c306b00000000000020000000000c88b30c002b000000000000100000000067003a0c002b000000000000200000000000000000000000000000000020000000000000000000000000000000001000000000000000000000000000000000200000000000000000000000000000000020000000000000000000000000000000001000000000000000000000000000000000200000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000",
+            "Mitmah Vanguard|12122222212222222222112212221121202000000000000000000000000000000000100000000000000000000000000000000020000000000000000000000000000000002000000000000000000000000000000000100000000000000000000000000000000020000000000000000000000000000000002000000000000000000000000000000000100000000000000000000000000000000020082008500c0040000000000000000000100cb01c900001c1000000000000100000200c82a8900c03c4000c69a5a6031a3000100c0c65900c00c0000c00b039038b6000100c0205900c00c0000c00b03939056000100c0005900c00ab000c00b0390c896000100000000000000000000000000000000020000000000000000000000000000000002000000000000000000000000000000000200000000000000000000000000000000020000000000000c000000000000000000010000000000000c000000000000000000020000000000000c69b000000000000000020000000000000c00c000000000000000020000000000000c00c000000000000000010000000000000c00c0000000000000000200000000000000000000000000000000020000000000000000000000000000000001000000000000000000000000000000000200000000000000000000000000000000020000000000000000000000000000000001000000000000000000000000000000000200000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000",
+            "Magnolia|12122222212222222222112212221121202000000000000000000000000000000000100000000000000000000000000000000020000000000000000000000000000000002000000000000000000000000000000000100000000000000000000000000000000020000000000000000000000000000000002000000000000000000000000000000000100000000000000000000000000000000020000000000000000000000000000000001000000000000000000000000000000000200000000000000000000000000000000010000000000000000000000000000000001000000000000000000000000000000000108200850000000000000000000000000010cb01c90001000000000000000010000020c82a890031a30c47b00c69b00c28700020c0c6590038b63900b00c00c03900c00020c020590390561b03b00c00c02a00c00020c0005900c8960798a00c00c008ab000010000000000000010850000000000000002000000000000003410000000000000000200000000000000000000000000000000020000000000000000000000000000000001000000000000000000000000000000000200000000000000000000000000000000020000000000000000000000000000000001000000000000000000000000000000000200000000000000000000000000000000020000000000000000000000000000000001000000000000000000000000000000000200000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000",
             "Venore|1212222221222222222211221222112120200000000000000000000000000000000010000000000000000000000000000000002000000000000000000000000000000000200000000000000000000000000000000010000000000000000000000000000000002000000000000000000000000000000000200000002bb02bb002bb02bb00000000001000000000000000000000000000000000200000000000000000000000000000000010000000000000000000000000000000002000000000000000000000000000000000100000000000000000000000000000000010000000000000000000000000000000001000450026088870840080007a6000000010000c00b20c1000cc00c00c306a00000020000c00c00c7510c5a0c01c000c00000020000585800c3000c0aac02c000c000000200000cb000c0000c00cc00c004b000000200000bc000cccb0c006c001bca0000000100000000000000000000000000000000020000000000000000000000000000000002000000000000000000000000000000000200000000000000000000000000000000010000000000000000000000000000000002000000000000000000000000000000000200000000000000000000000000000000012bb02bb02bb02bb02bb0000000000000020000000000000000000000002000000002000000000000000000000000c019055001000000000000000000000000000000000200000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000",
             "Yalahar|1212222221222222222211221222112120200000000000000000000000000000000010000000000000000000000000000000002000000000000000000000000000000000200000000000000000000000000000000010000000000000000000000000000000002000000000000000000000000000000000200000002bb02bb002bb02bb00000000001000000000000000000000000000000000200000000000000000000000000000000010000000000000000000000000000000002000000000000000000000000000000000100000000000000000000000000000000010000000000000000000000000000000001000000360072000000c0000000000000010000000c01b0001000c00010000000000200000003bb00031a30c0031a300000000200000000a900038b60c0038b6000000002000000007600390560c0390560000000020000000076000c8960c00c8960000000010000000000000000000000000000000002000000000000000000000000000000000200000000000000000000000000000000020000000000000000000000000000000001000000000000000000000000000000000200000000000000000000000000000000020000000000000000000000000000000001002bb02bb02bb02bb0000000000000000200000000000000000000002000000000020000000000000000000000c01905500001000000000000000000000000000000000200000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000",
             "Thais|1212222221222222222211221222112120200000000000000000000000000000000010000000000000000000000000000000002000000000000000000000000000000000200000000000000000000000000000000010000000000000000000000000000000002000000000000000000000000000000000200000002bb02bb002bb02bb000000000010000000000000000000000000000000002000000000000000000000000000000000100000000000000000000000000000000020000000000000000000000000000000001000000000000000000000000000000000100000000000000000000000000000000010588880800070006800008860299600001000c400c002b000cb00005b00c00200002000c100c759b0038480003b00c82000002000c100c306b00b41c0003b0006bc00002000c100c002b00c88b3003b00000c00002000c100c002b067003a01cca0bcc4000010000000000000000000000000000000002000000000000000000000000000000000200000000000000000000000000000000020000000000000000000000000000000001000000000000000000000000000000000200000000000000000000000000000000020000000000000000000000000000000001002bb02bb02bb02bb0000000000000000200000000000000000000002000000000020000000000000000000000c01905500001000000000000000000000000000000000200000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000000000",
@@ -439,7 +451,7 @@ namespace TibiaTimers
             bool fresh = !Visible;
             if (fresh) { Bounds = r; Show(); }
             if (Bounds != r) { Bounds = r; Invalidate(); }
-            if (fresh || (DateTime.UtcNow - topAt).TotalMilliseconds > 1000)
+            if (fresh || ((DateTime.UtcNow - topAt).TotalMilliseconds > 1000 && !OwnFront.On))
             {
                 topAt = DateTime.UtcNow;
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
@@ -563,6 +575,85 @@ namespace TibiaTimers
         }
     }
 
+    // ---------------- where a picture comes from: link, TibiaWiki name, file or the clipboard ----------------
+    class PictureAsk : Form
+    {
+        readonly TextBox box = new TextBox();
+        public string Result;
+
+        public static string Ask(IWin32Window owner, string title, string current, Func<string, string> keepFile)
+        {
+            using (PictureAsk f = new PictureAsk(title, current, keepFile))
+                return f.ShowDialog(owner) == DialogResult.OK ? f.Result : null;
+        }
+
+        PictureAsk(string title, string current, Func<string, string> keepFile)
+        {
+            Text = "TibiaTimers - " + title;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false; MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterParent;
+            Font = new Font("Segoe UI", 9.5f);
+            AutoScaleMode = AutoScaleMode.Dpi;
+            ClientSize = new Size(560, 170);
+            AllowDrop = true;
+            Label l = new Label();
+            l.Text = "Paste a link to a picture (TibiaWiki, imgur, ...), type a TibiaWiki name (e.g. \"Draken Warmaster\"),\nor drop a picture file here. Links are downloaded and kept, so it stays even if the page changes.";
+            l.SetBounds(12, 10, 540, 40);
+            box.SetBounds(12, 56, 536, 26);
+            box.Text = current ?? "";
+            try
+            {
+                string clip = Clipboard.ContainsText() ? Clipboard.GetText().Trim() : "";
+                if (clip.StartsWith("http://") || clip.StartsWith("https://")) box.Text = clip;   // just copied a link
+            }
+            catch { }
+            Button browse = new Button(); browse.Text = "File..."; browse.SetBounds(12, 96, 90, 30);
+            browse.Click += (s, e) =>
+            {
+                using (OpenFileDialog dlg = new OpenFileDialog())
+                {
+                    dlg.Filter = "Pictures|*.png;*.gif;*.jpg;*.jpeg;*.bmp";
+                    if (dlg.ShowDialog(this) == DialogResult.OK) { Result = keepFile(dlg.FileName); DialogResult = DialogResult.OK; }
+                }
+            };
+            Button paste = new Button(); paste.Text = "Paste picture"; paste.SetBounds(108, 96, 120, 30);
+            paste.Click += (s, e) =>
+            {
+                try
+                {
+                    if (Clipboard.ContainsImage())
+                    {
+                        using (Image im = Clipboard.GetImage())
+                        {
+                            string dir = Path.Combine(IconStore.Folder, "pictures");
+                            Directory.CreateDirectory(dir);
+                            string file = Path.Combine(dir, "pasted_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png");
+                            im.Save(file, System.Drawing.Imaging.ImageFormat.Png);
+                            Result = file; DialogResult = DialogResult.OK; return;
+                        }
+                    }
+                    if (Clipboard.ContainsText()) { box.Text = Clipboard.GetText().Trim(); return; }
+                }
+                catch { }
+                MessageBox.Show(this, "There's no picture or link on the clipboard.", "TibiaTimers");
+            };
+            Button ok = new Button(); ok.Text = "OK"; ok.SetBounds(372, 132, 85, 30);
+            ok.Click += (s, e) => { Result = box.Text.Trim(); DialogResult = Result.Length > 0 ? DialogResult.OK : DialogResult.Cancel; };
+            Button cancel = new Button(); cancel.Text = "Cancel"; cancel.SetBounds(463, 132, 85, 30); cancel.DialogResult = DialogResult.Cancel;
+            AcceptButton = ok; CancelButton = cancel;
+            DragEnter += (s, e) => { e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Text) ? DragDropEffects.Copy : DragDropEffects.None; };
+            DragDrop += (s, e) =>
+            {
+                string[] files = e.Data.GetData(DataFormats.FileDrop) as string[];
+                if (files != null && files.Length > 0) { Result = keepFile(files[0]); DialogResult = DialogResult.OK; return; }
+                string t = e.Data.GetData(DataFormats.Text) as string;
+                if (t != null) box.Text = t.Trim();
+            };
+            Controls.AddRange(new Control[] { l, box, browse, paste, ok, cancel });
+        }
+    }
+
     // ======================================================================
     partial class App
     {
@@ -605,6 +696,7 @@ namespace TibiaTimers
                 {
                     if (source.StartsWith("http://") || source.StartsWith("https://"))
                     {
+                        System.Net.ServicePointManager.SecurityProtocol = (System.Net.SecurityProtocolType)3072;   // TLS 1.2
                         string file = DownloadPicture(source);
                         result = file;
                         if (file != null)
@@ -810,6 +902,7 @@ namespace TibiaTimers
             }
             catch (Exception ex) { return "Couldn't open " + Path.GetFileName(path) + ": " + ex.Message; }
             List<LabelSlot> found = new List<LabelSlot>();
+            System.Diagnostics.Stopwatch fw = System.Diagnostics.Stopwatch.StartNew();
             using (shot)
             {
                 Pix p = Pix.From(shot);
@@ -831,6 +924,7 @@ namespace TibiaTimers
                 foreach (LabelSlot o in old)
                     if (o.Name.Length > 0 && !found.Exists(f => LabelFinder.Diff(f.Ink, o.Ink) < 0.10)) { o.On = false; o.RefW = -1; found.Add(o); }
             }
+            Perf.Note("finding text buttons on " + Path.GetFileName(path) + " took " + fw.ElapsedMilliseconds + " ms");
             found.Sort((a, b) => a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.X.CompareTo(b.X));
             Pictures.Slots = found.FindAll(s => s.RefW > 0);
             Pictures.Slots.AddRange(found.FindAll(s => s.RefW <= 0));

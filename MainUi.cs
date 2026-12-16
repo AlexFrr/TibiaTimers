@@ -1308,26 +1308,42 @@ namespace TibiaTimers
                 return l;
             }
 
+            bool finding;
+            void FindInBackground(string path)
+            {
+                if (finding) return;
+                finding = true;
+                Cursor = Cursors.WaitCursor;
+                System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    string m;
+                    try { m = app.FindLabels(path); } catch (Exception ex) { m = "Something went wrong: " + ex.Message; }
+                    try { BeginInvoke((Action)(() => { finding = false; Cursor = Cursors.Default; MessageBox.Show(this, m, "TibiaTimers"); RefreshPage(); })); } catch { }
+                });
+            }
+
             // a picture from a file (copied to TibiaTimers' folder), a link or a TibiaWiki name
             string AskPicture(string title, string current)
             {
-                using (OpenFileDialog dlg = new OpenFileDialog())
-                {
-                    dlg.Title = title + " - pick a picture (Cancel: type a link or a TibiaWiki name instead)";
-                    dlg.Filter = "Pictures|*.png;*.gif;*.jpg;*.jpeg;*.bmp;*.webp";
-                    if (dlg.ShowDialog(this) == DialogResult.OK) return app.KeepFile(dlg.FileName);
-                }
-                string n = InputForm.Ask(title, "A link to a picture (imgur & co work too) or a name from TibiaWiki (creature, item, spell, NPC), e.g. \"Swamp Troll\".", current ?? "");
-                return n == null ? null : n.Trim();
+                string cur = current ?? "";
+                if (cur.Length > 3 && System.IO.Path.IsPathRooted(cur)) cur = "";   // don't show our own file path
+                return PictureAsk.Ask(this, title, cur, app.KeepFile);
             }
 
             void BuildPictures(FlowLayoutPanel f)
+            {
+                System.Diagnostics.Stopwatch bw = System.Diagnostics.Stopwatch.StartNew();
+                try { BuildPictures2(f); }
+                finally { if (bw.ElapsedMilliseconds > 300) Perf.Note("Pictures page built in " + bw.ElapsedMilliseconds + " ms"); }
+            }
+
+            void BuildPictures2(FlowLayoutPanel f)
             {
                 PictureData d = app.Pictures;
                 f.Controls.Add(Note("Pictures on top of Tibia. Like the timers, they only show while you're logged in and Tibia is in front, and clicks go through them."));
                 FlowLayoutPanel top = Row();
                 FlatBtn findTop = new FlatBtn("Find text buttons (newest screenshot)", true);
-                findTop.Click += (s, e) => { Cursor = Cursors.WaitCursor; string m; try { m = app.FindLabels(null); } finally { Cursor = Cursors.Default; } MessageBox.Show(this, m, "TibiaTimers"); RefreshPage(); };
+                findTop.Click += (s, e) => FindInBackground(null);
                 FlatBtn addTop = new FlatBtn("\u2795  Add a picture...", false);
                 top.Controls.Add(findTop); top.Controls.Add(addTop);
                 f.Controls.Add(top);
@@ -1419,7 +1435,7 @@ namespace TibiaTimers
 
                 FlowLayoutPanel fr = Row();
                 FlatBtn find = new FlatBtn("Find text buttons (newest screenshot)", true);
-                find.Click += (s, e) => { Cursor = Cursors.WaitCursor; string m; try { m = app.FindLabels(null); } finally { Cursor = Cursors.Default; } MessageBox.Show(this, m, "TibiaTimers"); RefreshPage(); };
+                find.Click += (s, e) => FindInBackground(null);
                 FlatBtn pick = new FlatBtn("Pick a screenshot...", false);
                 pick.Click += (s, e) =>
                 {
@@ -1429,8 +1445,7 @@ namespace TibiaTimers
                         dlg.Filter = "Images|*.png;*.jpg;*.jpeg;*.bmp";
                         if (System.IO.Directory.Exists(app.settings.Folder)) dlg.InitialDirectory = app.settings.Folder;
                         if (dlg.ShowDialog(this) != DialogResult.OK) return;
-                        Cursor = Cursors.WaitCursor; string m; try { m = app.FindLabels(dlg.FileName); } finally { Cursor = Cursors.Default; }
-                        MessageBox.Show(this, m, "TibiaTimers"); RefreshPage();
+                        FindInBackground(dlg.FileName);
                     }
                 };
                 fr.Controls.Add(find); fr.Controls.Add(pick);
@@ -1440,6 +1455,8 @@ namespace TibiaTimers
                 foreach (LabelNames.Known k in LabelNames.All) names.Add(k.Name);
                 foreach (LabelSlot ls in d.Slots) if (ls.Name.Length > 0 && !names.Contains(ls.Name)) names.Add(ls.Name);
                 names.Sort(StringComparer.OrdinalIgnoreCase);
+                AutoCompleteStringCollection nameSource = new AutoCompleteStringCollection();
+                nameSource.AddRange(names.ToArray());
 
                 // one row per name (several buttons with the same text = one row), then the unnamed ones
                 List<string> shown = new List<string>();
@@ -1473,9 +1490,11 @@ namespace TibiaTimers
                         on.CheckedChanged += (s, e) => { foreach (LabelSlot o in same) o.On = on.Checked; d.Save(); };
                         r.Controls.Add(on);
                         ComboBox nm = new ComboBox(); nm.Width = 190; nm.Margin = new Padding(0, 8, 8, 0);
-                        nm.Items.AddRange(names.ToArray());
                         nm.Text = ls.Name;
-                        nm.AutoCompleteMode = AutoCompleteMode.SuggestAppend; nm.AutoCompleteSource = AutoCompleteSource.ListItems;
+                        nm.DropDown += (s, e) => { if (nm.Items.Count == 0) { string t = nm.Text; nm.Items.AddRange(names.ToArray()); nm.Text = t; } };   // filled when opened (quicker page)
+                        nm.AutoCompleteMode = AutoCompleteMode.SuggestAppend; nm.AutoCompleteSource = AutoCompleteSource.CustomSource;
+                        nm.AutoCompleteCustomSource = nameSource;
+                        nm.MouseWheel += (s, e) => { HandledMouseEventArgs he = e as HandledMouseEventArgs; if (he != null && !nm.DroppedDown) he.Handled = true; };   // scrolling the page doesn't change it
                         Action apply = () =>
                         {
                             string n = nm.Text.Trim();

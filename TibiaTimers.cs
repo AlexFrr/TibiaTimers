@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.24.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.24.5.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,10 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.24.5",
+                "Pictures: paste a link straight from TibiaWiki (or any picture link) - it's downloaded and kept. Also: paste a copied picture, drop a file, or type a TibiaWiki name.",
+                "Magnolia and Mitmah Vanguard buttons are recognized.",
+                "Pictures page and finding text buttons are quicker; the list no longer changes when you scroll over it with the mouse wheel." },
             new string[] { "1.24.4",
                 "Pictures on text buttons: switch the text under the picture on / off per name, and type your own text (e.g. KAZ instead of KAZORDOON).",
                 "Long texts get smaller so they fit the button." },
@@ -5924,6 +5928,7 @@ namespace TibiaTimers
                 uint pid; GetWindowPidApp(fg, out pid);
                 own = pid == ownPid && (GetWindowLongApp(fg, -20) & 0x08000000) == 0;   // not one of the overlays (they never take the focus)
             }
+            OwnFront.On = own;
             if (!own || ownRaised.Count == 0 || ownRaised[ownRaised.Count - 1] != fg)
             {
                 foreach (IntPtr h in ownRaised) SetWindowPosApp(h, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);   // not topmost any more
