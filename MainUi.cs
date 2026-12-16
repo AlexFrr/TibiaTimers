@@ -1375,6 +1375,19 @@ namespace TibiaTimers
                 f.Controls.Add(bsize);
                 f.Controls.Add(Note("Size: hold Alt and drag the cards (down = bigger, up = smaller). Move: hold Ctrl and drag."));
 
+                f.Controls.Add(Section("Spawn cards (" + Hotkey.Text(st.SpawnKeys) + ")"));
+                f.Controls.Add(Note("Find any spawn's bookings with " + Hotkey.Text(st.SpawnKeys) + " and put them on screen; " + Hotkey.Text(st.SpawnToggleKeys) + " hides / shows those cards (keys: Hotkeys page)."));
+                FlatBtn findSp = new FlatBtn("Find a spawn's bookings", false);
+                findSp.Click += (s, e) => app.OpenSpawnSearch();
+                f.Controls.Add(findSp);
+                int scur = st.SpawnOpacity > 0 ? st.SpawnOpacity : (st.QuickOpacity > 0 ? st.QuickOpacity : st.BoxOpacity);
+                Label sol = new Label(); sol.AutoSize = true; sol.ForeColor = Theme.Text; sol.Font = Theme.F(10f); sol.Margin = new Padding(0, 0, 0, 2);
+                sol.Text = "Spawn cards are " + scur + "% visible" + (st.SpawnOpacity > 0 ? "" : "  (same as the quick timers)");
+                f.Controls.Add(sol);
+                Slider ssl = new Slider(10, 100, scur);
+                ssl.ValueChanged += (s, e) => { st.SpawnOpacity = ssl.Value; sol.Text = "Spawn cards are " + ssl.Value + "% visible"; app.settings.Save(); };
+                f.Controls.Add(ssl);
+
                 f.Controls.Add(Section("Always show the bookings of"));
                 f.Controls.Add(Note("These characters' bookings show up whoever you're logged in with - e.g. Toza's while you play Dezinon. Separate names with commas."));
                 FlowLayoutPanel ar = Row();

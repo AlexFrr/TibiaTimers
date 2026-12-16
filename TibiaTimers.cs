@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.23.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.23.4.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.23.4",
+                "Spawn cards get their own see-through setting (Bookings page)." },
             new string[] { "1.23.3",
                 "Quick timers, raid boxes, stopwatches and spawn cards stay through updates and restarts (where you put them).",
                 "Bookings of a spawn: \"Book on TibiaLoot\" opens that spawn's page in your browser." },
@@ -810,6 +812,7 @@ namespace TibiaTimers
         public int QuickX = 300, QuickY = 120;    // where the last one was put (new ones go there)
         public float QuickScale = 1f;
         public int QuickOpacity = 0;
+        public int SpawnOpacity = 0;              // spawn cards (Ctrl + Alt + B), 0 = like the quick timers
         public bool QuickPics = true, QuickCity = true, QuickNext = true, QuickEnd = true, QuickMsg = false, QuickClock = false, QuickSavePics = true;
         public int QuickMaxPics = 3, QuickKeep = 60;
         public int QuickWinX = int.MinValue, QuickWinY = int.MinValue;   // where the Ctrl + Alt + R window was   // pictures per box; seconds a finished timer stays
@@ -1037,6 +1040,7 @@ namespace TibiaTimers
                         else if (key == "QuickX") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickX = n; }
                         else if (key == "QuickY") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickY = n; }
                         else if (key == "QuickScale") { float f; if (float.TryParse(val.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)) s.QuickScale = Math.Max(0.6f, Math.Min(2.5f, f)); }
+                        else if (key == "SpawnOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnOpacity = n <= 0 ? 0 : Math.Max(10, Math.Min(100, n)); }
                         else if (key == "QuickOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickOpacity = n <= 0 ? 0 : Math.Max(10, Math.Min(100, n)); }
                         else if (key == "QuickPics") s.QuickPics = val.Trim() == "1";
                         else if (key == "QuickCity") s.QuickCity = val.Trim() == "1";
@@ -1183,6 +1187,7 @@ namespace TibiaTimers
                 lines.Add("QuickY=" + QuickY);
                 lines.Add("QuickScale=" + QuickScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 lines.Add("QuickOpacity=" + QuickOpacity);
+                lines.Add("SpawnOpacity=" + SpawnOpacity);
                 lines.Add("QuickPics=" + (QuickPics ? "1" : "0"));
                 lines.Add("QuickCity=" + (QuickCity ? "1" : "0"));
                 lines.Add("QuickNext=" + (QuickNext ? "1" : "0"));
@@ -6081,7 +6086,7 @@ namespace TibiaTimers
                 b.ShowPics = settings.QuickPics; b.MaxPics = settings.QuickMaxPics;
                 b.ShowCity = settings.QuickCity; b.ShowNext = settings.QuickNext; b.ShowEnd = settings.QuickEnd; b.ShowMsg = settings.QuickMsg; b.ShowClock = settings.QuickClock;
                 if (!b.Busy) b.SetClickThrough(!grab);
-                b.ApplyOpacity(settings.QuickOpacity > 0 ? settings.QuickOpacity : Look.Opacity);
+                b.ApplyOpacity(QuickOpacityOf(b));
                 Point rel;
                 if (!quickPos.TryGetValue(b, out rel)) rel = new Point(settings.QuickX, settings.QuickY);
                 string qa;
@@ -6153,6 +6158,12 @@ namespace TibiaTimers
                 }
             }
             catch { }
+        }
+
+        int QuickOpacityOf(QuickBox b)
+        {
+            if (b.Item.Kind == "spawn" && settings.SpawnOpacity > 0) return settings.SpawnOpacity;
+            return settings.QuickOpacity > 0 ? settings.QuickOpacity : Look.Opacity;
         }
 
         public void StopAllQuick() { foreach (QuickBox b in quickBoxes.ToArray()) CloseQuick(b); }
@@ -6280,7 +6291,7 @@ namespace TibiaTimers
             {
                 if (qb.IsDisposed || !qb.Visible) continue;
                 QuickBox q = qb;
-                int qop = Math.Max(10, Math.Min(100, settings.QuickOpacity > 0 ? settings.QuickOpacity : Look.Opacity));
+                int qop = Math.Max(10, Math.Min(100, QuickOpacityOf(q)));
                 AddBox(sb, ref first, alive, "quick" + q.GetHashCode(), q.Version + "_" + q.Width + "x" + q.Height + "_" + qop, q.Left - c.X + dx, q.Top - c.Y + dy, q.Width, q.Height, g => q.PaintTo(g), qop);
             }
             if (musicWin != null && !musicWin.IsDisposed && musicWin.Visible)
