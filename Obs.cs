@@ -489,6 +489,8 @@ using System.Windows.Forms;
     // the LIVE / REC badge on top of Tibia
     public class StatusBadge : Form
     {
+        public static bool HoldTop;   // one of our own windows is in front: don't push above it
+
         public bool Live, Rec, RecPaused;
         public string LiveTime = "", RecTime = "";
         public Action<Point> Dropped;   // new top-left, screen coordinates
@@ -608,7 +610,7 @@ using System.Windows.Forms;
             bool fresh = !Visible;
             if (fresh) Show();
             if (Location != p) Location = p;
-            if (fresh || ((DateTime.UtcNow - topAt).TotalMilliseconds > 1000 && !MusicWindow.HoldTop))
+            if (fresh || ((DateTime.UtcNow - topAt).TotalMilliseconds > 1000 && !HoldTop))
             {
                 topAt = DateTime.UtcNow;
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // keep on top, no move/size/activate
