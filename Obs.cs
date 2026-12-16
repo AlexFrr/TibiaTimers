@@ -608,7 +608,7 @@ using System.Windows.Forms;
             bool fresh = !Visible;
             if (fresh) Show();
             if (Location != p) Location = p;
-            if (fresh || ((DateTime.UtcNow - topAt).TotalMilliseconds > 1000 && !OwnFront.On))
+            if (fresh || ((DateTime.UtcNow - topAt).TotalMilliseconds > 1000 && !TibiaTimers.OwnFront.On))
             {
                 topAt = DateTime.UtcNow;
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010); // keep on top, no move/size/activate
