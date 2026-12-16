@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.25.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.25.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.25.2",
+                "Pictures: when a website refuses a download, TibiaTimers says so and how to get the picture in anyway (Copy image + Paste picture)." },
             new string[] { "1.25.1",
                 "Magnolia buttons show The Moonsnow Magnolia." },
             new string[] { "1.25.0",

@@ -605,12 +605,12 @@ namespace TibiaTimers
             StartPosition = FormStartPosition.CenterParent;
             Font = new Font("Segoe UI", 9.5f);
             AutoScaleMode = AutoScaleMode.Dpi;
-            ClientSize = new Size(560, 170);
+            ClientSize = new Size(620, 170);
             AllowDrop = true;
             Label l = new Label();
-            l.Text = "Paste a link to a picture (TibiaWiki, imgur, ...), type a TibiaWiki name (e.g. \"Draken Warmaster\"),\nor drop a picture file here. Links are downloaded and kept, so it stays even if the page changes.";
-            l.SetBounds(12, 10, 540, 40);
-            box.SetBounds(12, 56, 536, 26);
+            l.Text = "Paste a link to a picture (GIF, PNG, JPG - TibiaWiki, imgur, ...), type a TibiaWiki name (e.g. \"Draken Warmaster\"), or drop a file.\nOr in your browser: right-click the picture, \"Copy image\", then \"Paste picture\". Everything is kept in TibiaTimers' folder.";
+            l.SetBounds(12, 10, 600, 40);
+            box.SetBounds(12, 56, 596, 26);
             box.Text = current ?? "";
             try
             {
@@ -648,9 +648,9 @@ namespace TibiaTimers
                 catch { }
                 MessageBox.Show(this, "There's no picture or link on the clipboard.", "TibiaTimers");
             };
-            Button ok = new Button(); ok.Text = "OK"; ok.SetBounds(372, 132, 85, 30);
+            Button ok = new Button(); ok.Text = "OK"; ok.SetBounds(432, 132, 85, 30);
             ok.Click += (s, e) => { Result = box.Text.Trim(); DialogResult = Result.Length > 0 ? DialogResult.OK : DialogResult.Cancel; };
-            Button cancel = new Button(); cancel.Text = "Cancel"; cancel.SetBounds(463, 132, 85, 30); cancel.DialogResult = DialogResult.Cancel;
+            Button cancel = new Button(); cancel.Text = "Cancel"; cancel.SetBounds(523, 132, 85, 30); cancel.DialogResult = DialogResult.Cancel;
             AcceptButton = ok; CancelButton = cancel;
             DragEnter += (s, e) => { e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.Text) ? DragDropEffects.Copy : DragDropEffects.None; };
             DragDrop += (s, e) =>

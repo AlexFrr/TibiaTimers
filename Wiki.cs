@@ -41,8 +41,8 @@ namespace TibiaTimers
                 psi.CreateNoWindow = true;
                 using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi))
                 {
-                    if (!p.WaitForExit(30000)) { try { p.Kill(); } catch { } return null; }
-                    if (p.ExitCode != 0) return null;
+                    if (!p.WaitForExit(30000)) { try { p.Kill(); } catch { } Log("curl timed out: " + url); return null; }
+                    if (p.ExitCode != 0) { Log("curl refused too (exit " + p.ExitCode + (p.ExitCode == 22 ? ", e.g. 403" : "") + "): " + url); return null; }
                 }
                 byte[] b = File.ReadAllBytes(tmp);
                 return b.Length > 0 ? b : null;

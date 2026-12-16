@@ -1373,7 +1373,7 @@ namespace TibiaTimers
                     string src = AskPicture("Add a picture", "");
                     if (string.IsNullOrEmpty(src)) return;
                     if (src.StartsWith("http://") || src.StartsWith("https://"))
-                        app.FetchPicture(src, file => { if (file == null) { MessageBox.Show(this, "Couldn't get a picture from that link.", "TibiaTimers"); return; } app.AddPicture(file); RefreshPage(); });
+                        app.FetchPicture(src, file => { if (file == null) { MessageBox.Show(this, "Couldn't download that picture - the website refused it.\n\nWorks every time: right-click the picture in your browser, \"Copy image\", then \"Change...\" / \"Add a picture\" here and press \"Paste picture\".", "TibiaTimers"); return; } app.AddPicture(file); RefreshPage(); });
                     else { app.AddPicture(src); RefreshPage(); }
                 };
                 ar.Controls.Add(add);
@@ -1633,7 +1633,7 @@ namespace TibiaTimers
                         string src = AskPicture("Picture for " + nme, app.PictureFor(nme));
                         if (string.IsNullOrEmpty(src)) return;
                         if (src.StartsWith("http://") || src.StartsWith("https://"))
-                            app.FetchPicture(src, file => { if (file != null) { d.Chosen[nme] = file; d.Save(); RefreshPage(); } else MessageBox.Show(this, "Couldn't get a picture from that link.", "TibiaTimers"); });
+                            app.FetchPicture(src, file => { if (file != null) { d.Chosen[nme] = file; d.Save(); RefreshPage(); } else MessageBox.Show(this, "Couldn't download that picture - the website refused it.\n\nWorks every time: right-click the picture in your browser, \"Copy image\", then \"Change...\" / \"Add a picture\" here and press \"Paste picture\".", "TibiaTimers"); });
                         else { d.Chosen[nme] = src; d.Save(); if (app.PictureBitmap(src) == null) app.FetchPicture(src, x => RefreshPage()); app.RefreshPictures(); RefreshPage(); }
                     }
                     else if (e.ColumnIndex == 5 && d.Chosen.ContainsKey(nme)) { d.Chosen.Remove(nme); d.Save(); app.RefreshPictures(); RefreshPage(); }
