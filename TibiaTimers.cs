@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.24.9.0")]
+[assembly: System.Reflection.AssemblyVersion("1.25.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,10 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.25.0",
+                "Element buttons get TibiaWiki's element pictures instead of runes: the fireball for Fire, the ice burst, energy spark, death skull, green earth effect, holy effect, and the life / mana drain icons.",
+                "Animated pictures show their fullest moment instead of the first (often empty) frame.",
+                "TibiaWiki pictures that wouldn't download on your PC (refused by the wiki's server) now come through - typing \"Draken Warmaster\" or pasting a wiki picture link works." },
             new string[] { "1.24.9",
                 "Pictures page: the text buttons are in one table now - opens and scrolls without lag, and the text field is wide enough." },
             new string[] { "1.24.8",
@@ -5567,7 +5571,7 @@ namespace TibiaTimers
                 if (name.StartsWith("http://") || name.StartsWith("https://")) return null;   // still downloading
                 if (IsPictureFile(name))
                 {
-                    try { using (FileStream fs = new FileStream(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (Image im = Image.FromStream(fs)) b = new Bitmap(im); }
+                    try { using (FileStream fs = new FileStream(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (Image im = Image.FromStream(fs)) b = Wiki.Fullest(im); }
                     catch { b = null; }
                     creaturePics[name] = b;
                     return b;
@@ -6152,6 +6156,28 @@ namespace TibiaTimers
         // a link: the picture itself, or a page (imgur & co) whose preview picture (og:image) is used
         static string DownloadPicture(string url)
         {
+            try { return DownloadPicture0(url); }
+            catch
+            {
+                // refused (403 on some PCs): Windows' own curl
+                byte[] data = Wiki.CurlBytes(url);
+                if (data == null || data.Length < 8) throw;
+                string ext = data[0] == 'G' && data[1] == 'I' && data[2] == 'F' ? ".gif" : data[0] == 0x89 && data[1] == 'P' ? ".png" :
+                             data[0] == 0xFF && data[1] == 0xD8 ? ".jpg" : data[0] == 'B' && data[1] == 'M' ? ".bmp" : null;
+                if (ext == null) throw;
+                using (MemoryStream check = new MemoryStream(data)) using (Image im = Image.FromStream(check)) { }   // really a picture?
+                string dir = Path.Combine(IconStore.Folder, "quick");
+                Directory.CreateDirectory(dir);
+                string f = Path.Combine(dir, "link_" + ((uint)url.GetHashCode()).ToString("x8") + ext);
+                File.WriteAllBytes(f, data);
+                return f;
+            }
+        }
+
+        static string DownloadPicture0(string url)
+        {
+            if (url.Contains("nocookie.net") && !url.Contains("format=original"))
+                url += (url.Contains("?") ? "&" : "?") + "format=original";   // the wiki's server sends WebP otherwise
             for (int hop = 0; hop < 2; hop++)
             {
                 System.Net.HttpWebRequest rq = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);

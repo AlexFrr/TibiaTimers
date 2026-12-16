@@ -201,16 +201,16 @@ namespace TibiaTimers
             Add("City", "Venore", "Swamp Troll", "VENORE", w);
             Add("City", "Yalahar", "Yalahari (NPC)", "YALAHAR", w);
             Add("City", "Zao", "Draken Elite", "ZAO", w);
-            // elements: Tibia's runes of that element
-            Add("Element", "Fire", "Great Fireball Rune", "FIRE", Color.FromArgb(255, 120, 40));
-            Add("Element", "Ice", "Avalanche Rune", "ICE", Color.FromArgb(120, 200, 255));
-            Add("Element", "Earth", "Stone Shower Rune", "EARTH", Color.FromArgb(110, 210, 90));
-            Add("Element", "Energy", "Thunderstorm Rune", "ENERGY", Color.FromArgb(200, 120, 255));
-            Add("Element", "Holy", "Holy Missile Rune", "HOLY", Color.FromArgb(255, 230, 110));
-            Add("Element", "Death", "Sudden Death Rune", "DEATH", Color.FromArgb(200, 200, 200));
-            Add("Element", "Physical", "Exercise Sword", "PHYSICAL", Color.FromArgb(220, 220, 220));
-            Add("Element", "Life Drain", "Ultimate Health Potion", "LIFE DRAIN", Color.FromArgb(255, 90, 90));
-            Add("Element", "Mana Drain", "Ultimate Mana Potion", "MANA DRAIN", Color.FromArgb(90, 140, 255));
+            // elements: TibiaWiki's pictures of that element
+            Add("Element", "Fire", "Fire", "FIRE", Color.FromArgb(255, 120, 40));
+            Add("Element", "Ice", "Ice Explosion Effect", "ICE", Color.FromArgb(120, 200, 255));
+            Add("Element", "Earth", "Poison Effect 3", "EARTH", Color.FromArgb(110, 210, 90));
+            Add("Element", "Energy", "Energy Effect", "ENERGY", Color.FromArgb(200, 120, 255));
+            Add("Element", "Holy", "Holy Effect", "HOLY", Color.FromArgb(255, 230, 110));
+            Add("Element", "Death", "Death Effect", "DEATH", Color.FromArgb(200, 200, 200));
+            Add("Element", "Physical", "Blood Effect", "PHYSICAL", Color.FromArgb(220, 220, 220));
+            Add("Element", "Life Drain", "Life Drain Icon", "LIFE DRAIN", Color.FromArgb(255, 90, 90));
+            Add("Element", "Mana Drain", "Mana Drain Icon", "MANA DRAIN", Color.FromArgb(90, 140, 255));
             // bosses you had on your bars
             Add("Boss", "Grand Master Oberon", "Grand Master Oberon", "OBERON", w);
             Add("Boss", "Timira the Many-Headed", "Timira the Many-Headed", "TIMIRA", w);

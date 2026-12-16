@@ -25,6 +25,32 @@ namespace TibiaTimers
         const string Api = "https://tibia.fandom.com/api.php?action=parse&prop=wikitext&format=json&redirects=1&page=";
         const string FilePath = "https://tibia.fandom.com/wiki/Special:FilePath/";
 
+        // Windows' own curl.exe (it gets through where .NET is refused with 403)
+        public static byte[] CurlBytes(string url)
+        {
+            string tmp = null;
+            try
+            {
+                string curl = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "curl.exe");
+                if (!File.Exists(curl)) return null;
+                tmp = Path.GetTempFileName();
+                System.Diagnostics.ProcessStartInfo psi = new System.Diagnostics.ProcessStartInfo(curl,
+                    "-sSL --max-time 25 --fail -A \"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36\" " +
+                    "-H \"Accept: image/gif,image/png,image/*;q=0.8,*/*;q=0.5\" -o \"" + tmp + "\" \"" + url.Replace("\"", "%22") + "\"");
+                psi.UseShellExecute = false;
+                psi.CreateNoWindow = true;
+                using (System.Diagnostics.Process p = System.Diagnostics.Process.Start(psi))
+                {
+                    if (!p.WaitForExit(30000)) { try { p.Kill(); } catch { } return null; }
+                    if (p.ExitCode != 0) return null;
+                }
+                byte[] b = File.ReadAllBytes(tmp);
+                return b.Length > 0 ? b : null;
+            }
+            catch { return null; }
+            finally { try { if (tmp != null) File.Delete(tmp); } catch { } }
+        }
+
         static WebClient Client()
         {
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
@@ -53,6 +79,34 @@ namespace TibiaTimers
         }
 
         // TibiaWiki pictures that are built into TibiaTimers.exe (downloaded when the exe is built)
+        // an animated GIF's fullest frame (effects often start with an empty frame); other pictures as they are
+        public static Bitmap Fullest(Image im)
+        {
+            int frames = 1;
+            try { frames = im.GetFrameCount(System.Drawing.Imaging.FrameDimension.Time); } catch { }
+            Bitmap best = null; int bestCount = -1;
+            for (int f = 0; f < Math.Max(1, Math.Min(frames, 60)); f++)
+            {
+                if (frames > 1) try { im.SelectActiveFrame(System.Drawing.Imaging.FrameDimension.Time, f); } catch { break; }
+                Bitmap b = new Bitmap(im.Width, im.Height, PixelFormat.Format32bppArgb);
+                using (Graphics g = Graphics.FromImage(b)) g.DrawImage(im, 0, 0, im.Width, im.Height);
+                if (frames <= 1) return b;
+                int n = 0;
+                BitmapData d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                try
+                {
+                    int[] px = new int[b.Width * b.Height];
+                    System.Runtime.InteropServices.Marshal.Copy(d.Scan0, px, 0, px.Length);
+                    foreach (int v in px) if (((v >> 24) & 0xff) > 40) n++;
+                }
+                finally { b.UnlockBits(d); }
+                if (n > bestCount) { if (best != null) best.Dispose(); best = b; bestCount = n; }
+                else b.Dispose();
+            }
+            if (frames > 1) try { im.SelectActiveFrame(System.Drawing.Imaging.FrameDimension.Time, 0); } catch { }
+            return best;
+        }
+
         public static Bitmap BuiltIn(string name)
         {
             try
@@ -63,9 +117,7 @@ namespace TibiaTimers
                     if (st == null) return null;
                     using (Image im = Image.FromStream(st))
                     {
-                        Bitmap b = new Bitmap(im.Width, im.Height, PixelFormat.Format32bppArgb);
-                        using (Graphics g = Graphics.FromImage(b)) g.DrawImage(im, 0, 0, im.Width, im.Height);
-                        return b;
+                        return Fullest(im);
                     }
                 }
             }
@@ -74,7 +126,7 @@ namespace TibiaTimers
 
         // names TibiaWiki has no picture for (icons\\wiki_missing.txt) - not asked again on every start
         static HashSet<string> missing;
-        static string MissingFile { get { return Path.Combine(IconStore.Folder, "wiki_missing.txt"); } }
+        static string MissingFile { get { return Path.Combine(IconStore.Folder, "wiki_missing2.txt"); } }   // new list: the old one had pictures refused with 403, not missing
 
         public static bool KnownMissing(string name)
         {
@@ -256,18 +308,26 @@ namespace TibiaTimers
                 // the wiki CDN sends WebP by default, which Windows can't read - ask for the original GIF/PNG
                 if (url.Contains("nocookie.net") && !url.Contains("format=original"))
                     url += (url.Contains("?") ? "&" : "?") + "format=original";
-                byte[] data;
-                using (WebClient wc = Client())
+                byte[] data = null;
+                try
                 {
-                    wc.Headers.Add("Accept", "image/gif,image/png;q=0.9,*/*;q=0.1");
-                    data = wc.DownloadData(url);
+                    using (WebClient wc = Client())
+                    {
+                        wc.Headers.Add("Accept", "image/gif,image/png;q=0.9,*/*;q=0.1");
+                        data = wc.DownloadData(url);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // the picture server refuses .NET on some PCs (403) - Windows' own curl gets through
+                    data = CurlBytes(url);
+                    if (data == null) throw;
+                    Log(file + " <- " + url + " : " + ex.Message + " -> got it with curl");
                 }
                 using (MemoryStream ms = new MemoryStream(data))
                 using (Image im = Image.FromStream(ms))
                 {
-                    Bitmap b = new Bitmap(im.Width, im.Height, PixelFormat.Format32bppArgb);
-                    using (Graphics g = Graphics.FromImage(b)) g.DrawImage(im, 0, 0, im.Width, im.Height); // first frame of animated gifs
-                    return b;
+                    return Fullest(im);
                 }
             }
             catch (Exception ex) { Log(file + " <- " + url + " : " + ex.Message); return null; }
