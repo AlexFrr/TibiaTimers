@@ -1741,7 +1741,31 @@ namespace TibiaTimers
 
                 // one table for all text buttons (one row per name; unnamed ones at the end) - a table instead of
                 // hundreds of little boxes, which made the page slow to open and to scroll
-                f.Controls.Add(LabelGrid(d, names, nameSource));
+                // grouped: cities, elements, bosses, your own names - each its own table (folds open / closed like the rest)
+                string[] kinds = { "City", "Element", "Boss", "" };
+                string[] titles = { "Cities", "Elements", "Bosses", "Your own names" };
+                for (int gi = 0; gi < kinds.Length; gi++)
+                {
+                    string kind = kinds[gi];
+                    Func<LabelSlot, bool> take = ls =>
+                    {
+                        if (ls.Name.Length == 0) return false;
+                        LabelNames.Known kn = LabelNames.Find(ls.Name);
+                        return kind.Length == 0 ? kn == null : kn != null && kn.Kind == kind;
+                    };
+                    int count = 0;
+                    HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (LabelSlot ls in d.Slots) if (ls.RefW > 0 && take(ls) && seen.Add(ls.Name)) count++;
+                    if (count == 0) continue;
+                    f.Controls.Add(Section(titles[gi] + " \u00B7 " + count));
+                    f.Controls.Add(LabelGrid(d, names, nameSource, take));
+                }
+                if (showUnnamed)
+                {
+                    f.Controls.Add(Section("Not recognized"));
+                    f.Controls.Add(Note("Type what each one is (a city, element, creature ...) - or leave it empty, then nothing is shown on it."));
+                    f.Controls.Add(LabelGrid(d, names, nameSource, ls => ls.Name.Length == 0));
+                }
                 CheckBox su = new CheckBox();
                 su.Text = "Also list the buttons that weren't recognized (to name them)";
                 su.ForeColor = Theme.Text; su.AutoSize = true; su.Margin = new Padding(0, 8, 0, 0);
@@ -1768,7 +1792,7 @@ namespace TibiaTimers
                 return t;
             }
 
-            DataGridView LabelGrid(PictureData d, List<string> names, AutoCompleteStringCollection nameSource)
+            DataGridView LabelGrid(PictureData d, List<string> names, AutoCompleteStringCollection nameSource, Func<LabelSlot, bool> take)
             {
                 float k;
                 using (Graphics gg = CreateGraphics()) k = gg.DpiX / 96f;
@@ -1778,13 +1802,13 @@ namespace TibiaTimers
                 List<List<LabelSlot>> rows = new List<List<LabelSlot>>();
                 foreach (LabelSlot ls in d.Slots)
                 {
-                    if (ls.RefW <= 0) continue;
+                    if (ls.RefW <= 0 || !take(ls)) continue;
                     List<LabelSlot> hit = null;
                     foreach (List<LabelSlot> r in rows)
                         if (ls.Name.Length > 0 ? string.Equals(r[0].Name, ls.Name, StringComparison.OrdinalIgnoreCase)
                                                : r[0].Name.Length == 0 && LabelFinder.Diff(r[0].Ink, ls.Ink) < 0.10) { hit = r; break; }
                     if (hit != null) hit.Add(ls);
-                    else if (ls.Name.Length > 0 || showUnnamed) rows.Add(new List<LabelSlot> { ls });
+                    else rows.Add(new List<LabelSlot> { ls });
                 }
                 rows.Sort((x, y) => (x[0].Name.Length == 0).CompareTo(y[0].Name.Length == 0));
 

@@ -18,42 +18,47 @@ namespace TibiaTimers
     // TibiaWiki's NPC pictures carry the green name (and health bar) above the figure - take it off
     static class Nameplate
     {
-        static bool Green(int c) { int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255; return r < 70 && g > 110 && b < 70; }
-        static bool Dark(int c) { int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255; return r < 45 && g < 45 && b < 45; }
+        // the wiki's name colour (bright green) and the black outline around the letters
+        static bool Green(int c) { int a = (c >> 24) & 255, r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255; return a >= 40 && g > 150 && r < 70 && b < 70; }
+        static bool Dark(int c) { int a = (c >> 24) & 255, r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255; return a >= 40 && r < 50 && g < 50 && b < 50; }
 
+        // takes the green name off (also when it lies across the figure, like Yalahari's); icons (small pictures) are left alone
         public static void Strip(Bitmap bmp)
         {
-            if (bmp == null) return;
+            if (bmp == null || bmp.Width < 48 || bmp.Height < 48) return;
             int w = bmp.Width, h = bmp.Height;
             System.Drawing.Imaging.BitmapData d = bmp.LockBits(new Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.ReadWrite, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
             try
             {
                 int[] px = new int[w * h];
                 Marshal.Copy(d.Scan0, px, 0, px.Length);
-                // rows from the top that are only name / bar (green text, black outline); the figure starts where other colours win
-                int end = -1, greens = 0;
-                bool started = false;
+                int total = 0, y0 = -1, y1 = -1, x0 = w, x1 = -1;
                 for (int y = 0; y < h; y++)
                 {
-                    int g = 0, k = 0, o = 0;
-                    for (int x = 0; x < w; x++)
-                    {
-                        int c = px[y * w + x];
-                        if (((c >> 24) & 255) < 40) continue;
-                        if (Green(c)) g++; else if (Dark(c)) k++; else o++;
-                    }
-                    if (g + k + o == 0) { if (started) break; continue; }
-                    started = true;
-                    if (o > g + k) break;
-                    end = y; greens += g;
+                    int n = 0;
+                    for (int x = 0; x < w; x++) if (Green(px[y * w + x])) { n++; if (x < x0) x0 = x; if (x > x1) x1 = x; }
+                    total += n;
+                    if (n >= 2) { if (y0 < 0) y0 = y; y1 = y; }
                 }
-                if (end < 0 || greens < 25) return;   // no name there
-                for (int y = 0; y <= end; y++)
+                // a name: enough green, in one low band (one line of text), fairly wide
+                if (total < 25 || y0 < 0 || y1 - y0 + 1 > 12 || x1 - x0 < 18) return;
+                List<int> kill = new List<int>();
+                for (int y = Math.Max(0, y0 - 1); y <= Math.Min(h - 1, y1 + 1); y++)
                     for (int x = 0; x < w; x++)
                     {
                         int c = px[y * w + x];
-                        if (Green(c) || Dark(c)) px[y * w + x] = 0;
+                        if (Green(c)) { kill.Add(y * w + x); continue; }
+                        if (!Dark(c)) continue;
+                        bool near = false;
+                        for (int dy = -1; dy <= 1 && !near; dy++)
+                            for (int dx = -1; dx <= 1 && !near; dx++)
+                            {
+                                int xx = x + dx, yy = y + dy;
+                                if (xx >= 0 && yy >= 0 && xx < w && yy < h && Green(px[yy * w + xx])) near = true;
+                            }
+                        if (near) kill.Add(y * w + x);
                     }
+                foreach (int i in kill) px[i] = 0;
                 Marshal.Copy(px, 0, d.Scan0, px.Length);
             }
             finally { bmp.UnlockBits(d); }

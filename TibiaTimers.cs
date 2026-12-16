@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.5.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,10 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.5",
+                "\"Show while Tibia isn't the active window\": everything now stays right on top of Tibia only - a program you put over Tibia (Paint, a browser ...) covers it like it covers Tibia.",
+                "Pictures page: recognized buttons are grouped into Cities, Elements, Bosses and your own names.",
+                "TibiaWiki NPC and boss pictures lose their green name even when it lies across the figure (Yalahari, Timira ...)." },
             new string[] { "1.29.4",
                 "Settings window fixed for Windows display scaling (125 / 150 % ...): nothing overlaps or gets cut off any more, everything lines up.",
                 "Pages open at their top (no big empty space), and \"&\" shows as \"&\" again (\"Pictures & areas\", \"Look & sound\" ...)." },
@@ -3870,6 +3874,7 @@ namespace TibiaTimers
             bool show = !client.IsEmpty && (tibiaFg || menuOpen || (settings.AlwaysShow && !TibiaCovered(client)) || moveMode) && (!settings.HideAll || moveMode);
             // not logged in (Tibia's title is just "Tibia", without " - character"): nothing on top of Tibia
             // (the LIVE / REC badge stays - it's about OBS, not the game)
+            lastShow = show; lastTibiaFg = tibiaFg;
             bool badgeShow = show;
             if (show && !moveMode && !setupOpen && TibiaWindow.Character(tibiaHwnd) == null) show = false;
 
@@ -6096,7 +6101,9 @@ namespace TibiaTimers
                 uint pid; GetWindowPidApp(fg, out pid);
                 own = pid == ownPid && (GetWindowLongApp(fg, -20) & 0x08000000) == 0;   // not one of the overlays (they never take the focus)
             }
-            OwnFront.On = own; MusicWindow.HoldTop = own; StatusBadge.HoldTop = own; BookingsWindow.HoldTop = own;
+            ArrangeBelow(own);
+            bool hold = own || belowMode;   // our window in front, or another program in front of Tibia: nothing pushes itself up
+            OwnFront.On = hold; MusicWindow.HoldTop = hold; StatusBadge.HoldTop = hold; BookingsWindow.HoldTop = hold;
             if (!own || ownRaised.Count == 0 || ownRaised[ownRaised.Count - 1] != fg)
             {
                 foreach (IntPtr h in ownRaised) SetWindowPosApp(h, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);   // not topmost any more
@@ -6132,6 +6139,71 @@ namespace TibiaTimers
             if (w.Width <= 0 || w.Height <= 0) return false;
             Rectangle x = Rectangle.Intersect(w, client);
             return (long)x.Width * x.Height > (long)client.Width * client.Height / 4;   // covers a good part of Tibia
+        }
+
+        // ---- while another program is in front (and "show while Tibia isn't active" is on): everything of ours
+        //      sits right on top of Tibia - not on top of that program ----
+        bool belowMode;
+        DateTime belowAt = DateTime.MinValue;
+        bool lastShow, lastTibiaFg;
+
+        List<Form> OverlayForms()
+        {
+            List<Form> l = new List<Form>();
+            foreach (TimerWindow tw in AllWindows()) l.Add(tw);
+            if (bookWin != null) l.Add(bookWin);
+            if (musicWin != null) l.Add(musicWin);
+            if (badge != null) l.Add(badge);
+            l.AddRange(quickBoxes.ToArray());
+            l.AddRange(PictureWindows());
+            if (outlines != null) l.Add(outlines);   // last: lies closest to Tibia, under the rest
+            return l.FindAll(f => f != null && !f.IsDisposed && f.IsHandleCreated && f.Visible);
+        }
+
+        void ArrangeBelow(bool ownFront)
+        {
+            bool want = lastShow && !lastTibiaFg && !ownFront && tibiaHwnd != IntPtr.Zero && TibiaWindow.IsTibia(tibiaHwnd);
+            if (want != belowMode)
+            {
+                belowMode = want;
+                belowAt = DateTime.MinValue;
+                if (!want)
+                {
+                    // Tibia (or nothing of note) in front again: back on top
+                    if (outlines != null && !outlines.IsDisposed && outlines.Visible && outlines.IsHandleCreated)
+                        SetWindowPosApp(outlines.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+                    RaiseAboveOutlines();
+                    return;
+                }
+            }
+            if (!belowMode || (DateTime.UtcNow - belowAt).TotalMilliseconds < 400) return;
+            belowAt = DateTime.UtcNow;
+            foreach (Form f in OverlayForms())
+            {
+                IntPtr h = f.Handle;
+                if ((GetWindowLongApp(h, -20) & 0x8) != 0)
+                    SetWindowPosApp(h, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);   // not topmost
+                if (RightAboveTibia(h)) continue;   // already in place: nothing to do
+                IntPtr above = GetWindowApp(tibiaHwnd, 3);   // the window right above Tibia
+                if (above == h) continue;
+                IntPtr after = above == IntPtr.Zero || (GetWindowLongApp(above, -20) & 0x8) != 0 ? IntPtr.Zero : above;   // HWND_TOP if Tibia is the top normal window
+                SetWindowPosApp(h, after, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+            }
+        }
+
+        // only our own windows between it and Tibia?
+        bool RightAboveTibia(IntPtr h)
+        {
+            IntPtr w = h;
+            for (int i = 0; i < 80; i++)
+            {
+                w = GetWindowApp(w, 2);   // next one down
+                if (w == IntPtr.Zero) return false;
+                if (w == tibiaHwnd) return true;
+                uint pid; GetWindowPidApp(w, out pid);
+                if (pid != ownPid) return false;
+            }
+            return false;
         }
 
         // the slot frames lie under everything else of ours (timer boxes, booking / music cards, quick boxes, badge)
