@@ -1223,7 +1223,7 @@ namespace TibiaTimers
                 };
                 row("Quick timers (raid message / timer / stopwatch)", "Works anywhere - e.g. right after copying a raid message in Discord.", st.QuickKeys, k => st.QuickKeys = k);
                 row("Find the bookings of a spawn", "Works anywhere.", st.SpawnKeys, k => st.SpawnKeys = k);
-                row("Hide / show the spawn cards", "Only while Tibia is in front.", st.SpawnToggleKeys, k => st.SpawnToggleKeys = k);
+                row("Hide / show the spawn cards", "Only while Tibia is in front (Alt + B unless you change it).", st.SpawnToggleKeys, k => st.SpawnToggleKeys = k);
             }
 
             void BuildQuick(FlowLayoutPanel f)

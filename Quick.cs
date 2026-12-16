@@ -107,7 +107,7 @@ namespace TibiaTimers
         }
 
         // ---- the text lines ----
-        public struct Line { public string Text; public Color Color; public bool Big; }
+        public struct Line { public string Text; public Color Color; public bool Big; public List<KeyValuePair<string, Color>> Parts; }   // Parts: several colours in one line
 
         public List<Line> Lines(DateTime now)
         {
@@ -136,7 +136,28 @@ namespace TibiaTimers
                     if (++n > 6) break;
                     bool on = now >= r.Start;
                     string day = r.Start.Date == now.Date ? "" : r.Start.Date == now.Date.AddDays(1) ? "Tomorrow " : r.Start.ToString("ddd ", CultureInfo.InvariantCulture);
-                    l.Add(new Line { Text = day + r.Start.ToString("HH:mm") + "\u2013" + r.End.ToString("HH:mm") + "  " + r.Who, Color = on ? gold : Color.White });
+                    // like the booking cards: name green online / red offline, level + vocation in its colour
+                    List<KeyValuePair<string, Color>> parts = new List<KeyValuePair<string, Color>>();
+                    parts.Add(new KeyValuePair<string, Color>(day + r.Start.ToString("HH:mm") + "\u2013" + r.End.ToString("HH:mm") + "  ", on ? gold : grey));
+                    bool firstName = true;
+                    foreach (string raw in r.Who.Split('/'))
+                    {
+                        string nm = raw.Trim();
+                        if (nm.Length == 0) continue;
+                        if (!firstName) parts.Add(new KeyValuePair<string, Color>(" / ", grey));
+                        firstName = false;
+                        parts.Add(new KeyValuePair<string, Color>(nm, Presence.StatusColor(nm)));
+                        string[] inf = Presence.Info(nm);
+                        if (inf != null)
+                        {
+                            string vs = Presence.VocShort(inf[1]);
+                            string tag = ((inf[0] == "0" ? "" : inf[0]) + " " + vs).Trim();
+                            if (tag.Length > 0) parts.Add(new KeyValuePair<string, Color>(" " + tag, Presence.VocColor(vs)));
+                        }
+                    }
+                    string all = "";
+                    foreach (var pt in parts) all += pt.Key;
+                    l.Add(new Line { Text = all, Color = Color.White, Parts = parts });
                 }
                 // a gap of free time right now
                 if (l2.Count > 0 && l2[0].Start > now) l.Insert(0, new Line { Text = "free for " + Durations.Clock(l2[0].Start - now), Color = Color.FromArgb(127, 209, 139) });
@@ -228,6 +249,13 @@ namespace TibiaTimers
                 if (Item.Title.Length > 0) w = TextRenderer.MeasureText(g, Item.Title, TitleFont, new Size(9999, 99), mf).Width;
                 foreach (Line ln in lines)
                 {
+                    if (ln.Parts != null)
+                    {
+                        int pw2 = 0;
+                        foreach (var pt in ln.Parts) pw2 += TextRenderer.MeasureText(g, pt.Key, LineFont, new Size(9999, 99), mf).Width;
+                        w = Math.Max(w, pw2);
+                        continue;
+                    }
                     string t = ln.Big ? Regex.Replace(ln.Text, "\\d", "8") : ln.Text;   // the time doesn't make the box twitch
                     w = Math.Max(w, TextRenderer.MeasureText(g, t, ln.Big ? BigFont : LineFont, new Size(9999, 99), mf).Width);
                 }
@@ -246,7 +274,11 @@ namespace TibiaTimers
             if (dragging) return;
             if (!visible) { if (Visible) Hide(); return; }
             StringBuilder sb = new StringBuilder();
-            foreach (Line ln in Lines(now)) sb.Append(ln.Text).Append('|');
+            foreach (Line ln in Lines(now))
+            {
+                sb.Append(ln.Text).Append('|');
+                if (ln.Parts != null) foreach (var pt in ln.Parts) sb.Append(pt.Value.ToArgb()).Append(',');
+            }
             bool flash = now < FlashUntil && (now.Millisecond / 400) % 2 == 0;
             string sig = sb.ToString() + Item.Title + Scale + Pics().Count + flash + ShowPics + MaxPics;
             if (sig != lastSig)
@@ -306,6 +338,20 @@ namespace TibiaTimers
             foreach (Line ln in lines)
             {
                 int lh = ln.Big ? bigH : lineH;
+                if (ln.Parts != null)
+                {
+                    int px = x;
+                    TextFormatFlags pf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+                    foreach (var pt in ln.Parts)
+                    {
+                        int pw2 = TextRenderer.MeasureText(g, pt.Key, LineFont, new Size(9999, 99), pf).Width;
+                        if (px + pw2 > x + tw) { TextRenderer.DrawText(g, pt.Key, LineFont, new Rectangle(px, y, Math.Max(0, x + tw - px), lh), pt.Value, pf | TextFormatFlags.EndEllipsis); break; }
+                        TextRenderer.DrawText(g, pt.Key, LineFont, new Point(px, y), pt.Value, pf);
+                        px += pw2;
+                    }
+                    y += lh + 2;
+                    continue;
+                }
                 TextRenderer.DrawText(g, ln.Text, ln.Big ? BigFont : LineFont, new Rectangle(x, y, tw, lh), ln.Color, f);
                 y += lh + 2;
             }

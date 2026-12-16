@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.23.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.23.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.23.1",
+                "Spawn cards: hide / show them with Alt + B now.",
+                "Spawn cards look like the booking cards: names green when online / red when offline, with level and vocation in its colour." },
             new string[] { "1.23.0",
                 "Quick timers now open with Ctrl + Alt + T.",
                 "New: Ctrl + Alt + B finds the bookings of any spawn on your TibiaLoot board - \"Show on screen\" puts them on a card (updated every minute, with the spawn's creatures).",
@@ -796,7 +799,7 @@ namespace TibiaTimers
         public bool QuickOn = true;
         public Keys QuickKeys = Keys.Control | Keys.Alt | Keys.T;        // quick timers window
         public Keys SpawnKeys = Keys.Control | Keys.Alt | Keys.B;        // find a spawn's bookings
-        public Keys SpawnToggleKeys = Keys.Control | Keys.B;             // hide / show the spawn cards (while Tibia is in front)
+        public Keys SpawnToggleKeys = Keys.Alt | Keys.B;                 // hide / show the spawn cards (while Tibia is in front)
         public int SpawnWinX = int.MinValue, SpawnWinY = int.MinValue;
         public int QuickX = 300, QuickY = 120;    // where the last one was put (new ones go there)
         public float QuickScale = 1f;
@@ -1022,7 +1025,7 @@ namespace TibiaTimers
                         else if (key == "QuickOn") s.QuickOn = val.Trim() == "1";
                         else if (key == "QuickKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickKeys = (Keys)n; }
                         else if (key == "SpawnKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnKeys = (Keys)n; }
-                        else if (key == "SpawnToggleKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnToggleKeys = (Keys)n; }
+                        else if (key == "SpawnToggleKeys2") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnToggleKeys = (Keys)n; }   // "2": Alt + B from 1.23.1 on
                         else if (key == "SpawnWinX") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnWinX = n; }
                         else if (key == "SpawnWinY") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnWinY = n; }
                         else if (key == "QuickX") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickX = n; }
@@ -1168,7 +1171,7 @@ namespace TibiaTimers
                 lines.Add("QuickOn=" + (QuickOn ? "1" : "0"));
                 lines.Add("QuickKeys=" + (int)QuickKeys);
                 lines.Add("SpawnKeys=" + (int)SpawnKeys);
-                lines.Add("SpawnToggleKeys=" + (int)SpawnToggleKeys);
+                lines.Add("SpawnToggleKeys2=" + (int)SpawnToggleKeys);
                 if (SpawnWinX != int.MinValue) { lines.Add("SpawnWinX=" + SpawnWinX); lines.Add("SpawnWinY=" + SpawnWinY); }
                 lines.Add("QuickX=" + QuickX);
                 lines.Add("QuickY=" + QuickY);
@@ -5667,7 +5670,7 @@ namespace TibiaTimers
             bookLastGrab = grab;
             RefreshBookings(false);
             DateTime now = DateTime.Now;
-            if (settings.BookPrev || settings.BookNext) PollPresence();
+            if (settings.BookPrev || settings.BookNext || quickBoxes.Exists(q => q.Item.Kind == "spawn")) PollPresence();
             BookingsWindow.CountdownOn = settings.BookCountdown;
             BookingAlerts(now);
             List<BookingInfo> live = bookings.FindAll(b => b.End > now ||
@@ -5854,7 +5857,7 @@ namespace TibiaTimers
             foreach (QuickBox o in quickBoxes) if (o.Item.Kind == "spawn" && o.Item.Spawn == spawn) return;   // already there
             QuickItem it = new QuickItem();
             it.Kind = "spawn"; it.Spawn = spawn; it.Title = spawn; it.Start = DateTime.Now;
-            it.Bookings = found; it.CheckedAt = DateTime.Now;
+            it.Bookings = found; it.CheckedAt = DateTime.Now.AddSeconds(-59);   // names / levels looked up right away
             string hf = null;
             try { hf = BookingsPath(); } catch { }
             it.Pictures.AddRange(HuntPlaces.Creatures(spawn, hf));
@@ -5879,6 +5882,10 @@ namespace TibiaTimers
                     {
                         List<TibiaLoot.Reservation> l = TibiaLoot.Parse(TibiaLoot.Get(TibiaLoot.BoardUrl(server, sp))).FindAll(r => r.Spawn == sp);
                         invoker.BeginInvoke((Action)(() => it.Bookings = l));
+                        // level + vocation of everyone on it (cached by Presence)
+                        foreach (TibiaLoot.Reservation r in l)
+                            foreach (string nm in r.Who.Split('/'))
+                                if (nm.Trim().Length > 0 && !Presence.Known(nm.Trim())) Presence.Lookup(nm.Trim());
                     }
                     catch { }
                 });
@@ -6035,6 +6042,7 @@ namespace TibiaTimers
         {
             if (quickBoxes.Count == 0) return;
             RefreshSpawnCards();
+            if (quickBoxes.Exists(q => q.Item.Kind == "spawn")) PollPresence();   // who's online (once a minute)
             DateTime now = DateTime.Now;
             foreach (QuickBox b in quickBoxes.ToArray())
             {
