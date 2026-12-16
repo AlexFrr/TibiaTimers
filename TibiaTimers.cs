@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.26.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.27.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.27.0",
+                "Area markers: press Alt + \"+\" in Tibia, drag a rectangle around any area, give it a name - the frame stays on Tibia (per profile).",
+                "Hold Ctrl on a frame: drag to move it, Alt + drag to size it, right click for hide / name / colour / delete. All of them are also listed on the Pictures page." },
             new string[] { "1.26.2",
                 "Pictures you add yourself (files, links, pasted) get their empty border cut off too, so they fill the button as big as the built-in ones." },
             new string[] { "1.26.1",
@@ -876,6 +879,7 @@ namespace TibiaTimers
         public Keys SpawnKeys = Keys.Control | Keys.Alt | Keys.B;        // find a spawn's bookings
         public Keys SpawnToggleKeys = Keys.Alt | Keys.B;                 // hide / show the spawn cards (while Tibia is in front)
         public Keys OwnToggleKeys = Keys.Alt | Keys.O;                   // hide / show your own booking cards (while Tibia is in front)
+        public Keys MarkKeys = Keys.Alt | Keys.Oemplus;                  // draw an area marker on Tibia (while Tibia is in front)
         public bool BookHidden = false, SpawnHidden = false;
         public Dictionary<string, Rectangle> WinBounds = new Dictionary<string, Rectangle>();   // where our windows were, and how big             // hidden with those keys (stays through restarts)
         public int SpawnWinX = int.MinValue, SpawnWinY = int.MinValue;
@@ -1105,6 +1109,7 @@ namespace TibiaTimers
                         else if (key == "QuickKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickKeys = (Keys)n; }
                         else if (key == "SpawnKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnKeys = (Keys)n; }
                         else if (key == "OwnToggleKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.OwnToggleKeys = (Keys)n; }
+                        else if (key == "MarkKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.MarkKeys = (Keys)n; }
                         else if (key == "BookHidden") s.BookHidden = val.Trim() == "1";
                         else if (key == "WinBounds")
                         {
@@ -1263,6 +1268,7 @@ namespace TibiaTimers
                 lines.Add("SpawnKeys=" + (int)SpawnKeys);
                 lines.Add("SpawnToggleKeys2=" + (int)SpawnToggleKeys);
                 lines.Add("OwnToggleKeys=" + (int)OwnToggleKeys);
+                lines.Add("MarkKeys=" + (int)MarkKeys);
                 lines.Add("BookHidden=" + (BookHidden ? "1" : "0"));
                 foreach (KeyValuePair<string, Rectangle> kv in WinBounds)
                     lines.Add("WinBounds=" + kv.Key + "\t" + kv.Value.X + "\t" + kv.Value.Y + "\t" + kv.Value.Width + "\t" + kv.Value.Height);
@@ -3788,8 +3794,12 @@ namespace TibiaTimers
             bool ok2 = tibiaFg && Hotkey.Pressed(settings.OwnToggleKeys);
             if (ok2 && !ownToggleWas) { settings.BookHidden = !settings.BookHidden; settings.Save(); }
             ownToggleWas = ok2;
+            bool mk = tibiaFg && Hotkey.Pressed(settings.MarkKeys);
+            if (mk && !markKeyWas) DrawMark();
+            markKeyWas = mk;
             UpdateQuick(client, show, grab);
             UpdatePictures(client, show, grab);
+            UpdateMarks(client, show, grab);
             Perf.Mark("pictures");
             SaveRunning(false);
             SaveQuick(false);
@@ -5954,7 +5964,7 @@ namespace TibiaTimers
         readonly Dictionary<QuickBox, Point> quickPos = new Dictionary<QuickBox, Point>();   // the box's kept corner, relative to Tibia's window
         readonly Dictionary<QuickBox, string> quickAnchor = new Dictionary<QuickBox, string>();
         QuickWindow quickWin;
-        bool quickKeyWas, spawnKeyWas, spawnToggleWas, ownToggleWas;
+        bool quickKeyWas, spawnKeyWas, spawnToggleWas, ownToggleWas, markKeyWas;
         SpawnSearch spawnWin;
 
         [DllImport("user32.dll", EntryPoint = "SetWindowPos")] static extern bool SetWindowPosApp(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);

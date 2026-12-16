@@ -1236,6 +1236,7 @@ namespace TibiaTimers
                 };
                 row("Quick timers (raid message / timer / stopwatch)", "Works anywhere - e.g. right after copying a raid message in Discord.", st.QuickKeys, k => st.QuickKeys = k);
                 row("Find the bookings of a spawn", "Works anywhere.", st.SpawnKeys, k => st.SpawnKeys = k);
+                row("Draw an area marker", "Only while Tibia is in front (Alt + \"+\" unless you change it). Drag a rectangle, give it a name.", st.MarkKeys, k => st.MarkKeys = k);
                 row("Hide / show your own booking cards", "Only while Tibia is in front (Alt + O unless you change it).", st.OwnToggleKeys, k => st.OwnToggleKeys = k);
                 row("Hide / show the spawn cards", "Only while Tibia is in front (Alt + B unless you change it).", st.SpawnToggleKeys, k => st.SpawnToggleKeys = k);
             }
@@ -1442,6 +1443,45 @@ namespace TibiaTimers
                     FlatBtn del = new FlatBtn("Delete", false);
                     del.Click += (s, e) => { app.RemovePicture(o); RefreshPage(); };
                     r.Controls.Add(ch); r.Controls.Add(del);
+                    f.Controls.Add(r);
+                }
+
+                // ---- area markers ----
+                f.Controls.Add(Section("Area markers"));
+                f.Controls.Add(Note("Named frames on Tibia - press " + Hotkey.Text(app.settings.MarkKeys) + " in Tibia (or the button) and drag a rectangle. Hold Ctrl on a frame: drag = move, Alt + drag = size, right click = menu."));
+                FlowLayoutPanel mr = Row();
+                FlatBtn drawBtn = new FlatBtn("Draw an area on Tibia", true);
+                drawBtn.Click += (s, e) => app.DrawMark();
+                mr.Controls.Add(drawBtn);
+                f.Controls.Add(mr);
+                foreach (AreaMark m0 in d.Marks)
+                {
+                    AreaMark m = m0;
+                    FlowLayoutPanel r = Row();
+                    r.WrapContents = false;
+                    Panel sw = new Panel(); sw.Size = new Size(18, 18); sw.BackColor = Color.FromArgb(255, Color.FromArgb(m.Argb)); sw.Margin = new Padding(0, 10, 8, 0);
+                    r.Controls.Add(sw);
+                    CheckBox sh = new CheckBox(); sh.Text = "Show"; sh.Checked = m.Shown; sh.ForeColor = Theme.Text; sh.AutoSize = true; sh.Margin = new Padding(0, 10, 8, 0);
+                    sh.CheckedChanged += (s, e) => { m.Shown = sh.Checked; d.Save(); };
+                    r.Controls.Add(sh);
+                    TextBox nb = new TextBox(); nb.Width = 220; nb.Text = m.Name; nb.Margin = new Padding(0, 8, 8, 0);
+                    nb.TextChanged += (s, e) => { m.Name = nb.Text.Trim(); d.Save(); };
+                    r.Controls.Add(nb);
+                    CheckBox sn = new CheckBox(); sn.Text = "Name on Tibia"; sn.Checked = m.ShowName; sn.ForeColor = Theme.Text; sn.AutoSize = true; sn.Margin = new Padding(0, 10, 8, 0);
+                    sn.CheckedChanged += (s, e) => { m.ShowName = sn.Checked; d.Save(); };
+                    r.Controls.Add(sn);
+                    FlatBtn col = new FlatBtn("Colour", false);
+                    col.Click += (s, e) =>
+                    {
+                        using (ColorDialog cd = new ColorDialog())
+                        {
+                            cd.Color = Color.FromArgb(m.Argb); cd.FullOpen = true;
+                            if (cd.ShowDialog(this) == DialogResult.OK) { m.Argb = cd.Color.ToArgb(); d.Save(); sw.BackColor = Color.FromArgb(255, cd.Color); }
+                        }
+                    };
+                    FlatBtn del = new FlatBtn("Delete", false);
+                    del.Click += (s, e) => { d.Marks.Remove(m); d.Save(); r.Visible = false; };
+                    r.Controls.Add(col); r.Controls.Add(del);
                     f.Controls.Add(r);
                 }
 

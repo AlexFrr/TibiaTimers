@@ -166,6 +166,294 @@ namespace TibiaTimers
         }
     }
 
+    // ---------------- an area you marked on Tibia (a named frame) ----------------
+    class AreaMark
+    {
+        public string Id = Guid.NewGuid().ToString("N");
+        public string Name = "";
+        public int X, Y, W, H, RefW, RefH;
+        public bool AnchorRight, AnchorBottom;
+        public int Argb = Color.FromArgb(80, 200, 255).ToArgb();
+        public bool Shown = true, ShowName = true;
+
+        public Rectangle RectIn(Size client)
+        {
+            Zone z = new Zone();
+            z.X = X; z.Y = Y; z.W = W; z.H = H; z.RefW = RefW; z.RefH = RefH; z.AnchorRight = AnchorRight; z.AnchorBottom = AnchorBottom;
+            return z.RectIn(client);
+        }
+
+        // r = where it is now, inside a Tibia window of this size
+        public void SetRect(Rectangle r, Size client)
+        {
+            X = r.X; Y = r.Y; W = Math.Max(6, r.Width); H = Math.Max(6, r.Height); RefW = client.Width; RefH = client.Height;
+            AnchorRight = r.X + r.Width / 2 > client.Width / 2;
+            AnchorBottom = r.Y + r.Height / 2 > client.Height / 2;
+        }
+
+        public string Save()
+        {
+            return string.Join("\t", new string[] { "mark", Id, Name.Replace("\t", " "), X.ToString(), Y.ToString(), W.ToString(), H.ToString(), RefW.ToString(), RefH.ToString(),
+                AnchorRight ? "1" : "0", AnchorBottom ? "1" : "0", Argb.ToString(), Shown ? "1" : "0", ShowName ? "1" : "0" });
+        }
+
+        public static AreaMark Load(string[] p)
+        {
+            if (p.Length < 14) return null;
+            AreaMark m = new AreaMark();
+            m.Id = p[1]; m.Name = p[2];
+            int.TryParse(p[3], out m.X); int.TryParse(p[4], out m.Y); int.TryParse(p[5], out m.W); int.TryParse(p[6], out m.H);
+            int.TryParse(p[7], out m.RefW); int.TryParse(p[8], out m.RefH);
+            m.AnchorRight = p[9] == "1"; m.AnchorBottom = p[10] == "1";
+            int.TryParse(p[11], out m.Argb);
+            m.Shown = p[12] == "1"; m.ShowName = p[13] == "1";
+            return m;
+        }
+    }
+
+    // drag a rectangle over Tibia (Esc = cancel)
+    class MarkDrawForm : Form
+    {
+        Point start; Rectangle cur; bool down;
+        public Action<Rectangle> Done;   // in Tibia's window coordinates
+
+        public MarkDrawForm(Rectangle client)
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = client;
+            TopMost = true;
+            BackColor = Color.Black;
+            Opacity = 0.35;
+            DoubleBuffered = true;
+            Cursor = Cursors.Cross;
+            KeyPreview = true;
+            Text = "TibiaTimers - draw an area";
+            KeyDown += (s, e) => { if (e.KeyCode == Keys.Escape) Close(); };
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            using (Font f = new Font("Segoe UI", 14f, FontStyle.Bold))
+            using (SolidBrush b = new SolidBrush(Color.White))
+                e.Graphics.DrawString("Drag a rectangle around the area  (Esc = cancel)", f, b, 20, 20);
+            if (down && cur.Width > 0 && cur.Height > 0)
+                using (Pen p = new Pen(Color.FromArgb(80, 200, 255), 3)) e.Graphics.DrawRectangle(p, cur);
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Right) { Close(); return; }
+            down = true; start = e.Location; cur = new Rectangle(e.Location, Size.Empty); Capture = true;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (!down) return;
+            cur = Rectangle.FromLTRB(Math.Min(start.X, e.X), Math.Min(start.Y, e.Y), Math.Max(start.X, e.X), Math.Max(start.Y, e.Y));
+            Invalidate();
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (!down) return;
+            down = false; Capture = false;
+            Rectangle r = cur;
+            Close();
+            if (r.Width >= 6 && r.Height >= 6 && Done != null) Done(r);
+        }
+    }
+
+    // all area marks in one click-through window; hold Ctrl over a frame: drag = move, Alt + drag = size, right click = menu
+    class MarkLayer : Form
+    {
+        List<AreaMark> marks = new List<AreaMark>();
+        Dictionary<string, Rectangle> rects = new Dictionary<string, Rectangle>();   // id -> where it is now (window coordinates)
+        string sig = "";
+        Rectangle lastBounds = Rectangle.Empty;
+        DateTime topAt = DateTime.MinValue;
+        bool clickThrough = true;
+        AreaMark dragMark; bool dragResize; Point dragFrom; Rectangle dragStart;
+        public Action<AreaMark, Rectangle> Moved;     // new rectangle in Tibia's window coordinates
+        public Action<AreaMark> Menu;
+        const int Band = 7;   // how far from the line it can be grabbed
+
+        const int GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOPMOST = 0x8, WS_EX_LAYERED = 0x80000;
+        [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int idx);
+        [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int idx, int val);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
+
+        public MarkLayer()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            TopMost = true;
+            BackColor = Color.FromArgb(255, 0, 255);
+            DoubleBuffered = true;
+            Text = "TibiaTimers area marks";
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_LAYERED;
+                if (clickThrough) cp.ExStyle |= WS_EX_TRANSPARENT;
+                return cp;
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SetLayeredWindowAttributes(Handle, 0x00FF00FF, 255, 0x1 | 0x2); }
+
+        void SetClickThrough(bool on)
+        {
+            if (on == clickThrough) return;
+            clickThrough = on;
+            if (!IsHandleCreated) return;
+            int ex = GetWindowLong(Handle, GWL_EXSTYLE);
+            SetWindowLong(Handle, GWL_EXSTYLE, (on ? (ex | WS_EX_TRANSPARENT) : (ex & ~WS_EX_TRANSPARENT)) | WS_EX_LAYERED);
+        }
+
+        Rectangle LabelRect(AreaMark m, Rectangle r, Graphics g)
+        {
+            if (!m.ShowName || m.Name.Length == 0) return Rectangle.Empty;
+            using (Font f = new Font("Segoe UI", 11f, FontStyle.Bold, GraphicsUnit.Pixel))
+            {
+                Size sz = Size.Ceiling(g.MeasureString(m.Name, f));
+                int y = r.Y - sz.Height - 2 < 0 ? r.Y + 3 : r.Y - sz.Height - 2;
+                return new Rectangle(r.X, y, sz.Width + 6, sz.Height + 1);
+            }
+        }
+
+        public void Show(Rectangle client, List<AreaMark> l, bool visible, bool grab)
+        {
+            if (dragMark != null) return;
+            List<AreaMark> on = l.FindAll(m => m.Shown);
+            if (!visible || client.IsEmpty || on.Count == 0) { if (Visible) Hide(); return; }
+            StringBuilder sb = new StringBuilder();
+            sb.Append(client.Size);
+            foreach (AreaMark m in on) sb.Append(m.Save()).Append('|');
+            string ns = sb.ToString();
+            bool fresh = !Visible;
+            if (fresh) { Bounds = client; Show(); }
+            if (ns != sig || fresh)
+            {
+                sig = ns; marks = on;
+                rects.Clear();
+                foreach (AreaMark m in on) rects[m.Id] = m.RectIn(client.Size);
+                UpdateRegion();
+                Invalidate();
+            }
+            SetClickThrough(!grab);
+            if (fresh || client != lastBounds)
+            {
+                lastBounds = client;
+                SetWindowPos(Handle, new IntPtr(-1), client.X, client.Y, client.Width, client.Height, 0x0010u | 0x0040u | (OwnFront.On ? 0x0004u : 0u));
+                topAt = DateTime.UtcNow;
+            }
+            else if ((DateTime.UtcNow - topAt).TotalMilliseconds > 1000 && !OwnFront.On)
+            {
+                topAt = DateTime.UtcNow;
+                SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+            }
+        }
+
+        // only the frames and names are part of the window: clicks anywhere else always reach Tibia
+        void UpdateRegion()
+        {
+            Region rg = new Region(Rectangle.Empty);
+            using (Graphics g = CreateGraphics())
+                foreach (AreaMark m in marks)
+                {
+                    Rectangle r = rects[m.Id];
+                    Rectangle o = Rectangle.Inflate(r, Band, Band), i = Rectangle.Inflate(r, -Band, -Band);
+                    rg.Union(o);
+                    if (i.Width > 0 && i.Height > 0) rg.Exclude(i);
+                    Rectangle lr = LabelRect(m, r, g);
+                    if (!lr.IsEmpty) rg.Union(lr);
+                }
+            Region old = Region;
+            Region = rg;
+            if (old != null) old.Dispose();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.Clear(Color.FromArgb(255, 0, 255));
+            foreach (AreaMark m in marks)
+            {
+                Rectangle r;
+                if (!rects.TryGetValue(m.Id, out r)) continue;
+                Color c = Color.FromArgb(255, Color.FromArgb(m.Argb));
+                using (Pen dark = new Pen(Color.FromArgb(20, 20, 20), 5)) g.DrawRectangle(dark, r);
+                using (Pen p = new Pen(c, 3)) g.DrawRectangle(p, r);
+                Rectangle lr = LabelRect(m, r, g);
+                if (!lr.IsEmpty)
+                {
+                    using (SolidBrush bg = new SolidBrush(Color.FromArgb(28, 28, 32))) g.FillRectangle(bg, lr);
+                    using (Font f = new Font("Segoe UI", 11f, FontStyle.Bold, GraphicsUnit.Pixel))
+                    using (SolidBrush tb = new SolidBrush(c))
+                        g.DrawString(m.Name, f, tb, lr.X + 3, lr.Y);
+                }
+            }
+        }
+
+        AreaMark HitTest(Point p)
+        {
+            using (Graphics g = CreateGraphics())
+                for (int k = marks.Count - 1; k >= 0; k--)
+                {
+                    AreaMark m = marks[k];
+                    Rectangle r = rects[m.Id];
+                    Rectangle o = Rectangle.Inflate(r, Band, Band), i = Rectangle.Inflate(r, -Band, -Band);
+                    if ((o.Contains(p) && !i.Contains(p)) || LabelRect(m, r, g).Contains(p)) return m;
+                }
+            return null;
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (clickThrough) return;
+            AreaMark m = HitTest(e.Location);
+            if (m == null) return;
+            if (e.Button == MouseButtons.Right) { if (Menu != null) Menu(m); return; }
+            if (e.Button != MouseButtons.Left) return;
+            dragMark = m; dragResize = (Control.ModifierKeys & Keys.Alt) != 0;
+            dragFrom = e.Location; dragStart = rects[m.Id];
+            Capture = true;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (dragMark == null) return;
+            int dx = e.X - dragFrom.X, dy = e.Y - dragFrom.Y;
+            Rectangle r = dragResize ? new Rectangle(dragStart.X, dragStart.Y, Math.Max(8, dragStart.Width + dx), Math.Max(8, dragStart.Height + dy))
+                                     : new Rectangle(dragStart.X + dx, dragStart.Y + dy, dragStart.Width, dragStart.Height);
+            rects[dragMark.Id] = r;
+            UpdateRegion();
+            Invalidate();
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (dragMark == null) return;
+            AreaMark m = dragMark;
+            dragMark = null; Capture = false;
+            sig = "";
+            if (Moved != null) Moved(m, rects[m.Id]);
+        }
+    }
+
     // ---------------- your own picture ----------------
     class OverlayPic
     {
@@ -204,6 +492,7 @@ namespace TibiaTimers
     {
         public List<LabelSlot> Slots = new List<LabelSlot>();
         public List<OverlayPic> Pics = new List<OverlayPic>();
+        public List<AreaMark> Marks = new List<AreaMark>();
         public Dictionary<string, string> Chosen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // name -> your picture for it
         public Dictionary<string, string> CaptionText = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // name -> your own text under the picture
         public HashSet<string> NoCaption = new HashSet<string>(StringComparer.OrdinalIgnoreCase);                          // names without text
@@ -247,6 +536,7 @@ namespace TibiaTimers
                     if (p.Length == 0) continue;
                     if (p[0] == "slot") { LabelSlot s = LabelSlot.Load(p); if (s != null) d.Slots.Add(s); }
                     else if (p[0] == "pic") { OverlayPic o = OverlayPic.Load(p); if (o != null) d.Pics.Add(o); }
+                    else if (p[0] == "mark") { AreaMark m = AreaMark.Load(p); if (m != null) d.Marks.Add(m); }
                     else if (p[0] == "chosen" && p.Length >= 3) d.Chosen[p[1]] = p[2];
                     else if (p[0] == "hidden" && p.Length >= 2) d.HiddenGroups.Add(p[1]);
                     else if (p[0] == "captext" && p.Length >= 3) d.CaptionText[p[1]] = p[2];
@@ -276,6 +566,7 @@ namespace TibiaTimers
             foreach (string n in NoAnim) sb.Append("noanim\t").Append(n).Append('\n');
             foreach (LabelSlot s in Slots) sb.Append(s.Save()).Append('\n');
             foreach (OverlayPic o in Pics) sb.Append(o.Save()).Append('\n');
+            foreach (AreaMark m in Marks) sb.Append(m.Save()).Append('\n');
             return sb.ToString();
         }
 
@@ -1155,8 +1446,78 @@ namespace TibiaTimers
             picsDirty = false;
         }
 
+        MarkLayer markLayer;
+
+        void UpdateMarks(Rectangle client, bool show, bool grab)
+        {
+            PictureData d = Pictures;
+            if (markLayer == null || markLayer.IsDisposed)
+            {
+                markLayer = new MarkLayer();
+                markLayer.Moved = (m, r) =>
+                {
+                    Rectangle c = TibiaWindow.ClientArea(tibiaHwnd);
+                    if (c.IsEmpty) return;
+                    m.SetRect(r, c.Size);
+                    Pictures.Save();
+                };
+                markLayer.Menu = m => MarkMenu(m);
+            }
+            markLayer.Show(client, d.Marks, show, grab);
+        }
+
+        // draw a new area over Tibia, then name it
+        public void DrawMark()
+        {
+            Rectangle c = TibiaWindow.ClientArea(tibiaHwnd);
+            if (c.IsEmpty) { Toast.Popup("Tibia isn't open - can't draw an area on it.", true); return; }
+            MarkDrawForm f = new MarkDrawForm(c);
+            f.Done = r =>
+            {
+                string name = InputForm.Ask("Area marker", "Name for this area (shown above the frame - leave empty for no name):", "");
+                if (name == null) return;
+                AreaMark m = new AreaMark();
+                m.Name = name.Trim();
+                m.SetRect(r, c.Size);
+                Pictures.Marks.Add(m);
+                Pictures.Save();
+                Toast.Popup("Area \"" + (m.Name.Length > 0 ? m.Name : "(no name)") + "\" added.\nHold Ctrl on its frame: drag = move, Alt + drag = size, right click = menu.", false);
+                if (mainForm != null && !mainForm.IsDisposed && mainForm.Visible) RefreshMain();
+            };
+            f.Show();
+            Front.Take(f, f);
+        }
+
+        public void MarkMenu(AreaMark m)
+        {
+            ContextMenuStrip cm = new ContextMenuStrip();
+            cm.Items.Add("Hide (show again on the Pictures page)", null, (s, e) => { m.Shown = false; Pictures.Save(); });
+            ToolStripMenuItem sn = new ToolStripMenuItem("Show the name", null, (s, e) => { m.ShowName = !m.ShowName; Pictures.Save(); });
+            sn.Checked = m.ShowName;
+            cm.Items.Add(sn);
+            cm.Items.Add("Rename...", null, (s, e) =>
+            {
+                string n = InputForm.Ask("Area marker", "Name for this area:", m.Name);
+                if (n != null) { m.Name = n.Trim(); Pictures.Save(); }
+            });
+            cm.Items.Add("Colour...", null, (s, e) =>
+            {
+                using (ColorDialog cd = new ColorDialog())
+                {
+                    cd.Color = Color.FromArgb(m.Argb); cd.FullOpen = true;
+                    if (cd.ShowDialog() == DialogResult.OK) { m.Argb = cd.Color.ToArgb(); Pictures.Save(); }
+                }
+            });
+            cm.Items.Add("Settings...", null, (s, e) => OpenMain("pictures"));
+            cm.Items.Add(new ToolStripSeparator());
+            cm.Items.Add("Delete", null, (s, e) => { Pictures.Marks.Remove(m); Pictures.Save(); });
+            cm.Closed += (s, e) => { System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 100; t.Tick += (s2, e2) => { t.Stop(); t.Dispose(); cm.Dispose(); }; t.Start(); };
+            cm.Show(Cursor.Position);
+        }
+
         IEnumerable<Form> PictureWindows()
         {
+            if (markLayer != null) yield return markLayer;
             foreach (PicWindow w in picWins.Values) yield return w;
             if (labelLayer != null) yield return labelLayer;
         }
