@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.24.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.24.3.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.24.3",
+                "Pictures page: \"Find text buttons\" and \"Add a picture\" are right at the top.",
+                "The page list on the left scrolls when the window is small." },
             new string[] { "1.24.2",
                 "TibiaTimers' own windows (settings, spawn search, quick timer, messages) are no longer covered by the booking cards, boxes and pictures while you use them." },
             new string[] { "1.24.1",

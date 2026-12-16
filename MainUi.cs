@@ -536,6 +536,7 @@ namespace TibiaTimers
                 navPanel.Dock = DockStyle.Fill;
                 navPanel.FlowDirection = FlowDirection.TopDown;
                 navPanel.WrapContents = false;
+                navPanel.AutoScroll = true;   // small window: the lower pages stay reachable
                 navPanel.BackColor = Theme.Side;
                 navPanel.Padding = new Padding(0, 6, 0, 0);
                 AddNav(navPanel, "\uE916", "Timers", "timers");
@@ -1324,6 +1325,12 @@ namespace TibiaTimers
             {
                 PictureData d = app.Pictures;
                 f.Controls.Add(Note("Pictures on top of Tibia. Like the timers, they only show while you're logged in and Tibia is in front, and clicks go through them."));
+                FlowLayoutPanel top = Row();
+                FlatBtn findTop = new FlatBtn("Find text buttons (newest screenshot)", true);
+                findTop.Click += (s, e) => { Cursor = Cursors.WaitCursor; string m; try { m = app.FindLabels(null); } finally { Cursor = Cursors.Default; } MessageBox.Show(this, m, "TibiaTimers"); RefreshPage(); };
+                FlatBtn addTop = new FlatBtn("\u2795  Add a picture...", false);
+                top.Controls.Add(findTop); top.Controls.Add(addTop);
+                f.Controls.Add(top);
 
                 // ---- own pictures ----
                 f.Controls.Add(Section("Your pictures"));
@@ -1339,6 +1346,7 @@ namespace TibiaTimers
                     else { app.AddPicture(src); RefreshPage(); }
                 };
                 ar.Controls.Add(add);
+                addTop.Click += (s, e) => add.PerformClick();
                 f.Controls.Add(ar);
                 List<string> groups = new List<string>();
                 foreach (OverlayPic o in d.Pics) if (o.Group.Length > 0 && !groups.Contains(o.Group)) groups.Add(o.Group);
