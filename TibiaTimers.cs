@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.24.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.24.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.24.2",
+                "TibiaTimers' own windows (settings, spawn search, quick timer, messages) are no longer covered by the booking cards, boxes and pictures while you use them." },
             new string[] { "1.24.1",
                 "Yalahar buttons get their picture too." },
             new string[] { "1.24.0",
@@ -3633,7 +3635,7 @@ namespace TibiaTimers
         void OnTick(object sender, EventArgs e)
         {
             tickWatch.Restart();
-            try { OnTick2(); }
+            try { OnTick2(); KeepOwnWindowOnTop(); }
             finally
             {
                 tickWatch.Stop();
@@ -5898,6 +5900,36 @@ namespace TibiaTimers
         SpawnSearch spawnWin;
 
         [DllImport("user32.dll", EntryPoint = "SetWindowPos")] static extern bool SetWindowPosApp(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowThreadProcessId")] static extern uint GetWindowPidApp(IntPtr h, out uint pid);
+        [DllImport("user32.dll", EntryPoint = "GetWindowLong")] static extern int GetWindowLongApp(IntPtr h, int idx);
+        [DllImport("user32.dll", EntryPoint = "GetWindow")] static extern IntPtr GetWindowApp(IntPtr h, uint cmd);
+        static readonly uint ownPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+        readonly List<IntPtr> ownRaised = new List<IntPtr>();
+
+        // one of our real windows (settings, spawn search, quick timer, a message ...) in front: it goes above
+        // the cards / boxes / pictures; when you leave it, it's a normal window again
+        void KeepOwnWindowOnTop()
+        {
+            IntPtr fg = TibiaWindow.Foreground;
+            bool own = false;
+            if (fg != IntPtr.Zero)
+            {
+                uint pid; GetWindowPidApp(fg, out pid);
+                own = pid == ownPid && (GetWindowLongApp(fg, -20) & 0x08000000) == 0;   // not one of the overlays (they never take the focus)
+            }
+            if (!own || ownRaised.Count == 0 || ownRaised[ownRaised.Count - 1] != fg)
+            {
+                foreach (IntPtr h in ownRaised) SetWindowPosApp(h, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);   // not topmost any more
+                ownRaised.Clear();
+                if (!own) return;
+                // the window and the windows it belongs to (a message box over the settings window ...), the owner first
+                for (IntPtr h = fg; h != IntPtr.Zero && ownRaised.Count < 6; h = GetWindowApp(h, 4))
+                    if ((GetWindowLongApp(h, -20) & 0x8) == 0) ownRaised.Insert(0, h);   // already topmost by itself: leave it alone
+                if (ownRaised.Count == 0 || ownRaised[ownRaised.Count - 1] != fg) ownRaised.Add(fg);
+            }
+            foreach (IntPtr h in ownRaised) SetWindowPosApp(h, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+        }
 
         // the slot frames lie under everything else of ours (timer boxes, booking / music cards, quick boxes, badge)
         void RaiseAboveOutlines()
