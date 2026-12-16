@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.24.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.24.6.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.24.6",
+                "Less work while TibiaTimers' own windows are in front.",
+                "When TibiaTimers hangs, lag.log now notes what it was doing (to find the Pictures page lag)." },
             new string[] { "1.24.5",
                 "Pictures: paste a link straight from TibiaWiki (or any picture link) - it's downloaded and kept. Also: paste a copied picture, drop a file, or type a TibiaWiki name.",
                 "Magnolia and Mitmah Vanguard buttons are recognized.",
@@ -3583,6 +3586,7 @@ namespace TibiaTimers
             RestoreRunning();   // timers that were running before an update / restart carry on
             RestoreQuick();     // quick timers, raids, stopwatches and spawn cards too
 
+            Perf.StartWatchdog();
             tick = new System.Windows.Forms.Timer();
             tick.Interval = 15;
             tick.Tick += OnTick;
@@ -5933,14 +5937,19 @@ namespace TibiaTimers
             {
                 foreach (IntPtr h in ownRaised) SetWindowPosApp(h, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);   // not topmost any more
                 ownRaised.Clear();
+                ownRaisedAt = DateTime.MinValue;
                 if (!own) return;
                 // the window and the windows it belongs to (a message box over the settings window ...), the owner first
                 for (IntPtr h = fg; h != IntPtr.Zero && ownRaised.Count < 6; h = GetWindowApp(h, 4))
                     if ((GetWindowLongApp(h, -20) & 0x8) == 0) ownRaised.Insert(0, h);   // already topmost by itself: leave it alone
                 if (ownRaised.Count == 0 || ownRaised[ownRaised.Count - 1] != fg) ownRaised.Add(fg);
             }
+            // once a second is enough (the cards don't push themselves up meanwhile)
+            if ((DateTime.UtcNow - ownRaisedAt).TotalMilliseconds < 1000) return;
+            ownRaisedAt = DateTime.UtcNow;
             foreach (IntPtr h in ownRaised) SetWindowPosApp(h, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
         }
+        DateTime ownRaisedAt = DateTime.MinValue;
 
         // the slot frames lie under everything else of ours (timer boxes, booking / music cards, quick boxes, badge)
         void RaiseAboveOutlines()

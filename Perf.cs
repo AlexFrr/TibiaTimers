@@ -67,6 +67,49 @@ namespace TibiaTimers
 
         public static void Note(string line) { Write(line); }
 
+        // when TibiaTimers hangs (no update for 1.5 s), write down what it was doing at that moment
+        static System.Threading.Thread ui;
+        public static void StartWatchdog()
+        {
+            ui = System.Threading.Thread.CurrentThread;
+            System.Threading.Thread t = new System.Threading.Thread(() =>
+            {
+                double caught = -1;
+                while (true)
+                {
+                    System.Threading.Thread.Sleep(250);
+                    try
+                    {
+                        double last = lastTickEnd;
+                        if (last < 0 || last == caught) continue;
+                        if (watch.Elapsed.TotalMilliseconds - last < 1500) continue;
+                        caught = last;
+                        string st = "?";
+#pragma warning disable 618
+                        ui.Suspend();
+                        try { st = new StackTrace(ui, false).ToString(); }
+                        finally { ui.Resume(); }
+#pragma warning restore 618
+                        // only the interesting lines
+                        StringBuilder sb = new StringBuilder();
+                        int n = 0;
+                        foreach (string line in st.Split('\n'))
+                        {
+                            string l = line.Trim();
+                            if (l.Length == 0) continue;
+                            sb.Append("\n      ").Append(l);
+                            if (++n >= 25) break;
+                        }
+                        Write("hanging for 1.5 s - it was doing:" + sb.ToString());
+                    }
+                    catch (Exception ex) { try { Write("hang check failed: " + ex.Message); } catch { } }
+                }
+            });
+            t.IsBackground = true;
+            t.Priority = System.Threading.ThreadPriority.AboveNormal;
+            t.Start();
+        }
+
         static void Write(string line)
         {
             try
