@@ -155,7 +155,7 @@ namespace TibiaTimers
 
         // names TibiaWiki has no picture for (icons\\wiki_missing.txt) - not asked again on every start
         static HashSet<string> missing;
-        static string MissingFile { get { return Path.Combine(IconStore.Folder, "wiki_missing2.txt"); } }   // new list: the old one had pictures refused with 403, not missing
+        static string MissingFile { get { return Path.Combine(IconStore.Folder, "wiki_missing3.txt"); } }   // new list: the old one had pictures refused with 403, not missing
 
         public static bool KnownMissing(string name)
         {
@@ -173,6 +173,7 @@ namespace TibiaTimers
 
         public static void MarkMissing(string name)
         {
+            if (refused) return;   // refused, not missing: try again next time
             string n = (name ?? "").Trim().ToLowerInvariant();
             if (n.Length == 0 || KnownMissing(n)) return;
             lock (typeof(Wiki))
@@ -245,11 +246,13 @@ namespace TibiaTimers
         }
 
         // downloads the TibiaWiki picture of page 'title' and stores it for 'name'
-        [ThreadStatic] static byte[] lastData;   // the file as downloaded (animated GIFs are kept as they are, for animation)
+        [ThreadStatic] static byte[] lastData;
+        [ThreadStatic] static bool refused;      // the last download was refused (403) - that's not "TibiaWiki has no picture"   // the file as downloaded (animated GIFs are kept as they are, for animation)
 
         public static bool SavePicture(string name, string title)
         {
             lastData = null;
+            refused = false;
             string t = title.Trim().Replace(' ', '_');
             Bitmap img = Download(t + ".gif") ?? Download(t + ".png");
             if (img == null)
@@ -354,9 +357,14 @@ namespace TibiaTimers
                 }
                 catch (Exception ex)
                 {
-                    // the picture server refuses .NET on some PCs (403) - Windows' own curl gets through
-                    data = CurlBytes(url);
-                    if (data == null) throw;
+                    // the picture server refuses .NET on some PCs (403) - Windows' own curl gets through, but not always
+                    // at once: a few tries with pauses
+                    for (int tr = 0; tr < 4 && data == null; tr++)
+                    {
+                        if (tr > 0) System.Threading.Thread.Sleep(1500 * tr);
+                        data = CurlBytes(url);
+                    }
+                    if (data == null) { refused = true; throw; }
                     Log(file + " <- " + url + " : " + ex.Message + " -> got it with curl");
                 }
                 lastData = data;

@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.26.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.26.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.26.1",
+                "TibiaWiki pictures: when the wiki's server refuses a download, TibiaTimers tries a few more times - and no longer marks the name as \"no picture\" (it tries again later). Fixes The Moonsnow Magnolia, Medusa, King Tibianus & co not showing up." },
             new string[] { "1.26.0",
                 "Pictures: switch the animation on / off per name (\"Moving\" in the table) and per own picture.",
                 "Timer boxes and button pictures no longer come up over TibiaTimers' own windows while you use them." },
