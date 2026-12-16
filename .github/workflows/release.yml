@@ -58,6 +58,7 @@ jobs:
           ./fetch-pictures.ps1
           $res = @(Get-ChildItem pics\*.gif | ForEach-Object { "/resource:$($_.FullName),pic_$($_.BaseName)" })
           $res += "/resource:huntplaces.json,huntplaces.json"
+          $res += "/resource:raids.json,raids.json"
           Write-Host "Building with $($res.Count) built-in pictures"
           # Windows' media controls (now playing): Windows.winmd + the .NET facades it needs
           $winmd = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\UnionMetadata" -Recurse -Filter Windows.winmd | Where-Object { $_.Directory.Name -match '^10\.' } | Sort-Object { [version]$_.Directory.Name } | Select-Object -Last 1

@@ -544,6 +544,7 @@ namespace TibiaTimers
                 AddNav(navPanel, "\uE767", "Sounds", "sounds");
                 AddNav(navPanel, "\uE77B", "Profiles", "profiles");
                 AddNav(navPanel, "\uE787", "Bookings", "bookings");
+                AddNav(navPanel, "\uE916", "Quick timers", "quick");
                 AddNav(navPanel, "\uE8D6", "Music", "music");
                 AddNav(navPanel, "\uE714", "OBS", "obs");
                 AddNav(navPanel, "\uE713", "App & updates", "app");
@@ -653,6 +654,7 @@ namespace TibiaTimers
                     case "obs": pageTitle.Text = "OBS"; BuildObs(f); break;
                     case "bookings": pageTitle.Text = "Booked spawns"; BuildBookings(f); break;
                     case "music": pageTitle.Text = "Music"; BuildMusic(f); break;
+                    case "quick": pageTitle.Text = "Quick timers"; BuildQuick(f); break;
                     case "app": pageTitle.Text = "App & updates"; BuildApp(f); break;
                     case "help": pageTitle.Text = "How to use"; BuildHelp(f); break;
                     default: pageTitle.Text = "Timers"; BuildTimers(f); break;
@@ -1202,6 +1204,63 @@ namespace TibiaTimers
             }
 
             // ---------- Bookings ----------
+            void BuildQuick(FlowLayoutPanel f)
+            {
+                Settings st = app.settings;
+                f.Controls.Add(Note("Press Ctrl + Alt + R (or tray menu > Quick timer) and pick: paste a raid message, an own timer (\"15m\", \"1 hour\", \"1:30\") or a stopwatch. " +
+                                    "If a raid message is on the clipboard, it opens with that right away. Ctrl + drag moves a box (new ones then appear there), Alt + drag resizes, Ctrl + right click closes it."));
+                AddToggle(f, "Ctrl + Alt + R opens quick timers", st.QuickOn, null, v => { st.QuickOn = v; app.settings.Save(); });
+                FlatBtn open = new FlatBtn("Open quick timers now", true);
+                open.Click += (s, e) => app.OpenQuick();
+                f.Controls.Add(open);
+
+                f.Controls.Add(Section("On the boxes"));
+                AddToggle(f, "Pictures (creatures of the raid / your picture)", st.QuickPics, null, v => { st.QuickPics = v; app.settings.Save(); });
+                FlowLayoutPanel mp = Row();
+                Label mpl = new Label(); mpl.Text = "At most this many pictures per box:"; mpl.AutoSize = true; mpl.ForeColor = Theme.Text; mpl.Font = Theme.F(10f); mpl.Margin = new Padding(0, 6, 8, 0);
+                NumericUpDown mpn = new NumericUpDown(); mpn.Minimum = 1; mpn.Maximum = 10; mpn.Width = 56; mpn.Value = Math.Max(1, Math.Min(10, st.QuickMaxPics));
+                mpn.ValueChanged += (s, e) => { st.QuickMaxPics = (int)mpn.Value; app.settings.Save(); };
+                mp.Controls.Add(mpl); mp.Controls.Add(mpn);
+                f.Controls.Add(mp);
+                AddToggle(f, "Raid: where it is (area and city)", st.QuickCity, null, v => { st.QuickCity = v; app.settings.Save(); });
+                AddToggle(f, "Raid: time until the next message", st.QuickNext, null, v => { st.QuickNext = v; app.settings.Save(); });
+                AddToggle(f, "Raid: time until the last wave / boss", st.QuickEnd, null, v => { st.QuickEnd = v; app.settings.Save(); });
+                AddToggle(f, "Raid: the next message's text", st.QuickMsg, null, v => { st.QuickMsg = v; app.settings.Save(); });
+                AddToggle(f, "Clock times too (\"until 19:45\")", st.QuickClock, null, v => { st.QuickClock = v; app.settings.Save(); });
+                AddToggle(f, "Keep downloaded pictures for next time", st.QuickSavePics, "Off: pictures downloaded for a box are deleted again when it closes.", v => { st.QuickSavePics = v; app.settings.Save(); });
+
+                f.Controls.Add(Section("When a timer ends"));
+                FlowLayoutPanel sr = Row();
+                Label sl = new Label(); sl.Text = "Sound"; sl.AutoSize = false; sl.Size = new Size(190, 26); sl.ForeColor = Theme.Text; sl.Font = Theme.F(10f); sl.TextAlign = ContentAlignment.MiddleLeft;
+                SoundPicker sp = new SoundPicker(st.QuickSound, false);
+                sp.Volume = () => App.CurrentVolume;
+                sp.Changed += (s, e) => { st.QuickSound = sp.Value; app.settings.Save(); };
+                sr.Controls.Add(sl); sr.Controls.Add(sp);
+                f.Controls.Add(sr);
+                FlowLayoutPanel kr = Row();
+                Label kl = new Label(); kl.Text = "Stays at 0:00 for"; kl.AutoSize = true; kl.ForeColor = Theme.Text; kl.Font = Theme.F(10f); kl.Margin = new Padding(0, 6, 8, 0);
+                NumericUpDown kn = new NumericUpDown(); kn.Minimum = 0; kn.Maximum = 3600; kn.Increment = 10; kn.Width = 70; kn.Value = Math.Max(0, Math.Min(3600, st.QuickKeep));
+                kn.ValueChanged += (s, e) => { st.QuickKeep = (int)kn.Value; app.settings.Save(); };
+                Label kl2 = new Label(); kl2.Text = "seconds"; kl2.AutoSize = true; kl2.ForeColor = Theme.Muted; kl2.Font = Theme.F(9.5f); kl2.Margin = new Padding(6, 6, 0, 0);
+                kr.Controls.Add(kl); kr.Controls.Add(kn); kr.Controls.Add(kl2);
+                f.Controls.Add(kr);
+
+                f.Controls.Add(Section("Look"));
+                int cur = st.QuickOpacity > 0 ? st.QuickOpacity : st.BoxOpacity;
+                Label ol = new Label(); ol.AutoSize = true; ol.ForeColor = Theme.Text; ol.Font = Theme.F(10f); ol.Margin = new Padding(0, 0, 0, 2);
+                ol.Text = "Boxes are " + cur + "% visible" + (st.QuickOpacity > 0 ? "" : "  (same as the timers)");
+                f.Controls.Add(ol);
+                Slider osl = new Slider(10, 100, cur);
+                osl.ValueChanged += (s, e) => { st.QuickOpacity = osl.Value; ol.Text = "Boxes are " + osl.Value + "% visible"; app.settings.Save(); };
+                f.Controls.Add(osl);
+                FlatBtn rs = new FlatBtn("Reset size", false);
+                rs.Click += (s, e) => { st.QuickScale = 1f; app.settings.Save(); };
+                FlatBtn stop = new FlatBtn("Close all quick timers", false);
+                stop.Click += (s, e) => app.StopAllQuick();
+                FlowLayoutPanel br = Row(); br.Controls.Add(rs); br.Controls.Add(stop);
+                f.Controls.Add(br);
+            }
+
             void BuildMusic(FlowLayoutPanel f)
             {
                 Settings st = app.settings;

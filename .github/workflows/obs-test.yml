@@ -2,7 +2,7 @@ name: Tests
 on:
   push:
     branches: [main]
-    paths: ['Obs.cs', 'Bookings.cs', 'TibiaLoot.cs', 'Presence.cs', 'Spots.cs', 'huntplaces.json', 'tests/**', '.github/workflows/obs-test.yml']
+    paths: ['Obs.cs', 'Bookings.cs', 'TibiaLoot.cs', 'Presence.cs', 'Spots.cs', 'huntplaces.json', 'QuickCore.cs', 'raids.json', 'tests/**', '.github/workflows/obs-test.yml']
   workflow_dispatch:
 jobs:
   test:
@@ -26,6 +26,10 @@ jobs:
           Write-Host "---- obs.log"; if (Test-Path obs.log) { Get-Content obs.log }
           Write-Host "---- mock"; Get-Content mock.txt, mockerr.txt -ErrorAction SilentlyContinue
           Stop-Process -Id $mock.Id -ErrorAction SilentlyContinue
+          & $csc /nologo /out:quicktest.exe /r:System.Web.Extensions.dll /resource:raids.json,raids.json QuickCore.cs tests\QuickTest.cs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          ./quicktest.exe
+          $qcode = $LASTEXITCODE
           & $csc /nologo /out:booktest.exe /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Web.Extensions.dll Bookings.cs Presence.cs TibiaLoot.cs tests\BookingsTest.cs
           if ($LASTEXITCODE -ne 0) { exit 1 }
           ./booktest.exe
@@ -34,4 +38,5 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           ./loottest.exe
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ($qcode -ne 0) { exit 1 }
           exit $code

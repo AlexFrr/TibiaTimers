@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.21.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.22.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,11 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.22.0",
+                "New: Ctrl + Alt + R opens quick timers - paste a raid message, set your own timer (\"15m\", \"1 hour\", ...) or start a stopwatch.",
+                "Raid messages are recognised (TibiaWiki timings): the box counts down to the next message and to the last wave / boss, with the creatures' pictures and where it is.",
+                "Own timers and stopwatches can have a reason and a picture. New boxes appear where you put the last one (Ctrl + drag); Ctrl + right click closes one.",
+                "Quick timers page: pick what the boxes show." },
             new string[] { "1.21.2",
                 "Slot frames: slots of the same item right next to or under each other get one shared frame.",
                 "Clicks near your slots are written to input.log (settings folder), to find out why a slot doesn't start its timer." },
@@ -772,6 +777,14 @@ namespace TibiaTimers
         public bool BookPrevGapOn = true, BookNextGapOn = true;  // only right before / after you ...
         public int BookPrevGapMin = 60, BookNextGapMin = 60;     // ... within this many minutes
         public bool BookFreeAfter = true;         // "Free after you until 08:15"
+        // quick timers (Ctrl + Alt + R): raid messages, own timers, stopwatches
+        public bool QuickOn = true;
+        public int QuickX = 300, QuickY = 120;    // where the last one was put (new ones go there)
+        public float QuickScale = 1f;
+        public int QuickOpacity = 0;
+        public bool QuickPics = true, QuickCity = true, QuickNext = true, QuickEnd = true, QuickMsg = false, QuickClock = false, QuickSavePics = true;
+        public int QuickMaxPics = 3, QuickKeep = 60;   // pictures per box; seconds a finished timer stays
+        public string QuickSound = "builtin:Asterisk";
         public bool MusicOn = false;              // "now playing" card (Spotify)
         public bool MusicOnlySpotify = true;      // false: any player Windows knows about (browser, ...)
         public bool MusicHidePaused = true;       // hide the card while paused
@@ -980,6 +993,21 @@ namespace TibiaTimers
                         else if (key == "BookPrev") s.BookPrev = val.Trim() == "1";
                         else if (key == "BookPic") s.BookPic = val.Trim() == "1";
                         else if (key == "MusicOn") s.MusicOn = val.Trim() == "1";
+                        else if (key == "QuickOn") s.QuickOn = val.Trim() == "1";
+                        else if (key == "QuickX") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickX = n; }
+                        else if (key == "QuickY") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickY = n; }
+                        else if (key == "QuickScale") { float f; if (float.TryParse(val.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out f)) s.QuickScale = Math.Max(0.6f, Math.Min(2.5f, f)); }
+                        else if (key == "QuickOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickOpacity = n <= 0 ? 0 : Math.Max(10, Math.Min(100, n)); }
+                        else if (key == "QuickPics") s.QuickPics = val.Trim() == "1";
+                        else if (key == "QuickCity") s.QuickCity = val.Trim() == "1";
+                        else if (key == "QuickNext") s.QuickNext = val.Trim() == "1";
+                        else if (key == "QuickEnd") s.QuickEnd = val.Trim() == "1";
+                        else if (key == "QuickMsg") s.QuickMsg = val.Trim() == "1";
+                        else if (key == "QuickClock") s.QuickClock = val.Trim() == "1";
+                        else if (key == "QuickSavePics") s.QuickSavePics = val.Trim() == "1";
+                        else if (key == "QuickMaxPics") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickMaxPics = Math.Max(1, Math.Min(10, n)); }
+                        else if (key == "QuickKeep") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickKeep = Math.Max(0, Math.Min(3600, n)); }
+                        else if (key == "QuickSound") s.QuickSound = val.Trim();
                         else if (key == "BookPrevGapOn") s.BookPrevGapOn = val.Trim() == "1";
                         else if (key == "BookAlso") { s.BookAlso = new List<string>(); foreach (string a in val.Split('|')) if (a.Trim().Length > 0) s.BookAlso.Add(a.Trim()); }
                         else if (key == "BookNextGapOn") s.BookNextGapOn = val.Trim() == "1";
@@ -1100,6 +1128,21 @@ namespace TibiaTimers
                 lines.Add("BookPrev=" + (BookPrev ? "1" : "0"));
                 lines.Add("BookPic=" + (BookPic ? "1" : "0"));
                 lines.Add("MusicOn=" + (MusicOn ? "1" : "0"));
+                lines.Add("QuickOn=" + (QuickOn ? "1" : "0"));
+                lines.Add("QuickX=" + QuickX);
+                lines.Add("QuickY=" + QuickY);
+                lines.Add("QuickScale=" + QuickScale.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                lines.Add("QuickOpacity=" + QuickOpacity);
+                lines.Add("QuickPics=" + (QuickPics ? "1" : "0"));
+                lines.Add("QuickCity=" + (QuickCity ? "1" : "0"));
+                lines.Add("QuickNext=" + (QuickNext ? "1" : "0"));
+                lines.Add("QuickEnd=" + (QuickEnd ? "1" : "0"));
+                lines.Add("QuickMsg=" + (QuickMsg ? "1" : "0"));
+                lines.Add("QuickClock=" + (QuickClock ? "1" : "0"));
+                lines.Add("QuickSavePics=" + (QuickSavePics ? "1" : "0"));
+                lines.Add("QuickMaxPics=" + QuickMaxPics);
+                lines.Add("QuickKeep=" + QuickKeep);
+                lines.Add("QuickSound=" + QuickSound);
                 lines.Add("BookPrevGapOn=" + (BookPrevGapOn ? "1" : "0"));
                 lines.Add("BookAlso=" + string.Join("|", BookAlso.ConvertAll(CleanName).ToArray()));
                 lines.Add("BookNextGapOn=" + (BookNextGapOn ? "1" : "0"));
@@ -3459,6 +3502,7 @@ namespace TibiaTimers
             open.Font = new Font(open.Font, FontStyle.Bold);
             menu.Items.Add(open);
             menu.Items.Add("Set up slots (latest screenshot)", null, (s, e) => OpenSetup());
+            menu.Items.Add("Quick timer / raid message...   (Ctrl+Alt+R)", null, (s, e) => OpenQuick());
             menu.Items.Add(new ToolStripSeparator());
             hideItem = new ToolStripMenuItem("Hide all timers");
             hideItem.Checked = settings.HideAll;
@@ -3572,6 +3616,10 @@ namespace TibiaTimers
             Perf.Mark("bookings");
             UpdateMusic(client, show, grab);
             Perf.Mark("music");
+            bool qk = settings.QuickOn && IsDown(0x52) && IsDown(0x11) && IsDown(0x12);   // Ctrl + Alt + R (anywhere)
+            if (qk && !quickKeyWas) OpenQuick();
+            quickKeyWas = qk;
+            UpdateQuick(client, show, grab);
 
             if (tibiaFg) { string pc = TibiaWindow.Character(fg); if (pc != null || playingChar == null) playingChar = pc; }
             if (tibiaFg && playingChar != null && settings.AutoProfile) CheckRename(playingChar);   // also when you were logged in already (once per 12 h)
@@ -5600,6 +5648,125 @@ namespace TibiaTimers
             if (musicWin != null && !musicWin.IsDisposed) { musicWin.Scale = settings.MusicScale; musicWin.Version++; musicWin.Invalidate(); }
         }
 
+        // ================= quick timers (Ctrl + Alt + R) =================
+        readonly List<QuickBox> quickBoxes = new List<QuickBox>();
+        readonly Dictionary<QuickBox, Point> quickPos = new Dictionary<QuickBox, Point>();   // relative to Tibia's window
+        QuickWindow quickWin;
+        bool quickKeyWas;
+
+        public void OpenQuick()
+        {
+            if (quickWin != null && !quickWin.IsDisposed) { quickWin.Activate(); return; }
+            // raid text on the clipboard: start right there
+            string page = "timer", clip = "";
+            try { if (Clipboard.ContainsText()) clip = Clipboard.GetText(); } catch { }
+            if (clip.Length > 0 && clip.Length < 5000 && Raids.Find(clip, DateTime.Now) != null) page = "raid";
+            quickWin = new QuickWindow(page);
+            quickWin.Start = AddQuick;
+            quickWin.Show();
+            quickWin.Activate();
+        }
+
+        void AddQuick(QuickItem it)
+        {
+            QuickBox b = new QuickBox();
+            b.Item = it;
+            b.Scale = settings.QuickScale;
+            b.Picture = n => CreaturePic(n);
+            b.Dropped = (qb, p) =>
+            {
+                Rectangle c = TibiaWindow.ClientArea(tibiaHwnd);
+                if (c.IsEmpty) return;
+                quickPos[qb] = new Point(p.X - c.X, p.Y - c.Y);
+                settings.QuickX = p.X - c.X; settings.QuickY = p.Y - c.Y;   // new ones go here
+                settings.Save();
+            };
+            b.Resized = (qb, sc) => { settings.QuickScale = sc; settings.Save(); };
+            b.Closing = qb => CloseQuick(qb);
+            // the last place you put one; below the others if that's taken
+            Point at = new Point(settings.QuickX, settings.QuickY);
+            int bottom = int.MinValue;
+            foreach (QuickBox o in quickBoxes)
+            {
+                Point op;
+                if (!quickPos.TryGetValue(o, out op)) continue;
+                if (Math.Abs(op.X - at.X) < 40 && op.Y >= at.Y - 5) bottom = Math.Max(bottom, op.Y + Math.Max(o.Height, 30) + 4);
+            }
+            if (bottom != int.MinValue) at = new Point(at.X, bottom);
+            quickPos[b] = at;
+            quickBoxes.Add(b);
+            if (settings.QuickPics && it.Pictures.Count > 0)
+            {
+                List<string> names = new List<string>(it.Pictures);
+                ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    foreach (string n in names)
+                    {
+                        try
+                        {
+                            if (Wiki.KnownMissing(n)) continue;
+                            if (File.Exists(Path.Combine(IconStore.Folder, Wiki.WikiFileFor(n)))) continue;
+                            using (Bitmap bi = Wiki.BuiltIn(n)) if (bi != null) continue;
+                            if (!Wiki.SavePicture(n, n)) Wiki.MarkMissing(n);
+                            else lock (creaturePics) creaturePics.Remove(n);
+                        }
+                        catch { }
+                    }
+                });
+            }
+        }
+
+        void CloseQuick(QuickBox b)
+        {
+            quickBoxes.Remove(b);
+            quickPos.Remove(b);
+            if (!settings.QuickSavePics)
+                foreach (string n in b.Item.Pictures)
+                {
+                    bool used = false;
+                    foreach (QuickBox o in quickBoxes) if (o.Item.Pictures.Contains(n)) used = true;
+                    if (used) continue;
+                    try
+                    {
+                        string f = Path.Combine(IconStore.Folder, Wiki.WikiFileFor(n));
+                        lock (creaturePics) creaturePics.Remove(n);
+                        if (File.Exists(f)) File.Delete(f);
+                    }
+                    catch { }
+                }
+            if (!b.IsDisposed) b.Close();
+        }
+
+        void UpdateQuick(Rectangle client, bool show, bool grab)
+        {
+            if (quickBoxes.Count == 0) return;
+            DateTime now = DateTime.Now;
+            foreach (QuickBox b in quickBoxes.ToArray())
+            {
+                QuickItem it = b.Item;
+                if (it.Kind == "timer" && now >= it.End)
+                {
+                    if (!it.Alerted)
+                    {
+                        it.Alerted = true;
+                        if (settings.Sound && !string.IsNullOrEmpty(settings.QuickSound) && settings.QuickSound != "none") Sounds.Play(settings.QuickSound, settings.Volume);
+                        b.FlashUntil = now.AddSeconds(6);
+                    }
+                    if ((now - it.End).TotalSeconds > settings.QuickKeep) { CloseQuick(b); continue; }
+                }
+                if (it.Kind == "raid" && it.Raid != null && now > it.Raid.Start.AddSeconds(it.Raid.Raid.LastSecond).AddMinutes(3)) { CloseQuick(b); continue; }
+                b.ShowPics = settings.QuickPics; b.MaxPics = settings.QuickMaxPics;
+                b.ShowCity = settings.QuickCity; b.ShowNext = settings.QuickNext; b.ShowEnd = settings.QuickEnd; b.ShowMsg = settings.QuickMsg; b.ShowClock = settings.QuickClock;
+                if (!b.Busy) b.SetClickThrough(!grab);
+                b.ApplyOpacity(settings.QuickOpacity > 0 ? settings.QuickOpacity : Look.Opacity);
+                Point rel;
+                if (!quickPos.TryGetValue(b, out rel)) rel = new Point(settings.QuickX, settings.QuickY);
+                b.Place(new Point(client.X + rel.X, client.Y + rel.Y), show && !client.IsEmpty, now);
+            }
+        }
+
+        public void StopAllQuick() { foreach (QuickBox b in quickBoxes.ToArray()) CloseQuick(b); }
+
         // ================= OBS =================
         public readonly ObsLink obs = new ObsLink();
         public readonly OverlayServer overlay = new OverlayServer();
@@ -5717,6 +5884,13 @@ namespace TibiaTimers
                 int bop = Math.Max(10, Math.Min(100, settings.BookObsOpacity > 0 ? settings.BookObsOpacity : settings.BookOpacity > 0 ? settings.BookOpacity : Look.Opacity));
                 AddBox(sb, ref first, alive, "bookings", bk.Version + "_" + bk.Width + "x" + bk.Height + "_" + bop, bk.Left - c.X + dx, bk.Top - c.Y + dy, bk.Width, bk.Height,
                        g => bk.PaintTo(g), bop);
+            }
+            foreach (QuickBox qb in quickBoxes)
+            {
+                if (qb.IsDisposed || !qb.Visible) continue;
+                QuickBox q = qb;
+                int qop = Math.Max(10, Math.Min(100, settings.QuickOpacity > 0 ? settings.QuickOpacity : Look.Opacity));
+                AddBox(sb, ref first, alive, "quick" + q.GetHashCode(), q.Version + "_" + q.Width + "x" + q.Height + "_" + qop, q.Left - c.X + dx, q.Top - c.Y + dy, q.Width, q.Height, g => q.PaintTo(g), qop);
             }
             if (musicWin != null && !musicWin.IsDisposed && musicWin.Visible)
             {

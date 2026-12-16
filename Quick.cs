@@ -1,0 +1,496 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+
+namespace TibiaTimers
+{
+    // ======================================================================
+    // One quick timer / stopwatch / raid on top of Tibia
+    // ======================================================================
+    class QuickItem
+    {
+        public string Kind = "timer";      // timer / stopwatch / raid
+        public string Title = "";
+        public List<string> Pictures = new List<string>();   // item / creature names (TibiaWiki pictures)
+        public DateTime Start, End;        // local time; End for timers
+        public RaidHit Raid;
+        public bool Alerted;
+    }
+
+    class QuickBox : Form
+    {
+        public QuickItem Item;
+        public float Scale = 1f;
+        public int Version;
+        public Func<string, Bitmap> Picture;
+        public Action<QuickBox, Point> Dropped;
+        public Action<QuickBox, float> Resized;
+        public Action<QuickBox> Closing;
+        // what to show (QuickTimers page)
+        public bool ShowPics = true, ShowCity = true, ShowNext = true, ShowEnd = true, ShowMsg = false, ShowClock = false;
+        public int MaxPics = 3;
+        public DateTime FlashUntil = DateTime.MinValue;
+
+        bool clickThrough = true, dragging, resizing;
+        Point grab;
+        float startScale;
+        int startY;
+        int appliedAlpha = -1;
+        string lastSig = "";
+        DateTime topAt = DateTime.MinValue;
+
+        const int GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOPMOST = 0x8, WS_EX_LAYERED = 0x80000;
+        [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int idx);
+        [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int idx, int val);
+        [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+        [DllImport("user32.dll")] static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);
+
+        public QuickBox()
+        {
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            StartPosition = FormStartPosition.Manual;
+            TopMost = true;
+            BackColor = Color.Black;
+            DoubleBuffered = true;
+            Text = "TibiaTimers quick timer";
+            Size = new Size(220, 60);
+        }
+
+        protected override bool ShowWithoutActivation { get { return true; } }
+
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_LAYERED;
+                if (clickThrough) cp.ExStyle |= WS_EX_TRANSPARENT;
+                return cp;
+            }
+        }
+
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); appliedAlpha = -1; ApplyOpacity(100); }
+
+        public void ApplyOpacity(int pct)
+        {
+            if (!IsHandleCreated) return;
+            byte a = (byte)Math.Round(Math.Max(10, Math.Min(100, pct)) * 2.55);
+            if (a == appliedAlpha) return;
+            int ex = GetWindowLong(Handle, GWL_EXSTYLE);
+            if ((ex & WS_EX_LAYERED) == 0) SetWindowLong(Handle, GWL_EXSTYLE, ex | WS_EX_LAYERED);
+            SetLayeredWindowAttributes(Handle, 0, a, 0x2);
+            appliedAlpha = a;
+        }
+
+        public bool Busy { get { return dragging; } }
+
+        public void SetClickThrough(bool on)
+        {
+            if (on == clickThrough) return;
+            clickThrough = on;
+            if (!IsHandleCreated) return;
+            int ex = GetWindowLong(Handle, GWL_EXSTYLE);
+            SetWindowLong(Handle, GWL_EXSTYLE, (on ? (ex | WS_EX_TRANSPARENT) : (ex & ~WS_EX_TRANSPARENT)) | WS_EX_LAYERED);
+        }
+
+        // ---- the text lines ----
+        public struct Line { public string Text; public Color Color; public bool Big; }
+
+        public List<Line> Lines(DateTime now)
+        {
+            List<Line> l = new List<Line>();
+            QuickItem it = Item;
+            Color grey = Color.FromArgb(170, 170, 180), gold = Color.FromArgb(242, 160, 70);
+            if (it.Kind == "timer")
+            {
+                TimeSpan left = it.End - now;
+                l.Add(new Line { Text = left > TimeSpan.Zero ? Durations.Clock(left + TimeSpan.FromSeconds(0.999)) : "0:00", Color = left > TimeSpan.Zero ? Color.White : Color.FromArgb(235, 80, 60), Big = true });
+                if (ShowClock) l.Add(new Line { Text = "until " + it.End.ToString("HH:mm"), Color = grey });
+            }
+            else if (it.Kind == "stopwatch")
+            {
+                l.Add(new Line { Text = Durations.Clock(now - it.Start), Color = Color.White, Big = true });
+                if (ShowClock) l.Add(new Line { Text = "since " + it.Start.ToString("HH:mm"), Color = grey });
+            }
+            else if (it.Raid != null)
+            {
+                RaidHit h = it.Raid;
+                DateTime start = h.Start;
+                // next message / last wave (or boss) after now
+                DateTime? nextMsg = null, end = null;
+                string nextText = "";
+                foreach (var e in h.Raid.Events)
+                {
+                    DateTime t = start.AddSeconds(e.Key);
+                    if (e.Value.Length > 0 && t > now && nextMsg == null) { nextMsg = t; nextText = e.Value; }
+                }
+                end = start.AddSeconds(h.Raid.LastSecond);
+                if (ShowCity && (h.Raid.City.Length > 0 || h.Raid.Area.Length > 0))
+                    l.Add(new Line { Text = h.Raid.Area.Length > 0 ? h.Raid.Area + (h.Raid.City.Length > 0 && !h.Raid.Area.Contains(h.Raid.City) ? " (" + h.Raid.City + ")" : "") : h.Raid.City, Color = grey });
+                if (ShowNext && nextMsg != null && nextMsg != end)
+                    l.Add(new Line { Text = "Next message " + When(nextMsg.Value, now), Color = Color.White });
+                if (ShowEnd)
+                {
+                    if (end.Value > now) l.Add(new Line { Text = (h.Raid.Events.Count > 1 ? "Last wave " : "Spawn ") + When(end.Value, now), Color = gold });
+                    else l.Add(new Line { Text = "Running since " + Durations.Clock(now - end.Value), Color = gold });
+                }
+                if (ShowMsg && nextText.Length > 0) l.Add(new Line { Text = "\u201C" + nextText + "\u201D", Color = grey });
+            }
+            return l;
+        }
+
+        string When(DateTime t, DateTime now)
+        {
+            string c = "in " + Durations.Clock(t - now + TimeSpan.FromSeconds(0.999));
+            return ShowClock ? c + "  (" + t.ToString("HH:mm") + ")" : c;
+        }
+
+        // ---- sizes from the real text height ----
+        float fontScale = -1f;
+        Font TitleFont, BigFont, LineFont;
+        int titleH, bigH, lineH, pad, pic;
+
+        void Fonts()
+        {
+            if (fontScale == Scale && TitleFont != null) return;
+            fontScale = Scale;
+            foreach (Font f in new Font[] { TitleFont, BigFont, LineFont }) if (f != null) f.Dispose();
+            TitleFont = new Font("Segoe UI", 10f * Scale, FontStyle.Bold);
+            BigFont = new Font("Segoe UI", 15f * Scale, FontStyle.Bold);
+            LineFont = new Font("Segoe UI", 9f * Scale);
+            TextFormatFlags nf = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine;
+            titleH = TextRenderer.MeasureText("Ag", TitleFont, new Size(999, 99), nf).Height;
+            bigH = TextRenderer.MeasureText("0:00", BigFont, new Size(999, 99), nf).Height;
+            lineH = TextRenderer.MeasureText("Ag", LineFont, new Size(999, 99), nf).Height;
+            pad = Math.Max(4, (int)Math.Round(7 * Scale));
+            pic = Math.Max(18, (int)Math.Round((titleH + bigH) * 0.62));
+        }
+
+        List<Bitmap> Pics()
+        {
+            List<Bitmap> l = new List<Bitmap>();
+            if (!ShowPics || Picture == null) return l;
+            foreach (string n in Item.Pictures)
+            {
+                if (l.Count >= Math.Max(1, MaxPics)) break;
+                Bitmap b = Picture(n);
+                if (b != null) l.Add(b);
+            }
+            return l;
+        }
+
+        int TextH(List<Line> lines)
+        {
+            int h = Item.Title.Length > 0 ? titleH + 2 : 0;
+            foreach (Line ln in lines) h += (ln.Big ? bigH : lineH) + 2;
+            return Math.Max(titleH, h - 2);
+        }
+
+        public Size Needed(DateTime now)
+        {
+            Fonts();
+            List<Line> lines = Lines(now);
+            List<Bitmap> pics = Pics();
+            TextFormatFlags mf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            int w = 0;
+            using (Bitmap tmp = new Bitmap(1, 1))
+            using (Graphics g = Graphics.FromImage(tmp))
+            {
+                if (Item.Title.Length > 0) w = TextRenderer.MeasureText(g, Item.Title, TitleFont, new Size(9999, 99), mf).Width;
+                foreach (Line ln in lines)
+                {
+                    string t = ln.Big ? Regex.Replace(ln.Text, "\\d", "8") : ln.Text;   // the time doesn't make the box twitch
+                    w = Math.Max(w, TextRenderer.MeasureText(g, t, ln.Big ? BigFont : LineFont, new Size(9999, 99), mf).Width);
+                }
+            }
+            w = Math.Min(w, (int)(320 * Scale));
+            int th = TextH(lines);
+            int ph = pics.Count > 0 ? pics.Count * pic + (pics.Count - 1) * 3 : 0;
+            int pw = pics.Count > 0 ? pic + pad : 0;
+            return new Size(pad + pw + Math.Max(w, (int)(90 * Scale)) + pad, pad + Math.Max(th, ph) + pad);
+        }
+
+        public void Place(Point p, bool visible, DateTime now)
+        {
+            if (dragging) return;
+            if (!visible) { if (Visible) Hide(); return; }
+            StringBuilder sb = new StringBuilder();
+            foreach (Line ln in Lines(now)) sb.Append(ln.Text).Append('|');
+            bool flash = now < FlashUntil && (now.Millisecond / 400) % 2 == 0;
+            string sig = sb.ToString() + Item.Title + Scale + Pics().Count + flash + ShowPics + MaxPics;
+            if (sig != lastSig)
+            {
+                lastSig = sig;
+                Size s = Needed(now);
+                if (Size != s) Size = s;
+                Version++;
+                Invalidate();
+            }
+            bool fresh = !Visible;
+            if (fresh) Show();
+            if (Location != p) Location = p;
+            if (fresh || (DateTime.UtcNow - topAt).TotalMilliseconds > 1000)
+            {
+                topAt = DateTime.UtcNow;
+                SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+            }
+        }
+
+        public void PaintTo(Graphics g)
+        {
+            Fonts();
+            DateTime now = DateTime.Now;
+            int w = ClientSize.Width, h = ClientSize.Height;
+            bool flash = now < FlashUntil && (now.Millisecond / 400) % 2 == 0;
+            g.Clear(flash ? Color.FromArgb(120, 30, 25) : Color.FromArgb(30, 30, 35));
+            using (Pen p = new Pen(flash ? Color.FromArgb(235, 80, 60) : Color.FromArgb(58, 58, 66))) g.DrawRectangle(p, 0, 0, w - 1, h - 1);
+            List<Line> lines = Lines(now);
+            List<Bitmap> pics = Pics();
+            int x = pad;
+            if (pics.Count > 0)
+            {
+                int ph = pics.Count * pic + (pics.Count - 1) * 3;
+                int py = (h - ph) / 2;
+                foreach (Bitmap b in pics)
+                {
+                    float k = Math.Min((float)pic / b.Width, (float)pic / b.Height);
+                    int dw = Math.Max(1, (int)(b.Width * k)), dh = Math.Max(1, (int)(b.Height * k));
+                    g.InterpolationMode = k >= 1f ? InterpolationMode.NearestNeighbor : InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    g.DrawImage(b, new Rectangle(x + (pic - dw) / 2, py + (pic - dh), dw, dh));
+                    py += pic + 3;
+                }
+                g.PixelOffsetMode = PixelOffsetMode.Default;
+                x += pic + pad;
+            }
+            int y = (h - TextH(lines)) / 2;
+            TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+            int tw = Math.Max(10, w - pad - x);
+            if (Item.Title.Length > 0)
+            {
+                TextRenderer.DrawText(g, Item.Title, TitleFont, new Rectangle(x, y, tw, titleH), Color.White, f);
+                y += titleH + 2;
+            }
+            foreach (Line ln in lines)
+            {
+                int lh = ln.Big ? bigH : lineH;
+                TextRenderer.DrawText(g, ln.Text, ln.Big ? BigFont : LineFont, new Rectangle(x, y, tw, lh), ln.Color, f);
+                y += lh + 2;
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e) { PaintTo(e.Graphics); }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (clickThrough) return;
+            if (e.Button == MouseButtons.Right) { if (Closing != null) Closing(this); return; }   // Ctrl + right click: away with it
+            if (e.Button != MouseButtons.Left) return;
+            dragging = true;
+            resizing = (Control.ModifierKeys & Keys.Alt) != 0;
+            grab = e.Location;
+            startScale = Scale;
+            startY = Cursor.Position.Y;
+            Capture = true;
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (!dragging) return;
+            Point c = Cursor.Position;
+            if (resizing)
+            {
+                float ns = Math.Max(0.6f, Math.Min(2.5f, startScale * (1f + (c.Y - startY) / 150f)));
+                if (Math.Abs(ns - Scale) > 0.01f) { Scale = ns; Size = Needed(DateTime.Now); lastSig = ""; Invalidate(); }
+                return;
+            }
+            Location = new Point(c.X - grab.X, c.Y - grab.Y);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (!dragging) return;
+            dragging = false;
+            Capture = false;
+            if (resizing) { resizing = false; if (Resized != null) Resized(this, Scale); return; }
+            if (Dropped != null) Dropped(this, Location);
+        }
+    }
+
+    // ======================================================================
+    // Ctrl + Alt + R: paste a raid message / own timer / stopwatch
+    // ======================================================================
+    class QuickWindow : Form
+    {
+        public Action<QuickItem> Start;
+        readonly Panel body = new Panel();
+        readonly FlatBtn bRaid, bTimer, bWatch;
+
+        public QuickWindow(string page)
+        {
+            Text = "TibiaTimers - quick timer";
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false; MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterScreen;
+            TopMost = true;
+            BackColor = Theme.Bg;
+            ForeColor = Theme.Text;
+            Font = Theme.F(10f);
+            ClientSize = new Size(560, 330);
+            KeyPreview = true;
+
+            FlowLayoutPanel top = new FlowLayoutPanel();
+            top.Dock = DockStyle.Top; top.Height = 46; top.Padding = new Padding(10, 8, 10, 0); top.BackColor = Theme.Bg;
+            bRaid = new FlatBtn("Paste raid message", false);
+            bTimer = new FlatBtn("Timer", false);
+            bWatch = new FlatBtn("Stopwatch", false);
+            bRaid.Click += (s, e) => ShowPage("raid");
+            bTimer.Click += (s, e) => ShowPage("timer");
+            bWatch.Click += (s, e) => ShowPage("stopwatch");
+            top.Controls.Add(bRaid); top.Controls.Add(bTimer); top.Controls.Add(bWatch);
+            body.Dock = DockStyle.Fill; body.Padding = new Padding(12); body.BackColor = Theme.Bg;
+            Controls.Add(body);
+            Controls.Add(top);
+            ShowPage(page);
+        }
+
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.KeyCode == Keys.Escape) Close();
+        }
+
+        Label L(string t, bool muted)
+        {
+            Label l = new Label(); l.Text = t; l.AutoSize = true; l.ForeColor = muted ? Theme.Muted : Theme.Text; l.Font = Theme.F(muted ? 9.5f : 10f);
+            return l;
+        }
+
+        TextBox T(int w)
+        {
+            TextBox t = new TextBox(); t.Width = w; t.Font = Theme.F(11f);
+            return t;
+        }
+
+        static void Mark(FlatBtn b, bool on)
+        {
+            b.BackColor = on ? Theme.Accent : Theme.Card;
+            b.ForeColor = on ? Color.FromArgb(20, 20, 20) : Theme.Text;
+        }
+
+        void ShowPage(string page)
+        {
+            Mark(bRaid, page == "raid"); Mark(bTimer, page == "timer"); Mark(bWatch, page == "stopwatch");
+            body.Controls.Clear();
+            FlowLayoutPanel f = new FlowLayoutPanel();
+            f.Dock = DockStyle.Fill; f.FlowDirection = FlowDirection.TopDown; f.WrapContents = false; f.BackColor = Theme.Bg;
+            body.Controls.Add(f);
+
+            if (page == "raid")
+            {
+                f.Controls.Add(L("Paste the raid message(s) - with Tibia's time in front (e.g. \"19:05 The seals on Ferumbras' old citadel are glowing...\").", true));
+                TextBox box = T(520); box.Multiline = true; box.Height = 150; box.ScrollBars = ScrollBars.Vertical; box.Font = Theme.F(10f);
+                Label found = L("", false); found.MaximumSize = new Size(520, 0);
+                FlatBtn go = new FlatBtn("Start", true); go.Enabled = false;
+                RaidHit hit = null;
+                box.TextChanged += (s, e) =>
+                {
+                    hit = Raids.Find(box.Text, DateTime.Now);
+                    if (hit == null) { found.Text = box.Text.Trim().Length == 0 ? "" : "No raid recognised in that."; go.Enabled = false; return; }
+                    found.Text = hit.Raid.Name + "  -  message " + (MsgNumber(hit) + 1) + " of " + MsgCount(hit.Raid) + " at " + hit.At.ToString("HH:mm:ss") +
+                                 (hit.Raid.City.Length > 0 ? "  (" + hit.Raid.City + ")" : "");
+                    go.Enabled = true;
+                };
+                go.Click += (s, e) =>
+                {
+                    if (hit == null) return;
+                    QuickItem it = new QuickItem();
+                    it.Kind = "raid"; it.Raid = hit; it.Title = hit.Raid.Name; it.Start = hit.Start;
+                    it.Pictures.AddRange(hit.Raid.Mobs);
+                    if (Start != null) Start(it);
+                    Close();
+                };
+                f.Controls.Add(box); f.Controls.Add(found); f.Controls.Add(go);
+                ActiveControl = box;
+                return;
+            }
+
+            bool timer = page == "timer";
+            TableLayoutPanel t = new TableLayoutPanel();
+            t.ColumnCount = timer ? 2 : 1; t.AutoSize = true; t.BackColor = Theme.Bg;
+            FlowLayoutPanel left = new FlowLayoutPanel(); left.FlowDirection = FlowDirection.TopDown; left.AutoSize = true; left.WrapContents = false;
+            left.Controls.Add(L("What for (can stay empty)", true));
+            TextBox reason = T(260);
+            left.Controls.Add(reason);
+            left.Controls.Add(L("Picture: item or creature name (optional)", true));
+            TextBox pic = T(260);
+            left.Controls.Add(pic);
+            t.Controls.Add(left, 0, 0);
+            TextBox time = null;
+            Label parsed = null;
+            if (timer)
+            {
+                FlowLayoutPanel right = new FlowLayoutPanel(); right.FlowDirection = FlowDirection.TopDown; right.AutoSize = true; right.WrapContents = false; right.Margin = new Padding(16, 0, 0, 0);
+                right.Controls.Add(L("How long", true));
+                time = T(200);
+                parsed = L("e.g. 15m, 15 min, 1h, 1 hour 30 min, 90s, 1:30", true);
+                right.Controls.Add(time); right.Controls.Add(parsed);
+                t.Controls.Add(right, 1, 0);
+            }
+            f.Controls.Add(t);
+            FlatBtn start = new FlatBtn(timer ? "Start timer" : "Start stopwatch", true);
+            start.Margin = new Padding(0, 14, 0, 0);
+            f.Controls.Add(start);
+            if (timer)
+            {
+                TextBox tb = time; Label pl = parsed;
+                tb.TextChanged += (s, e) =>
+                {
+                    TimeSpan? d = Durations.Parse(tb.Text);
+                    pl.Text = tb.Text.Trim().Length == 0 ? "e.g. 15m, 15 min, 1h, 1 hour 30 min, 90s, 1:30" : d == null ? "Not understood" : "= " + Durations.Text(d.Value) + "  (until " + DateTime.Now.Add(d.Value).ToString("HH:mm") + ")";
+                    start.Enabled = d != null;
+                };
+                start.Enabled = false;
+            }
+            Action go2 = () =>
+            {
+                QuickItem it = new QuickItem();
+                it.Kind = timer ? "timer" : "stopwatch";
+                it.Title = reason.Text.Trim();
+                it.Start = DateTime.Now;
+                if (timer)
+                {
+                    TimeSpan? d = Durations.Parse(time.Text);
+                    if (d == null) return;
+                    it.End = it.Start.Add(d.Value);
+                    if (it.Title.Length == 0) it.Title = "Timer " + Durations.Text(d.Value);
+                }
+                else if (it.Title.Length == 0) it.Title = "Stopwatch";
+                if (pic.Text.Trim().Length > 0) it.Pictures.Add(pic.Text.Trim());
+                if (Start != null) Start(it);
+                Close();
+            };
+            start.Click += (s, e) => go2();
+            KeyEventHandler enter = (s, e) => { if (e.KeyCode == Keys.Enter && start.Enabled) { e.SuppressKeyPress = true; go2(); } };
+            reason.KeyDown += enter; pic.KeyDown += enter;
+            if (time != null) time.KeyDown += enter;
+            ActiveControl = timer ? time : reason;
+        }
+
+        static int MsgCount(Raid r) { int n = 0; foreach (var e in r.Events) if (e.Value.Length > 0) n++; return n; }
+        static int MsgNumber(RaidHit h) { int n = 0; for (int i = 0; i < h.Index; i++) if (h.Raid.Events[i].Value.Length > 0) n++; return n; }
+    }
+}
