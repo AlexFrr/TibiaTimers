@@ -2395,6 +2395,18 @@ namespace TibiaTimers
                     AddToggle(f, "Show while streaming (LIVE)", st.BadgeLive, null, v => { st.BadgeLive = v; app.settings.Save(); });
                     AddToggle(f, "Show while recording (REC)", st.BadgeRec, null, v => { st.BadgeRec = v; app.settings.Save(); });
                     AddToggle(f, "Show the time (REC  4:19)", st.BadgeTime, "Off: just \"REC\" / \"LIVE\".", v => { st.BadgeTime = v; app.settings.Save(); });
+                    AddToggle(f, "Show \"NOT REC\" while not recording", st.BadgeNotRec, "A reminder that OBS isn't recording right now.", v => { st.BadgeNotRec = v; app.settings.Save(); RefreshPage(); });
+                    if (st.BadgeNotRec)
+                    {
+                        AddToggle(f, "Flash it every few minutes", st.BadgeNotRecFlash, "Turns red and flashes for 10 seconds, like a timer running out.", v => { st.BadgeNotRecFlash = v; app.settings.Save(); });
+                        FlowLayoutPanel fr2 = Row();
+                        Label fl = new Label(); fl.Text = "Every"; fl.ForeColor = Theme.Muted; fl.Font = Theme.F(9.5f); fl.AutoSize = true; fl.Margin = new Padding(0, 8, 6, 0);
+                        NumericUpDown ev = new NumericUpDown(); ev.Minimum = 1; ev.Maximum = 120; ev.Value = Math.Max(1, Math.Min(120, st.BadgeFlashEvery)); ev.Width = 60; ev.Margin = new Padding(0, 5, 6, 0);
+                        ev.ValueChanged += (s, e) => { st.BadgeFlashEvery = (int)ev.Value; app.settings.Save(); };
+                        Label fm = new Label(); fm.Text = "minutes"; fm.ForeColor = Theme.Muted; fm.Font = Theme.F(9.5f); fm.AutoSize = true; fm.Margin = new Padding(0, 8, 6, 0);
+                        fr2.Controls.Add(fl); fr2.Controls.Add(ev); fr2.Controls.Add(fm);
+                        f.Controls.Add(fr2);
+                    }
                     FlatBtn bsz = new FlatBtn("Reset badge size", false);
                     bsz.Click += (s, e) => { st.BadgeScale = 1f; app.settings.Save(); };
                     f.Controls.Add(bsz);

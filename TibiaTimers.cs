@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.11.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.12.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.12",
+                "LIVE / REC badge: can also show \"NOT REC\" while you're not recording - and flash red for 10 seconds every few minutes as a reminder (both optional, the flash interval is up to you)." },
             new string[] { "1.29.11",
                 "Spawn cards show every booking and free time - they used to stop after 8 lines." },
             new string[] { "1.29.10",
@@ -888,6 +890,9 @@ namespace TibiaTimers
         public float BadgeScale = 1f;            // Alt + drag
         public bool BadgeTime = true;            // "REC  4:19" or just "REC"
         public bool BadgeLive = true, BadgeRec = true;   // which ones to show
+        public bool BadgeNotRec = false;                // "NOT REC" while OBS isn't recording
+        public bool BadgeNotRecFlash = true;            // ... and flash it as a reminder
+        public int BadgeFlashEvery = 5;                 // minutes
         public bool OverlayOn = false;           // Browser Source page for OBS
         public int OverlayPort = 47811;
         public string OverlayArea = "tibia";     // tibia = only Tibia's game area (Game / Window Capture) | screen = the whole monitor (Display Capture)
@@ -1243,6 +1248,9 @@ namespace TibiaTimers
                         else if (key == "BadgeTime") s.BadgeTime = val.Trim() == "1";
                         else if (key == "BadgeLive") s.BadgeLive = val.Trim() == "1";
                         else if (key == "BadgeRec") s.BadgeRec = val.Trim() == "1";
+                        else if (key == "BadgeNotRec") s.BadgeNotRec = val.Trim() == "1";
+                        else if (key == "BadgeNotRecFlash") s.BadgeNotRecFlash = val.Trim() == "1";
+                        else if (key == "BadgeFlashEvery") { int n; if (int.TryParse(val.Trim(), out n) && n >= 1 && n <= 120) s.BadgeFlashEvery = n; }
                         else if (key == "BadgeY") { int n; if (int.TryParse(val.Trim(), out n)) s.BadgeY = n; }
                         else if (key == "OverlayOn") s.OverlayOn = val.Trim() == "1";
                         else if (key == "ObsOpacity") { int n; if (int.TryParse(val.Trim(), out n)) s.ObsOpacity = n <= 0 ? 0 : Math.Max(10, Math.Min(100, n)); }
@@ -1397,6 +1405,9 @@ namespace TibiaTimers
                 lines.Add("BadgeTime=" + (BadgeTime ? "1" : "0"));
                 lines.Add("BadgeLive=" + (BadgeLive ? "1" : "0"));
                 lines.Add("BadgeRec=" + (BadgeRec ? "1" : "0"));
+                lines.Add("BadgeNotRec=" + (BadgeNotRec ? "1" : "0"));
+                lines.Add("BadgeNotRecFlash=" + (BadgeNotRecFlash ? "1" : "0"));
+                lines.Add("BadgeFlashEvery=" + BadgeFlashEvery);
                 lines.Add("BadgeY=" + BadgeY);
                 lines.Add("OverlayOn=" + (OverlayOn ? "1" : "0"));
                 lines.Add("OverlayArea=" + (OverlayAreaPicked ? OverlayArea : "tibia"));
@@ -6656,10 +6667,16 @@ namespace TibiaTimers
             ApplyObsSettings();
         }
 
+        DateTime notRecSince = DateTime.MinValue;
+
         void UpdateBadge(Rectangle client, bool show, bool grab)
         {
             bool test = DateTime.UtcNow < badgeTestUntil;
-            bool want = test || (settings.ObsBadge && obs.Connected && ((obs.Streaming && settings.BadgeLive) || (obs.Recording && settings.BadgeRec)));
+            bool recording = obs.Connected && obs.Recording;
+            bool notRec = settings.ObsBadge && settings.BadgeNotRec && !recording;
+            if (!notRec) notRecSince = DateTime.MinValue;
+            else if (notRecSince == DateTime.MinValue) notRecSince = DateTime.UtcNow;
+            bool want = test || notRec || (settings.ObsBadge && obs.Connected && ((obs.Streaming && settings.BadgeLive) || (obs.Recording && settings.BadgeRec)));
             if (!want)
             {
                 if (badge != null && !badge.IsDisposed && badge.Visible) badge.Hide();
@@ -6682,6 +6699,15 @@ namespace TibiaTimers
             badge.Live = obs.Streaming && settings.BadgeLive;
             badge.LiveTime = ObsLink.Clock(obs.StreamNow);
             badge.Rec = (obs.Recording && settings.BadgeRec) || test;
+            badge.NotRec = notRec && !test;
+            // reminder: every few minutes the badge flashes red for 10 seconds (like a timer running out)
+            bool flash = false;
+            if (badge.NotRec && settings.BadgeNotRecFlash)
+            {
+                double sec = (DateTime.UtcNow - notRecSince).TotalSeconds, every = Math.Max(1, settings.BadgeFlashEvery) * 60.0;
+                flash = sec >= every && (sec % every) < 10 && (DateTime.UtcNow.Millisecond / 250) % 2 == 0;
+            }
+            badge.FlashOn = flash;
             badge.RecPaused = obs.RecordPaused;
             badge.RecTime = test && !obs.Recording ? "0:00 (test)" : ObsLink.Clock(obs.RecordNow);
             if (test && client.IsEmpty) client = Screen.PrimaryScreen.Bounds;
@@ -6939,7 +6965,7 @@ namespace TibiaTimers
                     {
                         GraphicsState gs = g.Save();
                         g.TranslateTransform(badge.Left - c.X, badge.Top - c.Y);
-                        StatusBadge.Draw(g, badge.Width, badge.Height, badge.Live, badge.LiveTime, badge.Rec, badge.RecPaused, badge.RecTime, badge.Scale, badge.ShowTime);
+                        StatusBadge.Draw(g, badge.Width, badge.Height, badge.Live, badge.LiveTime, badge.Rec, badge.RecPaused, badge.RecTime, badge.Scale, badge.ShowTime, badge.NotRec, badge.FlashOn);
                         g.Restore(gs);
                     }
                 }

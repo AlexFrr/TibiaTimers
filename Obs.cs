@@ -492,6 +492,7 @@ using System.Windows.Forms;
         public static bool HoldTop;   // one of our own windows is in front: don't push above it
 
         public bool Live, Rec, RecPaused;
+        public bool NotRec, FlashOn;   // "NOT REC" (OBS isn't recording) and its reminder flash
         public string LiveTime = "", RecTime = "";
         public Action<Point> Dropped;   // new top-left, screen coordinates
         bool clickThrough = true, dragging;
@@ -589,6 +590,7 @@ using System.Windows.Forms;
                 // widest the time can get ("88:88:88"), so the badge doesn't twitch every second
                 if (Live) { w = Math.Max(w, TextW(g, LiveText(true, ShowTime ? Eights(LiveTime) : "", ShowTime), f)); rows++; }
                 if (Rec) { w = Math.Max(w, TextW(g, RecText(RecPaused, ShowTime ? Eights(RecTime) : "", ShowTime), f)); rows++; }
+                if (NotRec) { w = Math.Max(w, TextW(g, "NOT REC", f)); rows++; }
                 rows = Math.Max(1, rows);
                 return new Size(l.padX + l.dot + l.gap + w + l.padX + 2, l.padY * 2 + rows * l.lineH + (rows - 1) * l.rowGap + 2);
             }
@@ -598,7 +600,7 @@ using System.Windows.Forms;
         {
             if (dragging) return;
             if (!visible) { if (Visible) Hide(); return; }
-            string look = Live + LiveTime + Rec + RecPaused + RecTime + ((DateTime.UtcNow.Millisecond / 500) == 0) + Scale + ShowTime;
+            string look = Live + LiveTime + Rec + RecPaused + RecTime + ((DateTime.UtcNow.Millisecond / 500) == 0) + Scale + ShowTime + NotRec + FlashOn;
             if (look != lastLook)
             {
                 // only redraw when the text or the blink changed
@@ -619,8 +621,14 @@ using System.Windows.Forms;
 
         public static void Draw(Graphics g, int w, int h, bool live, string liveTime, bool rec, bool recPaused, string recTime, float scale, bool showTime)
         {
+            Draw(g, w, h, live, liveTime, rec, recPaused, recTime, scale, showTime, false, false);
+        }
+
+        public static void Draw(Graphics g, int w, int h, bool live, string liveTime, bool rec, bool recPaused, string recTime, float scale, bool showTime, bool notRec, bool flashOn)
+        {
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (SolidBrush bg = new SolidBrush(Color.FromArgb(230, 14, 14, 16)))
+            // reminder flash: the badge turns red for a moment
+            using (SolidBrush bg = new SolidBrush(flashOn ? Color.FromArgb(235, 200, 30, 30) : Color.FromArgb(230, 14, 14, 16)))
                 g.FillRectangle(bg, 0, 0, w, h);
             bool blink = (DateTime.UtcNow.Millisecond / 500) == 0;
             using (Font f = BadgeFont(scale))
@@ -640,6 +648,13 @@ using System.Windows.Forms;
                     Color dot = recPaused ? Color.FromArgb(150, 150, 150) : blink ? Color.FromArgb(235, 40, 40) : Color.FromArgb(120, 30, 30);
                     using (SolidBrush d = new SolidBrush(dot)) g.FillEllipse(d, 1 + l.padX, y + (l.lineH - l.dot) / 2, l.dot, l.dot);
                     TextRenderer.DrawText(g, RecText(recPaused, recTime, showTime), f, new Point(tx, y), Color.White, tf);
+                    y += l.lineH + l.rowGap;
+                }
+                if (notRec)
+                {
+                    using (Pen d = new Pen(flashOn ? Color.White : Color.FromArgb(150, 150, 150), Math.Max(1.5f, l.dot / 5f)))
+                        g.DrawEllipse(d, 1 + l.padX, y + (l.lineH - l.dot) / 2, l.dot - 1, l.dot - 1);
+                    TextRenderer.DrawText(g, "NOT REC", f, new Point(tx, y), flashOn ? Color.White : Color.FromArgb(200, 200, 200), tf);
                 }
             }
             using (Pen p = new Pen(Color.FromArgb(235, 40, 40), 1f)) g.DrawRectangle(p, 0, 0, w - 1, h - 1);
@@ -647,7 +662,7 @@ using System.Windows.Forms;
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            Draw(e.Graphics, ClientSize.Width, ClientSize.Height, Live, LiveTime, Rec, RecPaused, RecTime, Scale, ShowTime);
+            Draw(e.Graphics, ClientSize.Width, ClientSize.Height, Live, LiveTime, Rec, RecPaused, RecTime, Scale, ShowTime, NotRec, FlashOn);
         }
 
         bool resizing;
