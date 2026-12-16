@@ -339,6 +339,7 @@ namespace TibiaTimers
     class QuickWindow : Form
     {
         public Action<QuickItem> Start;
+        public static Point? LastPos;   // set from the settings; the window opens where it was last
         readonly Panel body = new Panel();
         readonly FlatBtn bRaid, bTimer, bWatch;
 
@@ -348,6 +349,12 @@ namespace TibiaTimers
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false; MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
+            if (LastPos != null)
+            {
+                Rectangle at = new Rectangle(LastPos.Value, new Size(560, 330));
+                foreach (Screen sc in Screen.AllScreens)
+                    if (sc.WorkingArea.IntersectsWith(at)) { StartPosition = FormStartPosition.Manual; Location = LastPos.Value; break; }
+            }
             TopMost = true;
             BackColor = Theme.Bg;
             ForeColor = Theme.Text;
@@ -438,8 +445,9 @@ namespace TibiaTimers
             left.Controls.Add(L("What for (can stay empty)", true));
             TextBox reason = T(260);
             left.Controls.Add(reason);
-            left.Controls.Add(L("Picture: item or creature name (optional)", true));
+            left.Controls.Add(L("Picture (optional): item / creature name, a link (e.g. imgur) or drop a picture here", true));
             TextBox pic = T(260);
+            AcceptPictures(pic);
             left.Controls.Add(pic);
             t.Controls.Add(left, 0, 0);
             TextBox time = null;
@@ -491,6 +499,61 @@ namespace TibiaTimers
             reason.KeyDown += enter; pic.KeyDown += enter;
             if (time != null) time.KeyDown += enter;
             ActiveControl = timer ? time : reason;
+        }
+
+        // drop a picture file, a picture from the browser or a link onto the box
+        static void AcceptPictures(TextBox box)
+        {
+            box.AllowDrop = true;
+            box.DragEnter += (s, e) =>
+            {
+                IDataObject d = e.Data;
+                e.Effect = d.GetDataPresent(DataFormats.FileDrop) || d.GetDataPresent(DataFormats.Bitmap) || d.GetDataPresent(DataFormats.UnicodeText) || d.GetDataPresent(DataFormats.Html)
+                    ? DragDropEffects.Copy : DragDropEffects.None;
+            };
+            box.DragDrop += (s, e) =>
+            {
+                string v = DroppedPicture(e.Data);
+                if (v != null) box.Text = v;
+            };
+        }
+
+        static string DroppedPicture(IDataObject d)
+        {
+            try
+            {
+                if (d.GetDataPresent(DataFormats.FileDrop))
+                {
+                    string[] files = d.GetData(DataFormats.FileDrop) as string[];
+                    if (files != null && files.Length > 0) return files[0];
+                }
+                // dragged out of a browser: the picture's address
+                if (d.GetDataPresent(DataFormats.Html))
+                {
+                    string html = d.GetData(DataFormats.Html) as string ?? "";
+                    Match m = Regex.Match(html, "<img[^>]+src=\"([^\"]+)\"", RegexOptions.IgnoreCase);
+                    if (m.Success && m.Groups[1].Value.StartsWith("http")) return System.Net.WebUtility.HtmlDecode(m.Groups[1].Value);
+                }
+                if (d.GetDataPresent(DataFormats.UnicodeText))
+                {
+                    string t = (d.GetData(DataFormats.UnicodeText) as string ?? "").Trim();
+                    if (t.StartsWith("http")) return t.Split('\n')[0].Trim();
+                }
+                if (d.GetDataPresent(DataFormats.Bitmap))
+                {
+                    Image im = d.GetData(DataFormats.Bitmap) as Image;
+                    if (im != null)
+                    {
+                        string dir = Path.Combine(IconStore.Folder, "quick");
+                        Directory.CreateDirectory(dir);
+                        string f = Path.Combine(dir, "drop_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".png");
+                        im.Save(f, System.Drawing.Imaging.ImageFormat.Png);
+                        return f;
+                    }
+                }
+            }
+            catch { }
+            return null;
         }
 
         static int MsgCount(Raid r) { int n = 0; foreach (var e in r.Events) if (e.Value.Length > 0) n++; return n; }

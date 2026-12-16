@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.22.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.22.3.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.22.3",
+                "Quick timers: the Ctrl + Alt + R window opens where you had it last.",
+                "Quick timers: the picture can be a link (e.g. imgur) or a picture dropped onto the field (file or straight out of the browser)." },
             new string[] { "1.22.2",
                 "Running timers (e.g. Berserk Potion) keep going through updates and restarts instead of starting over." },
             new string[] { "1.22.1",
@@ -787,7 +790,8 @@ namespace TibiaTimers
         public float QuickScale = 1f;
         public int QuickOpacity = 0;
         public bool QuickPics = true, QuickCity = true, QuickNext = true, QuickEnd = true, QuickMsg = false, QuickClock = false, QuickSavePics = true;
-        public int QuickMaxPics = 3, QuickKeep = 60;   // pictures per box; seconds a finished timer stays
+        public int QuickMaxPics = 3, QuickKeep = 60;
+        public int QuickWinX = int.MinValue, QuickWinY = int.MinValue;   // where the Ctrl + Alt + R window was   // pictures per box; seconds a finished timer stays
         public string QuickSound = "builtin:Asterisk";
         // which corner of a card stays put ("tl", "tr", "bl", "br"); the card grows away from it. "" = old save (top-left)
         public string BookAnchor = "", MusicAnchor = "", QuickAnchor = "";
@@ -1017,6 +1021,8 @@ namespace TibiaTimers
                         else if (key == "QuickMaxPics") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickMaxPics = Math.Max(1, Math.Min(10, n)); }
                         else if (key == "QuickKeep") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickKeep = Math.Max(0, Math.Min(3600, n)); }
                         else if (key == "QuickSound") s.QuickSound = val.Trim();
+                        else if (key == "QuickWinX") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickWinX = n; }
+                        else if (key == "QuickWinY") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickWinY = n; }
                         else if (key == "BookPrevGapOn") s.BookPrevGapOn = val.Trim() == "1";
                         else if (key == "BookAlso") { s.BookAlso = new List<string>(); foreach (string a in val.Split('|')) if (a.Trim().Length > 0) s.BookAlso.Add(a.Trim()); }
                         else if (key == "BookNextGapOn") s.BookNextGapOn = val.Trim() == "1";
@@ -1155,6 +1161,7 @@ namespace TibiaTimers
                 lines.Add("QuickMaxPics=" + QuickMaxPics);
                 lines.Add("QuickKeep=" + QuickKeep);
                 lines.Add("QuickSound=" + QuickSound);
+                if (QuickWinX != int.MinValue) { lines.Add("QuickWinX=" + QuickWinX); lines.Add("QuickWinY=" + QuickWinY); }
                 lines.Add("BookPrevGapOn=" + (BookPrevGapOn ? "1" : "0"));
                 lines.Add("BookAlso=" + string.Join("|", BookAlso.ConvertAll(CleanName).ToArray()));
                 lines.Add("BookNextGapOn=" + (BookNextGapOn ? "1" : "0"));
@@ -5437,6 +5444,14 @@ namespace TibiaTimers
             {
                 Bitmap b;
                 if (creaturePics.TryGetValue(name, out b)) return b;   // null = no picture (yet)
+                if (name.StartsWith("http://") || name.StartsWith("https://")) return null;   // still downloading
+                if (IsPictureFile(name))
+                {
+                    try { using (FileStream fs = new FileStream(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (Image im = Image.FromStream(fs)) b = new Bitmap(im); }
+                    catch { b = null; }
+                    creaturePics[name] = b;
+                    return b;
+                }
                 b = Wiki.CachedImage(name);
                 if (b != null) b = Trim(b);
                 creaturePics[name] = b;
@@ -5792,8 +5807,11 @@ namespace TibiaTimers
             string page = "timer", clip = "";
             try { if (Clipboard.ContainsText()) clip = Clipboard.GetText(); } catch { }
             if (clip.Length > 0 && clip.Length < 5000 && Raids.Find(clip, DateTime.Now) != null) page = "raid";
+            QuickWindow.LastPos = settings.QuickWinX != int.MinValue ? new Point(settings.QuickWinX, settings.QuickWinY) : (Point?)null;
             quickWin = new QuickWindow(page);
             quickWin.Start = AddQuick;
+            QuickWindow qw = quickWin;
+            qw.FormClosing += (s, e) => { settings.QuickWinX = qw.Left; settings.QuickWinY = qw.Top; settings.Save(); };
             quickWin.Show();
             quickWin.Activate();
         }
@@ -5843,6 +5861,14 @@ namespace TibiaTimers
                     {
                         try
                         {
+                            if (n.StartsWith("http://") || n.StartsWith("https://"))
+                            {
+                                string file = DownloadPicture(n);
+                                if (file != null)
+                                    invoker.BeginInvoke((Action)(() => { int i = it.Pictures.IndexOf(n); if (i >= 0) it.Pictures[i] = file; }));
+                                continue;
+                            }
+                            if (IsPictureFile(n)) continue;
                             if (Wiki.KnownMissing(n)) continue;
                             if (File.Exists(Path.Combine(IconStore.Folder, Wiki.WikiFileFor(n)))) continue;
                             using (Bitmap bi = Wiki.BuiltIn(n)) if (bi != null) continue;
@@ -5853,6 +5879,47 @@ namespace TibiaTimers
                     }
                 });
             }
+        }
+
+        static bool IsPictureFile(string n)
+        {
+            try { return n.Length > 3 && Path.IsPathRooted(n) && File.Exists(n); } catch { return false; }
+        }
+
+        // a link: the picture itself, or a page (imgur & co) whose preview picture (og:image) is used
+        static string DownloadPicture(string url)
+        {
+            for (int hop = 0; hop < 2; hop++)
+            {
+                System.Net.HttpWebRequest rq = (System.Net.HttpWebRequest)System.Net.WebRequest.Create(url);
+                rq.UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) TibiaTimers";
+                rq.Timeout = 15000;
+                rq.AllowAutoRedirect = true;
+                using (System.Net.WebResponse rs = rq.GetResponse())
+                using (Stream st = rs.GetResponseStream())
+                using (MemoryStream ms = new MemoryStream())
+                {
+                    st.CopyTo(ms);
+                    byte[] data = ms.ToArray();
+                    string type = (rs.ContentType ?? "").ToLowerInvariant();
+                    if (type.StartsWith("image/"))
+                    {
+                        using (MemoryStream check = new MemoryStream(data)) using (Image im = Image.FromStream(check)) { }   // really a picture?
+                        string dir = Path.Combine(IconStore.Folder, "quick");
+                        Directory.CreateDirectory(dir);
+                        string ext = type.Contains("png") ? ".png" : type.Contains("gif") ? ".gif" : type.Contains("webp") ? ".webp" : ".jpg";
+                        string f = Path.Combine(dir, "link_" + ((uint)url.GetHashCode()).ToString("x8") + ext);
+                        File.WriteAllBytes(f, data);
+                        return f;
+                    }
+                    string html = Encoding.UTF8.GetString(data);
+                    System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(html, "<meta[^>]+(?:property|name)=\"(?:og:image|twitter:image)\"[^>]+content=\"([^\"]+)\"", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if (!m.Success) m = System.Text.RegularExpressions.Regex.Match(html, "<meta[^>]+content=\"([^\"]+)\"[^>]+(?:property|name)=\"(?:og:image|twitter:image)\"", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                    if (!m.Success) return null;
+                    url = System.Net.WebUtility.HtmlDecode(m.Groups[1].Value);
+                }
+            }
+            return null;
         }
 
         void CloseQuick(QuickBox b)
@@ -5868,9 +5935,11 @@ namespace TibiaTimers
                     if (used) continue;
                     try
                     {
-                        string f = Path.Combine(IconStore.Folder, Wiki.WikiFileFor(n));
-                        lock (creaturePics) creaturePics.Remove(n);
-                        if (File.Exists(f)) File.Delete(f);
+                        // only what TibiaTimers downloaded itself (a picture you dropped in from your own folders stays)
+                        string f = IsPictureFile(n) ? (Path.GetFullPath(n).StartsWith(Path.GetFullPath(Path.Combine(IconStore.Folder, "quick"))) ? n : null)
+                                                    : Path.Combine(IconStore.Folder, Wiki.WikiFileFor(n));
+                        lock (creaturePics) { Bitmap old; if (creaturePics.TryGetValue(n, out old) && old != null) old.Dispose(); creaturePics.Remove(n); }
+                        if (f != null && File.Exists(f)) File.Delete(f);
                     }
                     catch { }
                 }
