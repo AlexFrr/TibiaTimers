@@ -1114,6 +1114,7 @@ namespace TibiaTimers
                 AddToggle(f, "Show slot outlines", st.ShowOutlines, "Shows where TibiaTimers thinks your slots are. They flash green when a click or key is noticed.", v => st.ShowOutlines = v);
                 AddToggle(f, "    ... with the slot names under them", st.OutlineNames, "Off: just the frames.", v => { st.OutlineNames = v; st.Save(); });
                 AddToggle(f, "Red frame on a slot while its timer waits at 0:00", st.OutlineKept, "For timers you let stay at 0:00 - so you see on the action bar what to use again.", v => { st.OutlineKept = v; st.Save(); });
+                AddToggle(f, "    ... and let it blink", st.OutlineBlink, null, v => { st.OutlineBlink = v; st.Save(); });
                 AddToggle(f, "Frames in the OBS overlay too", st.OutlinesInObs, null, v => { st.OutlinesInObs = v; st.Save(); });
                 FlowLayoutPanel pr = Row();
                 FlatBtn move = new FlatBtn(app.moveMode ? "Done moving" : "Move timers (also ones not running)", app.moveMode);

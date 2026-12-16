@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.22.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.22.4.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.22.4",
+                "The red \"waiting at 0:00\" frame can blink (Look page)." },
             new string[] { "1.22.3",
                 "Quick timers: the Ctrl + Alt + R window opens where you had it last.",
                 "Quick timers: the picture can be a link (e.g. imgur) or a picture dropped onto the field (file or straight out of the browser)." },
@@ -717,6 +719,7 @@ namespace TibiaTimers
         public bool ShowItems = true, ShowSpells = true, ShowOutlines = false;
         public bool OutlineNames = true;          // name under each slot frame
         public bool OutlineKept = false;          // red frame on the slot while its timer waits at 0:00
+        public bool OutlineBlink = false;         // ... and it blinks
         public bool OutlinesInObs = true;         // the frames in the OBS overlay too
         public int MinSeconds = 0;
         public bool AutoProfile = true;   // switch to the profile named like the logged-in character
@@ -945,6 +948,7 @@ namespace TibiaTimers
                         else if (key == "ShowOutlines") s.ShowOutlines = val.Trim() == "1";
                         else if (key == "OutlineNames") s.OutlineNames = val.Trim() == "1";
                         else if (key == "OutlineKept") s.OutlineKept = val.Trim() == "1";
+                        else if (key == "OutlineBlink") s.OutlineBlink = val.Trim() == "1";
                         else if (key == "OutlinesInObs") s.OutlinesInObs = val.Trim() == "1";
                         else if (key == "MinSeconds") { int n; if (int.TryParse(val.Trim(), out n)) s.MinSeconds = Math.Max(0, n); }
                         else if (key == "Zone") { Zone z = Zone.Parse(val); if (z != null) s.ProfileZones("Default").Add(z); }
@@ -1132,6 +1136,7 @@ namespace TibiaTimers
                 lines.Add("ShowOutlines=" + (ShowOutlines ? "1" : "0"));
                 lines.Add("OutlineNames=" + (OutlineNames ? "1" : "0"));
                 lines.Add("OutlineKept=" + (OutlineKept ? "1" : "0"));
+                lines.Add("OutlineBlink=" + (OutlineBlink ? "1" : "0"));
                 lines.Add("OutlinesInObs=" + (OutlinesInObs ? "1" : "0"));
                 lines.Add("MinSeconds=" + MinSeconds);
                 lines.Add("AutoProfile=" + (AutoProfile ? "1" : "0"));
@@ -3192,6 +3197,8 @@ namespace TibiaTimers
         public bool ShowAll = true;      // every slot (else only the highlighted ones)
         public bool ShowNames = true;    // the slot's name under its frame
         public HashSet<string> Kept = new HashSet<string>();   // slots whose timer waits at 0:00 (red frame)
+        public bool Blink;                                     // the red frames blink
+        public static bool BlinkOn { get { return (DateTime.UtcNow.Millisecond / 500) == 0; } }
         readonly Dictionary<string, DateTime> flashes = new Dictionary<string, DateTime>();
         static readonly Color Key = Color.FromArgb(255, 0, 255);
         static readonly Font LabelFont = new Font("Segoe UI", 9f, FontStyle.Bold);
@@ -3264,6 +3271,7 @@ namespace TibiaTimers
             if (GetZones == null) return;
             foreach (Frame fr in Frames())
             {
+                if (fr.Kept && Blink && !BlinkOn) continue;   // the "off" half of the blink
                 bool flash = false;
                 foreach (Zone z in fr.Zones)
                 {
@@ -3320,7 +3328,7 @@ namespace TibiaTimers
 
         public string Look
         {
-            get { return ShowAll + "|" + ShowNames + "|" + string.Join(",", new List<string>(Kept).ToArray()); }
+            get { return ShowAll + "|" + ShowNames + "|" + string.Join(",", new List<string>(Kept).ToArray()) + "|" + (Blink && Kept.Count > 0 ? BlinkOn.ToString() : ""); }
         }
     }
 
@@ -3690,6 +3698,7 @@ namespace TibiaTimers
                 outlines.ShowAll = settings.ShowOutlines || justSetUp;
                 outlines.ShowNames = settings.OutlineNames || justSetUp;
                 outlines.Kept = kept;
+                outlines.Blink = settings.OutlineBlink;
                 if (outlines.Look != was) outlines.Invalidate();
                 outlines.Place(client, outlinesOn && show);
                 if (outlines.Flashing) outlines.Invalidate();
@@ -6078,6 +6087,7 @@ namespace TibiaTimers
                 OutlineWindow ow = outlines;
                 foreach (OutlineWindow.Frame fr in ow.Frames())
                 {
+                    if (fr.Kept && ow.Blink && !OutlineWindow.BlinkOn) continue;
                     Zone z = fr.Zones[0];
                     bool kept = fr.Kept;
                     Rectangle r = fr.Rect;
