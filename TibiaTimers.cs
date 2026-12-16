@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.12.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.13.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.13",
+                "Recording drive warning on the badge: \"DISK  42 GB  ~3 h\" when it's running full - while recording under about 4 hours left (red, flashes now and then), otherwise under about 24 hours of recording (or 100 GB)." },
             new string[] { "1.29.12",
                 "LIVE / REC badge: can also show \"NOT REC\" while you're not recording - and flash red for 10 seconds every few minutes as a reminder (both optional, the flash interval is up to you)." },
             new string[] { "1.29.11",
@@ -893,6 +895,8 @@ namespace TibiaTimers
         public bool BadgeNotRec = false;                // "NOT REC" while OBS isn't recording
         public bool BadgeNotRecFlash = true;            // ... and flash it as a reminder
         public int BadgeFlashEvery = 5;                 // minutes
+        public bool BadgeDisk = true;                   // warn when the recording drive gets full
+        public double LastRecRate = 0;                  // bytes / second of your last recording (to guess hours while not recording)
         public bool OverlayOn = false;           // Browser Source page for OBS
         public int OverlayPort = 47811;
         public string OverlayArea = "tibia";     // tibia = only Tibia's game area (Game / Window Capture) | screen = the whole monitor (Display Capture)
@@ -1249,6 +1253,8 @@ namespace TibiaTimers
                         else if (key == "BadgeLive") s.BadgeLive = val.Trim() == "1";
                         else if (key == "BadgeRec") s.BadgeRec = val.Trim() == "1";
                         else if (key == "BadgeNotRec") s.BadgeNotRec = val.Trim() == "1";
+                        else if (key == "BadgeDisk") s.BadgeDisk = val.Trim() == "1";
+                        else if (key == "LastRecRate") { double r; if (double.TryParse(val.Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out r)) s.LastRecRate = r; }
                         else if (key == "BadgeNotRecFlash") s.BadgeNotRecFlash = val.Trim() == "1";
                         else if (key == "BadgeFlashEvery") { int n; if (int.TryParse(val.Trim(), out n) && n >= 1 && n <= 120) s.BadgeFlashEvery = n; }
                         else if (key == "BadgeY") { int n; if (int.TryParse(val.Trim(), out n)) s.BadgeY = n; }
@@ -1406,6 +1412,8 @@ namespace TibiaTimers
                 lines.Add("BadgeLive=" + (BadgeLive ? "1" : "0"));
                 lines.Add("BadgeRec=" + (BadgeRec ? "1" : "0"));
                 lines.Add("BadgeNotRec=" + (BadgeNotRec ? "1" : "0"));
+                lines.Add("BadgeDisk=" + (BadgeDisk ? "1" : "0"));
+                lines.Add("LastRecRate=" + LastRecRate.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 lines.Add("BadgeNotRecFlash=" + (BadgeNotRecFlash ? "1" : "0"));
                 lines.Add("BadgeFlashEvery=" + BadgeFlashEvery);
                 lines.Add("BadgeY=" + BadgeY);
@@ -6667,7 +6675,7 @@ namespace TibiaTimers
             ApplyObsSettings();
         }
 
-        DateTime notRecSince = DateTime.MinValue;
+        DateTime notRecSince = DateTime.MinValue, diskSince = DateTime.MinValue, rateSavedAt = DateTime.MinValue;
 
         void UpdateBadge(Rectangle client, bool show, bool grab)
         {
@@ -6676,7 +6684,33 @@ namespace TibiaTimers
             bool notRec = settings.ObsBadge && settings.BadgeNotRec && !recording;
             if (!notRec) notRecSince = DateTime.MinValue;
             else if (notRecSince == DateTime.MinValue) notRecSince = DateTime.UtcNow;
-            bool want = test || notRec || (settings.ObsBadge && obs.Connected && ((obs.Streaming && settings.BadgeLive) || (obs.Recording && settings.BadgeRec)));
+            // ---- recording drive running full? ----
+            string disk = ""; bool diskRed = false, diskFlash = false;
+            if (settings.ObsBadge && settings.BadgeDisk && obs.Connected && obs.FreeBytes >= 0)
+            {
+                double rate = obs.BytesPerSecond;
+                if (rate > 0 && Math.Abs(rate - settings.LastRecRate) > settings.LastRecRate * 0.1 && (DateTime.UtcNow - rateSavedAt).TotalMinutes > 5)
+                { settings.LastRecRate = rate; settings.Save(); rateSavedAt = DateTime.UtcNow; }
+                if (rate <= 0) rate = settings.LastRecRate;
+                double gb = obs.FreeBytes / 1073741824.0;
+                double hours = rate > 0 ? obs.FreeBytes / rate / 3600.0 : -1;
+                bool rec = obs.Recording;
+                // recording: warn under ~4 h (or 50 GB if the speed isn't known yet); not recording: under ~24 h (or 100 GB)
+                bool low = rec ? (hours >= 0 ? hours < 4 : gb < 50) : (hours >= 0 ? hours < 24 : gb < 100);
+                if (low)
+                {
+                    disk = "DISK  " + (gb >= 10 ? ((int)gb).ToString() : gb.ToString("0.0")) + " GB" + (hours >= 0 ? "  ~" + (hours >= 10 ? ((int)hours).ToString() : hours.ToString("0.0")) + " h" : "");
+                    diskRed = rec;
+                    if (rec)
+                    {
+                        if (diskSince == DateTime.MinValue) diskSince = DateTime.UtcNow;
+                        double sec = (DateTime.UtcNow - diskSince).TotalSeconds, every = Math.Max(1, settings.BadgeFlashEvery) * 60.0;
+                        diskFlash = (sec % every) < 10 && (DateTime.UtcNow.Millisecond / 250) % 2 == 0;
+                    }
+                }
+                if (!low || !rec) diskSince = DateTime.MinValue;
+            }
+            bool want = test || notRec || disk.Length > 0 || (settings.ObsBadge && obs.Connected && ((obs.Streaming && settings.BadgeLive) || (obs.Recording && settings.BadgeRec)));
             if (!want)
             {
                 if (badge != null && !badge.IsDisposed && badge.Visible) badge.Hide();
@@ -6707,7 +6741,9 @@ namespace TibiaTimers
                 double sec = (DateTime.UtcNow - notRecSince).TotalSeconds, every = Math.Max(1, settings.BadgeFlashEvery) * 60.0;
                 flash = sec >= every && (sec % every) < 10 && (DateTime.UtcNow.Millisecond / 250) % 2 == 0;
             }
-            badge.FlashOn = flash;
+            badge.FlashOn = flash || diskFlash;
+            badge.Disk = disk;
+            badge.DiskRed = diskRed;
             badge.RecPaused = obs.RecordPaused;
             badge.RecTime = test && !obs.Recording ? "0:00 (test)" : ObsLink.Clock(obs.RecordNow);
             if (test && client.IsEmpty) client = Screen.PrimaryScreen.Bounds;
@@ -6965,7 +7001,7 @@ namespace TibiaTimers
                     {
                         GraphicsState gs = g.Save();
                         g.TranslateTransform(badge.Left - c.X, badge.Top - c.Y);
-                        StatusBadge.Draw(g, badge.Width, badge.Height, badge.Live, badge.LiveTime, badge.Rec, badge.RecPaused, badge.RecTime, badge.Scale, badge.ShowTime, badge.NotRec, badge.FlashOn);
+                        StatusBadge.Draw(g, badge.Width, badge.Height, badge.Live, badge.LiveTime, badge.Rec, badge.RecPaused, badge.RecTime, badge.Scale, badge.ShowTime, badge.NotRec, badge.FlashOn, badge.Disk, badge.DiskRed);
                         g.Restore(gs);
                     }
                 }

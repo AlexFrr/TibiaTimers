@@ -2395,6 +2395,7 @@ namespace TibiaTimers
                     AddToggle(f, "Show while streaming (LIVE)", st.BadgeLive, null, v => { st.BadgeLive = v; app.settings.Save(); });
                     AddToggle(f, "Show while recording (REC)", st.BadgeRec, null, v => { st.BadgeRec = v; app.settings.Save(); });
                     AddToggle(f, "Show the time (REC  4:19)", st.BadgeTime, "Off: just \"REC\" / \"LIVE\".", v => { st.BadgeTime = v; app.settings.Save(); });
+                    AddToggle(f, "Warn when the recording drive gets full", st.BadgeDisk, "Shows \"DISK  42 GB  ~3 h\": recording - under ~4 h left (red, flashes); otherwise under ~24 h of recording or 100 GB.", v => { st.BadgeDisk = v; app.settings.Save(); });
                     AddToggle(f, "Show \"NOT REC\" while not recording", st.BadgeNotRec, "A reminder that OBS isn't recording right now.", v => { st.BadgeNotRec = v; app.settings.Save(); RefreshPage(); });
                     if (st.BadgeNotRec)
                     {

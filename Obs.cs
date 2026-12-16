@@ -152,6 +152,13 @@ using System.Windows.Forms;
                     Read(ws.ReceiveText());
                     ws.SendText("{\"op\":6,\"d\":{\"requestType\":\"GetStreamStatus\",\"requestId\":\"s" + n + "\"}}");
                     Read(ws.ReceiveText());
+                    if (n % 30 == 1)
+                    {
+                        // where OBS records to, and how much room that drive has left (every 30 s)
+                        ws.SendText("{\"op\":6,\"d\":{\"requestType\":\"GetRecordDirectory\",\"requestId\":\"d" + n + "\"}}");
+                        Read(ws.ReceiveText());
+                        UpdateFree();
+                    }
                     Thread.Sleep(1000);
                 }
                 Connected = false;
@@ -160,14 +167,42 @@ using System.Windows.Forms;
 
         string lastBad = "";
 
+        // ---- room left on the recording drive ----
+        public string RecordDir = "";
+        public long RecordBytes;          // size of the recording so far
+        public long FreeBytes = -1;       // free on the recording drive (-1 = unknown)
+        public double BytesPerSecond      // how fast the recording grows (after half a minute, so it's settled)
+        {
+            get { return Recording && RecordMs > 30000 && RecordBytes > 0 ? RecordBytes * 1000.0 / RecordMs : 0; }
+        }
+
+        void UpdateFree()
+        {
+            try
+            {
+                if (RecordDir.Length < 2 || RecordDir.StartsWith("\\\\")) { FreeBytes = -1; return; }
+                DriveInfo di = new DriveInfo(Path.GetPathRoot(RecordDir));
+                FreeBytes = di.IsReady ? di.AvailableFreeSpace : -1;
+            }
+            catch { FreeBytes = -1; }
+        }
+
         void Read(string msg)
         {
             if (!Regex.IsMatch(msg, "\"op\"\\s*:\\s*7\\b")) return;
             bool active = Regex.IsMatch(msg, "\"outputActive\"\\s*:\\s*true");
             Match d = Regex.Match(msg, "\"outputDuration\"\\s*:\\s*(\\d+)");
             long ms = d.Success ? long.Parse(d.Groups[1].Value) : 0;
+            if (msg.Contains("GetRecordDirectory"))
+            {
+                Match rd = Regex.Match(msg, "\"recordDirectory\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+                if (rd.Success) RecordDir = Regex.Unescape(rd.Groups[1].Value).Replace('/', '\\');
+                return;
+            }
             if (msg.Contains("GetRecordStatus"))
             {
+                Match bytes = Regex.Match(msg, "\"outputBytes\"\\s*:\\s*(\\d+)");
+                RecordBytes = bytes.Success ? long.Parse(bytes.Groups[1].Value) : 0;
                 Recording = active;
                 RecordPaused = Regex.IsMatch(msg, "\"outputPaused\"\\s*:\\s*true");
                 RecordMs = ms; RecordAt = DateTime.UtcNow;
@@ -493,6 +528,8 @@ using System.Windows.Forms;
 
         public bool Live, Rec, RecPaused;
         public bool NotRec, FlashOn;   // "NOT REC" (OBS isn't recording) and its reminder flash
+        public string Disk = "";       // "DISK  42 GB  ~3 h" when the recording drive gets full ("" = fine)
+        public bool DiskRed;
         public string LiveTime = "", RecTime = "";
         public Action<Point> Dropped;   // new top-left, screen coordinates
         bool clickThrough = true, dragging;
@@ -591,6 +628,7 @@ using System.Windows.Forms;
                 if (Live) { w = Math.Max(w, TextW(g, LiveText(true, ShowTime ? Eights(LiveTime) : "", ShowTime), f)); rows++; }
                 if (Rec) { w = Math.Max(w, TextW(g, RecText(RecPaused, ShowTime ? Eights(RecTime) : "", ShowTime), f)); rows++; }
                 if (NotRec) { w = Math.Max(w, TextW(g, "NOT REC", f)); rows++; }
+                if (Disk.Length > 0) { w = Math.Max(w, TextW(g, Eights(Disk), f)); rows++; }
                 rows = Math.Max(1, rows);
                 return new Size(l.padX + l.dot + l.gap + w + l.padX + 2, l.padY * 2 + rows * l.lineH + (rows - 1) * l.rowGap + 2);
             }
@@ -600,7 +638,7 @@ using System.Windows.Forms;
         {
             if (dragging) return;
             if (!visible) { if (Visible) Hide(); return; }
-            string look = Live + LiveTime + Rec + RecPaused + RecTime + ((DateTime.UtcNow.Millisecond / 500) == 0) + Scale + ShowTime + NotRec + FlashOn;
+            string look = Live + LiveTime + Rec + RecPaused + RecTime + ((DateTime.UtcNow.Millisecond / 500) == 0) + Scale + ShowTime + NotRec + FlashOn + Disk + DiskRed;
             if (look != lastLook)
             {
                 // only redraw when the text or the blink changed
@@ -625,6 +663,11 @@ using System.Windows.Forms;
         }
 
         public static void Draw(Graphics g, int w, int h, bool live, string liveTime, bool rec, bool recPaused, string recTime, float scale, bool showTime, bool notRec, bool flashOn)
+        {
+            Draw(g, w, h, live, liveTime, rec, recPaused, recTime, scale, showTime, notRec, flashOn, "", false);
+        }
+
+        public static void Draw(Graphics g, int w, int h, bool live, string liveTime, bool rec, bool recPaused, string recTime, float scale, bool showTime, bool notRec, bool flashOn, string disk, bool diskRed)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             // reminder flash: the badge turns red for a moment
@@ -655,6 +698,13 @@ using System.Windows.Forms;
                     using (Pen d = new Pen(flashOn ? Color.White : Color.FromArgb(150, 150, 150), Math.Max(1.5f, l.dot / 5f)))
                         g.DrawEllipse(d, 1 + l.padX, y + (l.lineH - l.dot) / 2, l.dot - 1, l.dot - 1);
                     TextRenderer.DrawText(g, "NOT REC", f, new Point(tx, y), flashOn ? Color.White : Color.FromArgb(200, 200, 200), tf);
+                    y += l.lineH + l.rowGap;
+                }
+                if (!string.IsNullOrEmpty(disk))
+                {
+                    Color dc = flashOn ? Color.White : diskRed ? Color.FromArgb(255, 90, 80) : Color.FromArgb(255, 190, 60);
+                    using (SolidBrush d = new SolidBrush(dc)) g.FillRectangle(d, 1 + l.padX, y + (l.lineH - l.dot) / 2, l.dot, l.dot);
+                    TextRenderer.DrawText(g, disk, f, new Point(tx, y), dc, tf);
                 }
             }
             using (Pen p = new Pen(Color.FromArgb(235, 40, 40), 1f)) g.DrawRectangle(p, 0, 0, w - 1, h - 1);
@@ -662,7 +712,7 @@ using System.Windows.Forms;
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            Draw(e.Graphics, ClientSize.Width, ClientSize.Height, Live, LiveTime, Rec, RecPaused, RecTime, Scale, ShowTime, NotRec, FlashOn);
+            Draw(e.Graphics, ClientSize.Width, ClientSize.Height, Live, LiveTime, Rec, RecPaused, RecTime, Scale, ShowTime, NotRec, FlashOn, Disk, DiskRed);
         }
 
         bool resizing;
