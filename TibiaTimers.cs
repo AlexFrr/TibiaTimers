@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.25.6.0")]
+[assembly: System.Reflection.AssemblyVersion("1.25.7.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.25.7",
+                "Fixed: 1.25.6 showed an error when opening the settings window." },
             new string[] { "1.25.6",
                 "\"Show timers when Tibia isn't the active window\": timers, cards and pictures hide while another program covers Tibia (they still show when Tibia is visible, e.g. on another screen).",
                 "Settings pages stay where you scrolled to when something on them changes." },

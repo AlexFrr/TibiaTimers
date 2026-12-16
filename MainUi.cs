@@ -674,7 +674,8 @@ namespace TibiaTimers
                 content.ResumeLayout();
                 // back to where you were (also once more after Windows is done laying it out)
                 content.AutoScrollPosition = new Point(0, scroll);
-                BeginInvoke((Action)(() => { try { content.AutoScrollPosition = new Point(0, scroll); } catch { } }));
+                if (IsHandleCreated)   // (not while the window is still being made - that crashed v1.25.6 on start)
+                    BeginInvoke((Action)(() => { try { content.AutoScrollPosition = new Point(0, scroll); } catch { } }));
             }
 
             // ---------- helpers ----------
