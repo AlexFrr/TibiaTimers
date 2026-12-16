@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.23.7.0")]
+[assembly: System.Reflection.AssemblyVersion("1.23.8.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.23.8",
+                "TibiaTimers' window, the spawn window and the quick timer window open where - and as big as - they were last time.",
+                "Slot frames (e.g. the red Berserk frame) stay underneath the booking cards and other boxes instead of covering them." },
             new string[] { "1.23.7",
                 "Alt + O (in Tibia) hides / shows your own booking cards (change the keys on the Hotkeys page)." },
             new string[] { "1.23.6",
@@ -815,7 +818,8 @@ namespace TibiaTimers
         public Keys SpawnKeys = Keys.Control | Keys.Alt | Keys.B;        // find a spawn's bookings
         public Keys SpawnToggleKeys = Keys.Alt | Keys.B;                 // hide / show the spawn cards (while Tibia is in front)
         public Keys OwnToggleKeys = Keys.Alt | Keys.O;                   // hide / show your own booking cards (while Tibia is in front)
-        public bool BookHidden = false, SpawnHidden = false;             // hidden with those keys (stays through restarts)
+        public bool BookHidden = false, SpawnHidden = false;
+        public Dictionary<string, Rectangle> WinBounds = new Dictionary<string, Rectangle>();   // where our windows were, and how big             // hidden with those keys (stays through restarts)
         public int SpawnWinX = int.MinValue, SpawnWinY = int.MinValue;
         public int QuickX = 300, QuickY = 120;    // where the last one was put (new ones go there)
         public float QuickScale = 1f;
@@ -1044,6 +1048,13 @@ namespace TibiaTimers
                         else if (key == "SpawnKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnKeys = (Keys)n; }
                         else if (key == "OwnToggleKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.OwnToggleKeys = (Keys)n; }
                         else if (key == "BookHidden") s.BookHidden = val.Trim() == "1";
+                        else if (key == "WinBounds")
+                        {
+                            string[] wb = val.Split('\t');
+                            int bx, by, bw, bh;
+                            if (wb.Length == 5 && int.TryParse(wb[1], out bx) && int.TryParse(wb[2], out by) && int.TryParse(wb[3], out bw) && int.TryParse(wb[4], out bh))
+                                s.WinBounds[wb[0]] = new Rectangle(bx, by, bw, bh);
+                        }
                         else if (key == "SpawnHidden") s.SpawnHidden = val.Trim() == "1";
                         else if (key == "SpawnToggleKeys2") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnToggleKeys = (Keys)n; }   // "2": Alt + B from 1.23.1 on
                         else if (key == "SpawnWinX") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnWinX = n; }
@@ -1195,6 +1206,8 @@ namespace TibiaTimers
                 lines.Add("SpawnToggleKeys2=" + (int)SpawnToggleKeys);
                 lines.Add("OwnToggleKeys=" + (int)OwnToggleKeys);
                 lines.Add("BookHidden=" + (BookHidden ? "1" : "0"));
+                foreach (KeyValuePair<string, Rectangle> kv in WinBounds)
+                    lines.Add("WinBounds=" + kv.Key + "\t" + kv.Value.X + "\t" + kv.Value.Y + "\t" + kv.Value.Width + "\t" + kv.Value.Height);
                 lines.Add("SpawnHidden=" + (SpawnHidden ? "1" : "0"));
                 if (SpawnWinX != int.MinValue) { lines.Add("SpawnWinX=" + SpawnWinX); lines.Add("SpawnWinY=" + SpawnWinY); }
                 lines.Add("QuickX=" + QuickX);
@@ -3241,6 +3254,9 @@ namespace TibiaTimers
 
         public Func<List<Zone>> GetZones;
         public bool ShowAll = true;      // every slot (else only the highlighted ones)
+        public Action Raised;            // it went to the top: put the cards / boxes back above it
+        bool placedOnce;
+        protected override void OnVisibleChanged(EventArgs e) { base.OnVisibleChanged(e); if (!Visible) placedOnce = false; }
         public bool ShowNames = true;    // the slot's name under its frame
         public HashSet<string> Kept = new HashSet<string>();   // slots whose timer waits at 0:00 (red frame)
         public bool Blink;                                     // the red frames blink
@@ -3300,12 +3316,15 @@ namespace TibiaTimers
                 Bounds = client;
                 Show();
             }
-            if (client != lastBounds)
+            if (client != lastBounds || !placedOnce)
             {
+                // only when it moves / appears - and then the cards are put back above it (Raised)
                 lastBounds = client;
+                placedOnce = true;
                 Invalidate();
+                SetWindowPos(Handle, HWND_TOPMOST, client.X, client.Y, client.Width, client.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+                if (Raised != null) Raised();
             }
-            SetWindowPos(Handle, HWND_TOPMOST, client.X, client.Y, client.Width, client.Height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -3749,7 +3768,8 @@ namespace TibiaTimers
             if (outlinesOn && outlines == null)
             {
                 outlines = new OutlineWindow();
-                outlines.GetZones = () => settings.Zones;   // switched-off slots only get the red "waiting at 0:00" frame
+                outlines.GetZones = () => settings.Zones;
+                outlines.Raised = RaiseAboveOutlines;   // switched-off slots only get the red "waiting at 0:00" frame
             }
             if (outlines != null)
             {
@@ -5869,11 +5889,52 @@ namespace TibiaTimers
         bool quickKeyWas, spawnKeyWas, spawnToggleWas, ownToggleWas;
         SpawnSearch spawnWin;
 
+        [DllImport("user32.dll", EntryPoint = "SetWindowPos")] static extern bool SetWindowPosApp(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint flags);
+
+        // the slot frames lie under everything else of ours (timer boxes, booking / music cards, quick boxes, badge)
+        void RaiseAboveOutlines()
+        {
+            List<Form> l = new List<Form>();
+            foreach (TimerWindow tw in AllWindows()) l.Add(tw);
+            if (bookWin != null) l.Add(bookWin);
+            if (musicWin != null) l.Add(musicWin);
+            if (badge != null) l.Add(badge);
+            l.AddRange(quickBoxes.ToArray());
+            foreach (Form f in l)
+                if (f != null && !f.IsDisposed && f.Visible && f.IsHandleCreated)
+                    SetWindowPosApp(f.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+        }
+
+        // a window opens where (and as big as) it was last time - if that's still on a screen
+        public void Remember(Form f, string key, bool size)
+        {
+            Rectangle r;
+            if (settings.WinBounds.TryGetValue(key, out r))
+            {
+                bool on = false;
+                foreach (Screen sc in Screen.AllScreens) if (sc.WorkingArea.IntersectsWith(new Rectangle(r.X, r.Y, Math.Max(100, r.Width), 40))) on = true;
+                if (on)
+                {
+                    f.StartPosition = FormStartPosition.Manual;
+                    if (size && r.Width >= f.MinimumSize.Width && r.Height >= f.MinimumSize.Height) f.Bounds = r;
+                    else f.Location = r.Location;
+                }
+            }
+            f.FormClosing += (s, e) =>
+            {
+                Rectangle b = f.WindowState == FormWindowState.Normal ? f.Bounds : f.RestoreBounds;
+                settings.WinBounds[key] = b;
+                settings.Save();
+            };
+        }
+
         public void OpenSpawnSearch()
         {
             if (spawnWin != null && !spawnWin.IsDisposed) { spawnWin.Bring(); return; }
             SpawnSearch.LastPos = settings.SpawnWinX != int.MinValue ? new Point(settings.SpawnWinX, settings.SpawnWinY) : (Point?)null;
             spawnWin = new SpawnSearch();
+            if (settings.WinBounds.ContainsKey("spawns")) SpawnSearch.LastPos = null;
+            Remember(spawnWin, "spawns", true);
             spawnWin.Server = LootServer;
             spawnWin.Pin = PinSpawn;
             SpawnSearch sw = spawnWin;

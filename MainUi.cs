@@ -430,7 +430,7 @@ namespace TibiaTimers
 
         void OpenMain(string page)
         {
-            if (mainForm == null || mainForm.IsDisposed) mainForm = new MainForm(this);
+            if (mainForm == null || mainForm.IsDisposed) { mainForm = new MainForm(this); Remember(mainForm, "main", true); }
             mainForm.ShowPage(page ?? "timers");
             if (!mainForm.Visible) mainForm.Show();
             if (mainForm.WindowState == FormWindowState.Minimized) mainForm.WindowState = FormWindowState.Normal;
