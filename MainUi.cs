@@ -1294,6 +1294,23 @@ namespace TibiaTimers
                 f.Controls.Add(bsize);
                 f.Controls.Add(Note("Size: hold Alt and drag the cards (down = bigger, up = smaller). Move: hold Ctrl and drag."));
 
+                f.Controls.Add(Section("Always show the bookings of"));
+                f.Controls.Add(Note("These characters' bookings show up whoever you're logged in with - e.g. Toza's while you play Dezinon. Separate names with commas."));
+                FlowLayoutPanel ar = Row();
+                TextBox also = new TextBox();
+                also.Width = 320; also.Font = Theme.F(10f);
+                also.Text = string.Join(", ", st.BookAlso.ToArray());
+                FlatBtn alsoSave = new FlatBtn("Save", true);
+                alsoSave.Click += (s, e) =>
+                {
+                    st.BookAlso = new List<string>();
+                    foreach (string a in also.Text.Split(',')) if (a.Trim().Length > 0 && !st.BookAlso.Exists(x => string.Equals(x, a.Trim(), StringComparison.OrdinalIgnoreCase))) st.BookAlso.Add(a.Trim());
+                    app.settings.Save();
+                    app.RefreshBookings(true);
+                };
+                ar.Controls.Add(also); ar.Controls.Add(alsoSave);
+                f.Controls.Add(ar);
+
                 f.Controls.Add(Section("Also show"));
                 // a switch indented under its main option, optionally with "[ 30 ] min" right after it
                 Action<string, bool, Action<bool>, int, Action<int>> subOption = (label, on, setOn, minutes, setMin) =>

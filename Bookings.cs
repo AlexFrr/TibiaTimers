@@ -16,6 +16,7 @@ class BookingInfo
     public DateTime Start, End;   // local time
     public Neighbor Prev, Next;   // who has the spawn right before / after you (optional)
     public string Slug = "";      // TibiaLoot's page name of the spawn
+    public string Owner = "";     // set when it's another character's booking (one you always want to see)
     public List<string> Creatures = new List<string>();   // who lives there (for the pictures)
     public long Exp = -1, ExpH = -1;   // your experience there from TibiaLoot (-1 = not known)
     public string ExpDays = "";        // "30 days"
@@ -433,6 +434,7 @@ class BookingsWindow : Form
         if (b.Start.Date == now.Date.AddDays(1)) day = "Tomorrow ";
         else if (b.Start.Date != now.Date) day = b.Start.ToString("ddd dd.MM. ", System.Globalization.CultureInfo.InvariantCulture);
         when = day + Hm(b.Start) + " \u2013 " + Hm(b.End);
+        if (!string.IsNullOrEmpty(b.Owner)) when = b.Owner + "  \u00B7  " + when;
         active = now >= b.Start && now < b.End;
         if (CountdownOn)
         {

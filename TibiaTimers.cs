@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.20.8.0")]
+[assembly: System.Reflection.AssemblyVersion("1.21.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.21.0",
+                "Booked spawns: \"Always show the bookings of\" - pick characters whose bookings you see whoever you're logged in with (their name is on the card)." },
             new string[] { "1.20.8",
                 "The red \"waiting at 0:00\" frame is just the frame - no name under it." },
             new string[] { "1.20.7",
@@ -761,6 +763,7 @@ namespace TibiaTimers
         public int BookNextMin = 30;
         public bool BookNextLastTimed = true;     // its "last online" only shortly before your hunt ends
         public int BookNextLastMin = 30;
+        public List<string> BookAlso = new List<string>();   // always show these characters' bookings too, whoever is logged in
         public bool BookPrevGapOn = true, BookNextGapOn = true;  // only right before / after you ...
         public int BookPrevGapMin = 60, BookNextGapMin = 60;     // ... within this many minutes
         public bool BookFreeAfter = true;         // "Free after you until 08:15"
@@ -973,6 +976,7 @@ namespace TibiaTimers
                         else if (key == "BookPic") s.BookPic = val.Trim() == "1";
                         else if (key == "MusicOn") s.MusicOn = val.Trim() == "1";
                         else if (key == "BookPrevGapOn") s.BookPrevGapOn = val.Trim() == "1";
+                        else if (key == "BookAlso") { s.BookAlso = new List<string>(); foreach (string a in val.Split('|')) if (a.Trim().Length > 0) s.BookAlso.Add(a.Trim()); }
                         else if (key == "BookNextGapOn") s.BookNextGapOn = val.Trim() == "1";
                         else if (key == "BookFreeAfter") s.BookFreeAfter = val.Trim() == "1";
                         else if (key == "BookPrevGapMin") { int n; if (int.TryParse(val.Trim(), out n) && n > 0) s.BookPrevGapMin = Math.Min(1440, n); }
@@ -1092,6 +1096,7 @@ namespace TibiaTimers
                 lines.Add("BookPic=" + (BookPic ? "1" : "0"));
                 lines.Add("MusicOn=" + (MusicOn ? "1" : "0"));
                 lines.Add("BookPrevGapOn=" + (BookPrevGapOn ? "1" : "0"));
+                lines.Add("BookAlso=" + string.Join("|", BookAlso.ConvertAll(CleanName).ToArray()));
                 lines.Add("BookNextGapOn=" + (BookNextGapOn ? "1" : "0"));
                 lines.Add("BookFreeAfter=" + (BookFreeAfter ? "1" : "0"));
                 lines.Add("BookPrevGapMin=" + BookPrevGapMin);
@@ -4981,11 +4986,22 @@ namespace TibiaTimers
         {
             if (!settings.BookingsOn || bookingsReading) return;
             string ch = playingChar;
-            bool changed = (ch ?? "") != bookingsChar;
+            // the character you play + the ones you always want to see (not twice if you play one of them)
+            List<string> owners = new List<string>();
+            if (!string.IsNullOrEmpty(ch)) owners.Add(ch);
+            foreach (string a in settings.BookAlso)
+            {
+                bool same = false;
+                foreach (string o in owners) foreach (string n in settings.NamesOf(o)) if (string.Equals(n, a, StringComparison.OrdinalIgnoreCase)) same = true;
+                foreach (string n in settings.NamesOf(a)) if (!string.IsNullOrEmpty(ch) && string.Equals(n, ch, StringComparison.OrdinalIgnoreCase)) same = true;
+                if (!same) owners.Add(a);
+            }
+            string ownersKey = string.Join("|", owners.ToArray());
+            bool changed = ownersKey != bookingsChar;
             if (!force && !changed && (DateTime.UtcNow - bookingsChecked).TotalSeconds < 60) return;   // new / moved bookings show up within a minute
             if (!force && !changed && bookingsStatus.StartsWith("Couldn't") && (DateTime.UtcNow - bookingsChecked).TotalMinutes < 1) return;
             bookingsChecked = DateTime.UtcNow;
-            if (string.IsNullOrEmpty(ch))
+            if (owners.Count == 0)
             {
                 bookings = new List<BookingInfo>();
                 bookingsChar = "";
@@ -4999,11 +5015,13 @@ namespace TibiaTimers
                 return;
             }
             if (changed) bookings = new List<BookingInfo>();
-            bookingsChar = ch;
+            bookingsChar = ownersKey;
             bookingsReading = true;
             bool wantNeighbors = settings.BookPrev || settings.BookNext;
             bool wantPic = settings.BookPic, wantExp = settings.BookExp;
-            List<string> names = settings.NamesOf(ch);
+            List<string> names = new List<string>();                    // all names whose bookings count
+            Dictionary<string, List<string>> namesOf = new Dictionary<string, List<string>>();
+            foreach (string o in owners) { namesOf[o] = settings.NamesOf(o); names.AddRange(namesOf[o]); }
             string expDays = settings.BookExpDays;
             string huntsFile = null;
             try { huntsFile = BookingsPath(); } catch { }
@@ -5022,7 +5040,7 @@ namespace TibiaTimers
                     {
                         string html = TibiaLoot.Get(TibiaLoot.BoardUrl(server, nm));
                         string bn = TibiaLoot.ServerName(html);
-                        if (bn == null) { if (nm == ch) throw new Exception("the page looked different"); continue; }
+                        if (bn == null) { if (nm == owners[0]) throw new Exception("the page looked different"); continue; }
                         if (board == null) board = bn;
                         found.AddRange(TibiaLoot.Parse(html));
                     }
@@ -5033,6 +5051,12 @@ namespace TibiaTimers
                         if (r.End <= now || !TibiaLoot.IsMine(r.Who, names)) continue;
                         BookingInfo b = new BookingInfo();
                         b.Spawn = r.Spawn; b.Who = r.Who; b.Start = r.Start; b.End = r.End; b.Slug = r.Slug;
+                        foreach (string o in owners)
+                            if (TibiaLoot.IsMine(r.Who, namesOf[o]))
+                            {
+                                if (!string.Equals(o, ch, StringComparison.OrdinalIgnoreCase)) b.Owner = o;   // shown on the card
+                                break;
+                            }
                         if (wantPic) b.Creatures = HuntPlaces.Creatures(r.Spawn, huntsFile);
                         System.Text.RegularExpressions.Match id = System.Text.RegularExpressions.Regex.Match(r.Img, "/spot-images/(\\d+)");
                         if (id.Success)
@@ -5065,7 +5089,7 @@ namespace TibiaTimers
                 // (those can take a while and must never hold back a new or changed booking)
                 Action publish = () =>
                 {
-                    if (bookingsChar != ch) return; // switched character meanwhile
+                    if (bookingsChar != ownersKey) return; // switched character meanwhile
                     if (l != null)
                     {
                         foreach (BookingInfo nb in l)
@@ -5078,7 +5102,7 @@ namespace TibiaTimers
                                 }
                         bookings = l;
                         if (board != null) bookingsBoardName = board;
-                        bookingsStatus = ch + ": " + (l.Count == 0 ? "no bookings coming up" : l.Count + " booking" + (l.Count == 1 ? "" : "s") + " coming up") +
+                        bookingsStatus = string.Join(" + ", owners.ToArray()) + ": " + (l.Count == 0 ? "no bookings coming up" : l.Count + " booking" + (l.Count == 1 ? "" : "s") + " coming up") +
                                          "   (checked " + DateTime.Now.ToString("HH:mm") + ")";
                     }
                     else bookingsStatus = "Couldn't read TibiaLoot (" + err + ") - trying again in a minute";
@@ -5092,7 +5116,13 @@ namespace TibiaTimers
                 {
                     if (wantNeighbors) { try { FillNeighbors(l, server, names); } catch { } }
                     if (wantPic) { try { FetchCreaturePics(l); } catch { } }
-                    if (wantExp) { try { FillExp(l, server, names, expDays); } catch { } }
+                    if (wantExp)
+                        foreach (string o in owners)
+                        {
+                            string own = o;
+                            List<BookingInfo> part = l.FindAll(x => string.Equals(x.Owner.Length > 0 ? x.Owner : ch, own, StringComparison.OrdinalIgnoreCase));
+                            if (part.Count > 0) { try { FillExp(part, server, namesOf[own], expDays); } catch { } }
+                        }
                 }
                 finally { bookingsExtrasBusy = false; }
             });
