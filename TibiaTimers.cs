@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.2",
+                "Quick timers open with Alt + T now (was Ctrl + Alt + T). Change it on the Hotkeys page." },
             new string[] { "1.29.1",
                 "Settings: no empty section titles; the first two sections of a page start open." },
             new string[] { "1.29.0",
@@ -895,7 +897,7 @@ namespace TibiaTimers
         public bool BookFreeAfter = true;         // "Free after you until 08:15"
         // quick timers (Ctrl + Alt + R): raid messages, own timers, stopwatches
         public bool QuickOn = true;
-        public Keys QuickKeys = Keys.Control | Keys.Alt | Keys.T;        // quick timers window
+        public Keys QuickKeys = Keys.Alt | Keys.T;                       // quick timers window
         public Keys SpawnKeys = Keys.Control | Keys.Alt | Keys.B;        // find a spawn's bookings
         public Keys SpawnToggleKeys = Keys.Alt | Keys.B;                 // hide / show the spawn cards (while Tibia is in front)
         public Keys OwnToggleKeys = Keys.Alt | Keys.O;                   // hide / show your own booking cards (while Tibia is in front)
@@ -1127,7 +1129,7 @@ namespace TibiaTimers
                         else if (key == "MusicAnchor") s.MusicAnchor = val.Trim();
                         else if (key == "QuickAnchor") s.QuickAnchor = val.Trim();
                         else if (key == "QuickOn") s.QuickOn = val.Trim() == "1";
-                        else if (key == "QuickKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickKeys = (Keys)n; }
+                        else if (key == "QuickKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickKeys = (Keys)n == (Keys.Control | Keys.Alt | Keys.T) ? Keys.Alt | Keys.T : (Keys)n; }   // old default -> Alt + T
                         else if (key == "SpawnKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnKeys = (Keys)n; }
                         else if (key == "OwnToggleKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.OwnToggleKeys = (Keys)n; }
                         else if (key == "MarkKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.MarkKeys = (Keys)n; }
