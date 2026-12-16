@@ -216,7 +216,7 @@ namespace TibiaTimers
             Add("Boss", "Timira the Many-Headed", "Timira the Many-Headed", "TIMIRA", w);
             Add("Boss", "Drume", "Drume", "DRUME", w);
             Add("Boss", "Lion Commander", "Lion Commander", "LION CMD", w);
-            Add("Boss", "Magnolia", "Magnolia", "MAGNOLIA", w);
+            Add("Boss", "Magnolia", "The Moonsnow Magnolia", "MAGNOLIA", w);
             Add("Boss", "Mitmah Vanguard", "Mitmah Vanguard", "MITMAH", w);
         }
 

@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.25.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.25.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.25.1",
+                "Magnolia buttons show The Moonsnow Magnolia." },
             new string[] { "1.25.0",
                 "Element buttons get TibiaWiki's element pictures instead of runes: the fireball for Fire, the ice burst, energy spark, death skull, green earth effect, holy effect, and the life / mana drain icons.",
                 "Animated pictures show their fullest moment instead of the first (often empty) frame.",
