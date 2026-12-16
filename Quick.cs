@@ -463,6 +463,35 @@ namespace TibiaTimers
     // ======================================================================
     // Hotkeys (key + Ctrl / Alt / Shift), changeable on the Hotkeys page
     // ======================================================================
+    // Windows only lets the window in front hand over the keyboard - borrow its input so ours can take it
+    static class Front
+    {
+        [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+        [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, IntPtr pid);
+        [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+        [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool attach);
+        [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+        [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+
+        public static void Take(Form f, Control focus)
+        {
+            try
+            {
+                if (f.WindowState == FormWindowState.Minimized) ShowWindow(f.Handle, 9);
+                IntPtr fg = GetForegroundWindow();
+                uint other = GetWindowThreadProcessId(fg, IntPtr.Zero), me = GetCurrentThreadId();
+                bool attached = other != 0 && other != me && AttachThreadInput(me, other, true);
+                BringWindowToTop(f.Handle);
+                SetForegroundWindow(f.Handle);
+                if (attached) AttachThreadInput(me, other, false);
+                f.Activate();
+                if (focus != null) { focus.Focus(); TextBox tb = focus as TextBox; if (tb != null) tb.SelectAll(); }
+            }
+            catch { }
+        }
+    }
+
     static class Hotkey
     {
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vk);
@@ -587,10 +616,12 @@ namespace TibiaTimers
                 if (e.KeyCode == Keys.Enter && list.Items.Count > 0) { e.SuppressKeyPress = true; list.SelectedIndex = 0; }
             };
             ActiveControl = q;
-            Shown += (s, e) => LoadSpawns();
+            Shown += (s, e) => { Front.Take(this, q); LoadSpawns(); };
         }
 
         protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if (e.KeyCode == Keys.Escape) Close(); }
+
+        public void Bring() { Front.Take(this, q); }
 
         void LoadSpawns()
         {
@@ -789,6 +820,7 @@ namespace TibiaTimers
             Controls.Add(body);
             Controls.Add(top);
             ShowPage(page);
+            Shown += (s, e) => Bring();
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -808,6 +840,8 @@ namespace TibiaTimers
             TextBox t = new TextBox(); t.Width = w; t.Font = Theme.F(11f);
             return t;
         }
+
+        public void Bring() { Front.Take(this, ActiveControl); }
 
         static void Mark(FlatBtn b, bool on)
         {

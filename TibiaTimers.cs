@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.23.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.23.6.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.23.6",
+                "The spawn window and the quick timer window come to the front with the cursor already in the search / input box - just start typing." },
             new string[] { "1.23.5",
                 "Spawn cards and the spawn window show the day like the Bestiary: free times in green between the bookings (\"13:00-18:24 free 5 h 24 min\"), a line per day, how long each booking is / has left." },
             new string[] { "1.23.4",
@@ -5856,7 +5858,7 @@ namespace TibiaTimers
 
         public void OpenSpawnSearch()
         {
-            if (spawnWin != null && !spawnWin.IsDisposed) { spawnWin.Activate(); return; }
+            if (spawnWin != null && !spawnWin.IsDisposed) { spawnWin.Bring(); return; }
             SpawnSearch.LastPos = settings.SpawnWinX != int.MinValue ? new Point(settings.SpawnWinX, settings.SpawnWinY) : (Point?)null;
             spawnWin = new SpawnSearch();
             spawnWin.Server = LootServer;
@@ -5909,7 +5911,7 @@ namespace TibiaTimers
 
         public void OpenQuick()
         {
-            if (quickWin != null && !quickWin.IsDisposed) { quickWin.Activate(); return; }
+            if (quickWin != null && !quickWin.IsDisposed) { quickWin.Bring(); return; }
             // raid text on the clipboard: start right there
             string page = "timer", clip = "";
             try { if (Clipboard.ContainsText()) clip = Clipboard.GetText(); } catch { }
