@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.21.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.21.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.21.2",
+                "Slot frames: slots of the same item right next to or under each other get one shared frame.",
+                "Clicks near your slots are written to input.log (settings folder), to find out why a slot doesn't start its timer." },
             new string[] { "1.21.1",
                 "Timers, booking cards, the music card and slot frames hide while you're not logged in (Tibia's window is then just called \"Tibia\")." },
             new string[] { "1.21.0",
@@ -3195,16 +3198,52 @@ namespace TibiaTimers
             g.SmoothingMode = SmoothingMode.None;
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SingleBitPerPixelGridFit; // no pink edges
             if (GetZones == null) return;
+            foreach (Frame fr in Frames())
+            {
+                bool flash = false;
+                foreach (Zone z in fr.Zones)
+                {
+                    DateTime t;
+                    if (flashes.TryGetValue(z.Id, out t) && (DateTime.UtcNow - t).TotalMilliseconds < 700) flash = true;
+                }
+                DrawZone(g, fr.Rect, fr.Zones[0], flash, fr.Kept, ShowNames);
+            }
+        }
+
+        // one frame per slot - slots of the same item right next to / under each other share one bigger frame
+        public class Frame { public Rectangle Rect; public List<Zone> Zones = new List<Zone>(); public bool Kept; }
+
+        public List<Frame> Frames()
+        {
+            List<Frame> l = new List<Frame>();
+            if (GetZones == null) return l;
             foreach (Zone z in GetZones())
             {
                 if (z.KeyOnly) continue;
                 bool kept = Kept.Contains(z.Id);
                 if (!kept && (!ShowAll || z.Disabled)) continue;
-                Rectangle r = z.RectIn(ClientSize);
-                DateTime t;
-                bool flash = flashes.TryGetValue(z.Id, out t) && (DateTime.UtcNow - t).TotalMilliseconds < 700;
-                DrawZone(g, r, z, flash, kept, ShowNames);
+                Frame f = new Frame();
+                f.Rect = z.RectIn(ClientSize); f.Kept = kept; f.Zones.Add(z);
+                l.Add(f);
             }
+            bool merged = true;
+            while (merged)
+            {
+                merged = false;
+                for (int i = 0; i < l.Count && !merged; i++)
+                    for (int j = i + 1; j < l.Count && !merged; j++)
+                    {
+                        Frame a = l[i], b = l[j];
+                        if (a.Kept != b.Kept || a.Zones[0].ItemKey != b.Zones[0].ItemKey) continue;
+                        Rectangle near = Rectangle.Inflate(a.Rect, 8, 8);
+                        if (!near.IntersectsWith(b.Rect)) continue;
+                        a.Rect = Rectangle.Union(a.Rect, b.Rect);
+                        a.Zones.AddRange(b.Zones);
+                        l.RemoveAt(j);
+                        merged = true;
+                    }
+            }
+            return l;
         }
 
         public static void DrawZone(Graphics g, Rectangle r, Zone z, bool flash, bool kept, bool names)
@@ -3474,6 +3513,7 @@ namespace TibiaTimers
                 if (client.Contains(p))
                 {
                     Point cp = new Point(p.X - client.X, p.Y - client.Y);
+                    LogClick(cp, client.Size);
                     foreach (Zone z in settings.Zones)
                         if (z.OnClick && z.RectIn(client.Size).Contains(cp))
                         {
@@ -4452,6 +4492,33 @@ namespace TibiaTimers
         }
 
         // a click / key on a slot
+        // clicks near your slots, for finding out why one doesn't start its timer (input.log, settings folder)
+        void LogClick(Point cp, Size client)
+        {
+            try
+            {
+                Zone best = null; int bestD = int.MaxValue; bool inside = false;
+                foreach (Zone z in settings.Zones)
+                {
+                    Rectangle r = z.RectIn(client);
+                    if (r.Contains(cp)) { best = z; inside = true; break; }
+                    int dx = Math.Max(0, Math.Max(r.Left - cp.X, cp.X - r.Right)), dy = Math.Max(0, Math.Max(r.Top - cp.Y, cp.Y - r.Bottom));
+                    int d = Math.Max(dx, dy);
+                    if (d < bestD) { bestD = d; best = z; }
+                }
+                if (best == null || (!inside && bestD > 60)) return;   // nowhere near a slot
+                Rectangle br = best.RectIn(client);
+                string line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + "  click at " + cp.X + "," + cp.Y + " (Tibia " + client.Width + "x" + client.Height + ") " +
+                              (inside ? "ON " : bestD + " px next to ") + best.Name + " [" + br.X + "," + br.Y + " " + br.Width + "x" + br.Height + "]" +
+                              (best.OnClick ? "" : " - clicks are off for this slot") + (best.Disabled ? " - switched off (feeds trackers)" : "") + "  id " + best.Id.Substring(0, 6);
+                string f = Path.Combine(Settings.Dir, "input.log");
+                FileInfo fi = new FileInfo(f);
+                if (fi.Exists && fi.Length > 200000) File.Delete(f);
+                File.AppendAllText(f, line + Environment.NewLine);
+            }
+            catch { }
+        }
+
         void Trigger(Zone z)
         {
             if (z.Multi)
@@ -5631,17 +5698,16 @@ namespace TibiaTimers
             if (settings.OutlinesInObs && outlines != null && !outlines.IsDisposed && outlines.Visible && outlines.GetZones != null)
             {
                 OutlineWindow ow = outlines;
-                foreach (Zone z in ow.GetZones())
+                foreach (OutlineWindow.Frame fr in ow.Frames())
                 {
-                    if (z.KeyOnly) continue;
-                    bool kept = ow.Kept.Contains(z.Id);
-                    if (!kept && (!ow.ShowAll || z.Disabled)) continue;
-                    Rectangle r = z.RectIn(ow.ClientSize);
+                    Zone z = fr.Zones[0];
+                    bool kept = fr.Kept;
+                    Rectangle r = fr.Rect;
                     bool names = ow.ShowNames && !kept;
                     int lh = names ? 18 : 0;
                     Rectangle area = new Rectangle(r.X - 2, r.Y - 2, Math.Max(r.Width + 4, names ? 160 : 0), r.Height + 4 + lh);
                     Zone zz = z;
-                    AddBox(sb, ref first, alive, "ol" + z.Id, kept + "_" + names + "_" + r.Width + "x" + r.Height + zz.Name, ow.Left + area.X - c.X + dx, ow.Top + area.Y - c.Y + dy, area.Width, area.Height,
+                    AddBox(sb, ref first, alive, "ol" + z.Id, kept + "_" + names + "_" + r.X + "," + r.Y + "_" + r.Width + "x" + r.Height + zz.Name, ow.Left + area.X - c.X + dx, ow.Top + area.Y - c.Y + dy, area.Width, area.Height,
                            g => { g.TranslateTransform(-area.X, -area.Y); OutlineWindow.DrawZone(g, r, zz, false, kept, names); }, 100);
                 }
             }
