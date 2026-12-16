@@ -184,6 +184,18 @@ static class TibiaLoot
         return false;
     }
 
+    // every spawn on the board (also the free ones)
+    public static List<string> SpotNames(string html)
+    {
+        List<string> l = new List<string>();
+        foreach (Match m in SpotName.Matches(html ?? ""))
+        {
+            string n = Unesc(m.Groups[1].Value).Trim();
+            if (n.Length > 0 && !l.Contains(n)) l.Add(n);
+        }
+        return l;
+    }
+
     public class Reservation
     {
         public string Spawn = "", Who = "", Img = "", Slug = "";   // Slug: the spawn's page name ("norcferatu-fortress")

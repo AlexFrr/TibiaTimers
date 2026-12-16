@@ -463,109 +463,229 @@ namespace TibiaTimers
     // ======================================================================
     class SpawnSearch : Form
     {
-        public Func<string> Server;                  // board id
-        public Action<string, List<TibiaLoot.Reservation>> Pin;   // put a spawn's bookings on screen
+        public Func<string> Server;                                // board id
+        public Action<string, List<TibiaLoot.Reservation>> Pin;    // put a spawn's bookings on screen
         public static Point? LastPos;
+        static List<string> cachedNames;
+        static List<TibiaLoot.Reservation> cachedRes;
+        static DateTime cachedAt = DateTime.MinValue;
+
         readonly TextBox q;
-        readonly FlowLayoutPanel results;
+        readonly ListBox list;
+        readonly FlowLayoutPanel detail;
         readonly Label status;
+        List<string> names = new List<string>();
+        List<TibiaLoot.Reservation> res = new List<TibiaLoot.Reservation>();
+        readonly Font nameFont = Theme.F(10.5f, FontStyle.Bold), subFont = Theme.F(9f);
 
         public SpawnSearch()
         {
             Text = "TibiaTimers - bookings of a spawn";
-            FormBorderStyle = FormBorderStyle.FixedDialog;
+            FormBorderStyle = FormBorderStyle.Sizable;
             MaximizeBox = false; MinimizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             if (LastPos != null)
                 foreach (Screen sc in Screen.AllScreens)
-                    if (sc.WorkingArea.IntersectsWith(new Rectangle(LastPos.Value, new Size(560, 460)))) { StartPosition = FormStartPosition.Manual; Location = LastPos.Value; break; }
+                    if (sc.WorkingArea.IntersectsWith(new Rectangle(LastPos.Value, new Size(760, 560)))) { StartPosition = FormStartPosition.Manual; Location = LastPos.Value; break; }
             TopMost = true;
             BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.F(10f);
-            ClientSize = new Size(560, 460);
+            ClientSize = new Size(760, 560);
+            MinimumSize = new Size(560, 380);
             KeyPreview = true;
 
-            FlowLayoutPanel top = new FlowLayoutPanel();
-            top.Dock = DockStyle.Top; top.Height = 52; top.Padding = new Padding(10, 10, 10, 0); top.BackColor = Theme.Bg;
-            q = new TextBox(); q.Width = 330; q.Font = Theme.F(11f);
-            FlatBtn go = new FlatBtn("Search", true);
-            go.Click += (s, e) => Search();
-            q.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Search(); } };
-            top.Controls.Add(q); top.Controls.Add(go);
-            status = new Label(); status.Dock = DockStyle.Top; status.Height = 24; status.ForeColor = Theme.Muted; status.Padding = new Padding(12, 2, 0, 0);
-            status.Text = "Spawn name or part of it, e.g. \"norcferatu\", \"feru dt\"";
-            results = new FlowLayoutPanel();
-            results.Dock = DockStyle.Fill; results.FlowDirection = FlowDirection.TopDown; results.WrapContents = false; results.AutoScroll = true;
-            results.Padding = new Padding(12, 4, 12, 12); results.BackColor = Theme.Bg;
-            Controls.Add(results); Controls.Add(status); Controls.Add(top);
+            // search line
+            Panel top = new Panel(); top.Dock = DockStyle.Top; top.Padding = new Padding(12, 12, 12, 8); top.BackColor = Theme.Bg;
+            q = new TextBox(); q.Dock = DockStyle.Fill; q.Font = Theme.F(12f); q.BackColor = Theme.Card; q.ForeColor = Theme.Text; q.BorderStyle = BorderStyle.FixedSingle;
+            top.Controls.Add(q);
+            top.Height = q.PreferredHeight + 20;
+
+            status = new Label(); status.Dock = DockStyle.Bottom; status.AutoSize = false; status.ForeColor = Theme.Muted; status.Font = Theme.F(9f);
+            status.Padding = new Padding(12, 0, 12, 0); status.TextAlign = ContentAlignment.MiddleLeft;
+            status.Height = TextRenderer.MeasureText("Ag", status.Font).Height + 12;
+            status.Text = "Loading the spawns from TibiaLoot...";
+
+            // left: all spawns (filtered while typing), right: the chosen one's bookings
+            list = new ListBox();
+            list.Dock = DockStyle.Left; list.Width = 330; list.BorderStyle = BorderStyle.None; list.BackColor = Theme.Side; list.ForeColor = Theme.Text;
+            list.DrawMode = DrawMode.OwnerDrawFixed;
+            list.ItemHeight = TextRenderer.MeasureText("Ag", nameFont).Height + TextRenderer.MeasureText("Ag", subFont).Height + 10;
+            list.IntegralHeight = false;
+            list.DrawItem += DrawSpawn;
+            list.SelectedIndexChanged += (s, e) => ShowSpawn();
+            detail = new FlowLayoutPanel();
+            detail.Dock = DockStyle.Fill; detail.FlowDirection = FlowDirection.TopDown; detail.WrapContents = false; detail.AutoScroll = true;
+            detail.Padding = new Padding(16, 6, 12, 12); detail.BackColor = Theme.Bg;
+
+            Controls.Add(detail); Controls.Add(list); Controls.Add(status); Controls.Add(top);
+            q.TextChanged += (s, e) => Filter();
+            q.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == Keys.Down && list.Items.Count > 0) { list.Focus(); if (list.SelectedIndex < 0) list.SelectedIndex = 0; e.Handled = true; }
+                if (e.KeyCode == Keys.Enter && list.Items.Count > 0) { e.SuppressKeyPress = true; list.SelectedIndex = 0; }
+            };
             ActiveControl = q;
+            Shown += (s, e) => LoadSpawns();
         }
 
         protected override void OnKeyDown(KeyEventArgs e) { base.OnKeyDown(e); if (e.KeyCode == Keys.Escape) Close(); }
 
-        void Search()
+        void LoadSpawns()
         {
-            string text = q.Text.Trim();
-            if (text.Length < 2) return;
+            if (cachedNames != null && (DateTime.UtcNow - cachedAt).TotalMinutes < 2) { names = cachedNames; res = cachedRes; Filter(); return; }
             string server = Server != null ? Server() : "";
             if (string.IsNullOrEmpty(server)) { status.Text = "Set your TibiaLoot reservation board on the Bookings page first."; return; }
-            status.Text = "Looking on TibiaLoot...";
-            results.Controls.Clear();
             System.Threading.ThreadPool.QueueUserWorkItem(_ =>
             {
-                List<TibiaLoot.Reservation> found = null;
-                string err = null;
-                try { found = TibiaLoot.Parse(TibiaLoot.Get(TibiaLoot.BoardUrl(server, text))); }
+                List<string> n = null; List<TibiaLoot.Reservation> r = null; string err = null;
+                try
+                {
+                    string html = TibiaLoot.Get(TibiaLoot.BoardUrl(server, ""));
+                    n = TibiaLoot.SpotNames(html);
+                    r = TibiaLoot.Parse(html);
+                }
                 catch (Exception ex) { err = ex.Message; }
-                try { BeginInvoke((Action)(() => ShowResults(text, found, err))); } catch { }
+                try
+                {
+                    BeginInvoke((Action)(() =>
+                    {
+                        if (IsDisposed) return;
+                        if (n == null) { status.Text = "Couldn't read TibiaLoot (" + err + ")"; return; }
+                        names = n; res = r; cachedNames = n; cachedRes = r; cachedAt = DateTime.UtcNow;
+                        Filter();
+                    }));
+                }
+                catch { }
             });
         }
 
-        void ShowResults(string text, List<TibiaLoot.Reservation> found, string err)
+        List<TibiaLoot.Reservation> Of(string spawn)
         {
-            if (IsDisposed) return;
-            results.Controls.Clear();
-            if (found == null) { status.Text = "Couldn't read TibiaLoot (" + err + ")"; return; }
             DateTime now = DateTime.Now;
-            // per spawn, only spawns whose name fits (the board also finds characters)
-            Dictionary<string, List<TibiaLoot.Reservation>> by = new Dictionary<string, List<TibiaLoot.Reservation>>();
-            List<string> order = new List<string>();
-            string tl = text.ToLowerInvariant();
-            foreach (TibiaLoot.Reservation r in found)
-            {
-                if (r.Spawn.ToLowerInvariant().IndexOf(tl, StringComparison.Ordinal) < 0 && !AllWords(r.Spawn, tl)) continue;
-                if (!by.ContainsKey(r.Spawn)) { by[r.Spawn] = new List<TibiaLoot.Reservation>(); order.Add(r.Spawn); }
-                if (r.End > now) by[r.Spawn].Add(r);
-            }
-            status.Text = order.Count == 0 ? "No spawn found with \"" + text + "\" (only spawns with bookings show up on the board)." : order.Count + " spawn" + (order.Count == 1 ? "" : "s");
-            foreach (string sp in order)
-            {
-                List<TibiaLoot.Reservation> l = by[sp];
-                l.Sort((a, b) => a.Start.CompareTo(b.Start));
-                Label h = new Label(); h.Text = sp; h.AutoSize = true; h.Font = Theme.F(11f, FontStyle.Bold); h.ForeColor = Theme.Text; h.Margin = new Padding(0, 8, 0, 2);
-                results.Controls.Add(h);
-                if (l.Count == 0) { Label f = new Label(); f.Text = "free - no bookings"; f.AutoSize = true; f.ForeColor = Theme.Green; results.Controls.Add(f); }
-                foreach (TibiaLoot.Reservation r in l)
-                {
-                    bool on = now >= r.Start;
-                    string day = r.Start.Date == now.Date ? "" : r.Start.Date == now.Date.AddDays(1) ? "Tomorrow " : r.Start.ToString("ddd dd.MM. ", CultureInfo.InvariantCulture);
-                    Label b = new Label(); b.AutoSize = true; b.ForeColor = on ? Theme.Accent : Theme.Text;
-                    b.Text = day + r.Start.ToString("HH:mm") + " \u2013 " + r.End.ToString("HH:mm") + "   " + r.Who + (on ? "   (now)" : "");
-                    results.Controls.Add(b);
-                }
-                FlatBtn pin = new FlatBtn("Show on screen", false);
-                string spn = sp;
-                List<TibiaLoot.Reservation> copy = new List<TibiaLoot.Reservation>(l);
-                pin.Click += (s, e) => { if (Pin != null) Pin(spn, copy); };
-                pin.Margin = new Padding(0, 4, 0, 4);
-                results.Controls.Add(pin);
-            }
+            List<TibiaLoot.Reservation> l = res.FindAll(r => r.Spawn == spawn && r.End > now);
+            l.Sort((a, b) => a.Start.CompareTo(b.Start));
+            return l;
         }
 
-        static bool AllWords(string spawn, string q)
+        void Filter()
         {
-            string sl = spawn.ToLowerInvariant();
-            foreach (string w in q.Split(' ')) if (w.Length > 0 && sl.IndexOf(w, StringComparison.Ordinal) < 0) return false;
-            return true;
+            string t = q.Text.Trim().ToLowerInvariant();
+            string keep = list.SelectedItem as string;
+            list.BeginUpdate();
+            list.Items.Clear();
+            foreach (string n in names)
+            {
+                string nl = n.ToLowerInvariant();
+                bool ok = true;
+                foreach (string w in t.Split(' ')) if (w.Length > 0 && nl.IndexOf(w, StringComparison.Ordinal) < 0) ok = false;
+                if (ok) list.Items.Add(n);
+            }
+            list.EndUpdate();
+            if (keep != null && list.Items.Contains(keep)) list.SelectedItem = keep;
+            else if (list.Items.Count == 1) list.SelectedIndex = 0;
+            status.Text = list.Items.Count + " of " + names.Count + " spawns" + (t.Length > 0 ? " with \"" + q.Text.Trim() + "\"" : "") + "   -   type to search, click one for its bookings";
+        }
+
+        // one line: name; under it: free / taken by ... until ... / next ...
+        void DrawSpawn(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0) return;
+            string n = (string)list.Items[e.Index];
+            bool sel = (e.State & DrawItemState.Selected) != 0;
+            using (SolidBrush bg = new SolidBrush(sel ? Theme.CardHover : Theme.Side)) e.Graphics.FillRectangle(bg, e.Bounds);
+            int nh = TextRenderer.MeasureText("Ag", nameFont).Height;
+            TextFormatFlags f = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+            Rectangle r1 = new Rectangle(e.Bounds.X + 10, e.Bounds.Y + 4, e.Bounds.Width - 16, nh);
+            TextRenderer.DrawText(e.Graphics, n, nameFont, r1, Theme.Text, f);
+            List<TibiaLoot.Reservation> l = Of(n);
+            DateTime now = DateTime.Now;
+            string sub; Color c;
+            if (l.Count > 0 && now >= l[0].Start) { sub = "taken: " + l[0].Who + " until " + l[0].End.ToString("HH:mm") + (l.Count > 1 ? "   (+" + (l.Count - 1) + ")" : ""); c = Theme.Accent; }
+            else if (l.Count > 0) { sub = "free until " + When(l[0].Start, now) + " - then " + l[0].Who; c = Theme.Green; }
+            else { sub = "free - no bookings"; c = Theme.Green; }
+            TextRenderer.DrawText(e.Graphics, sub, subFont, new Rectangle(r1.X, r1.Bottom + 2, r1.Width, e.Bounds.Bottom - r1.Bottom - 2), c, f);
+        }
+
+        static string When(DateTime t, DateTime now)
+        {
+            string day = t.Date == now.Date ? "" : t.Date == now.Date.AddDays(1) ? "tomorrow " : t.ToString("ddd ", CultureInfo.InvariantCulture);
+            return day + t.ToString("HH:mm");
+        }
+
+        void ShowSpawn()
+        {
+            detail.Controls.Clear();
+            string n = list.SelectedItem as string;
+            if (n == null) return;
+            DateTime now = DateTime.Now;
+            Label h = new Label(); h.Text = n; h.AutoSize = true; h.MaximumSize = new Size(Math.Max(200, detail.ClientSize.Width - 30), 0);
+            h.Font = Theme.F(13f, FontStyle.Bold); h.ForeColor = Theme.Text; h.Margin = new Padding(0, 4, 0, 8);
+            detail.Controls.Add(h);
+            List<TibiaLoot.Reservation> l = Of(n);
+            if (l.Count == 0) { Label f = new Label(); f.Text = "free - no bookings"; f.AutoSize = true; f.ForeColor = Theme.Green; f.Font = Theme.F(10.5f); detail.Controls.Add(f); }
+            else if (l[0].Start > now)
+            {
+                Label f = new Label(); f.Text = "free for " + Durations.Clock(l[0].Start - now); f.AutoSize = true; f.ForeColor = Theme.Green; f.Font = Theme.F(10.5f); f.Margin = new Padding(0, 0, 0, 6);
+                detail.Controls.Add(f);
+            }
+            foreach (TibiaLoot.Reservation r in l) detail.Controls.Add(new BookingRow(r, now));
+            FlatBtn pin = new FlatBtn("Show on screen", true);
+            pin.Margin = new Padding(0, 12, 0, 0);
+            string spn = n;
+            pin.Click += (s, e) => { if (Pin != null) Pin(spn, Of(spn)); };
+            detail.Controls.Add(pin);
+            // levels / vocations of the people on it (then draw again)
+            List<string> who = new List<string>();
+            foreach (TibiaLoot.Reservation r in l) foreach (string w in r.Who.Split('/')) if (w.Trim().Length > 0 && !Presence.Known(w.Trim())) who.Add(w.Trim());
+            if (who.Count > 0)
+                System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    foreach (string w in who) { try { Presence.Lookup(w); } catch { } }
+                    try { BeginInvoke((Action)(() => { if (!IsDisposed && list.SelectedItem as string == spn) ShowSpawn(); })); } catch { }
+                });
+        }
+
+        // "18:25 - 19:59   Superego Thora 650 EK" - name green online / red offline, level + vocation in its colour
+        class BookingRow : Control
+        {
+            readonly List<KeyValuePair<string, Color>> parts = new List<KeyValuePair<string, Color>>();
+            public BookingRow(TibiaLoot.Reservation r, DateTime now)
+            {
+                Font = Theme.F(10.5f);
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+                bool on = now >= r.Start;
+                parts.Add(new KeyValuePair<string, Color>(When(r.Start, now) + " \u2013 " + r.End.ToString("HH:mm") + "   ", on ? Theme.Accent : Theme.Muted));
+                bool first = true;
+                foreach (string raw in r.Who.Split('/'))
+                {
+                    string nm = raw.Trim();
+                    if (nm.Length == 0) continue;
+                    if (!first) parts.Add(new KeyValuePair<string, Color>(" / ", Theme.Muted));
+                    first = false;
+                    parts.Add(new KeyValuePair<string, Color>(nm, Presence.StatusColor(nm)));
+                    string[] inf = Presence.Info(nm);
+                    if (inf != null)
+                    {
+                        string vs = Presence.VocShort(inf[1]);
+                        string tag = ((inf[0] == "0" ? "" : inf[0]) + " " + vs).Trim();
+                        if (tag.Length > 0) parts.Add(new KeyValuePair<string, Color>(" " + tag, Presence.VocColor(vs)));
+                    }
+                }
+                if (on) parts.Add(new KeyValuePair<string, Color>("   now", Theme.Accent));
+                int w = 0;
+                foreach (var p in parts) w += TextRenderer.MeasureText(p.Key, Font, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+                Size = new Size(w + 4, TextRenderer.MeasureText("Ag", Font).Height + 6);
+                Margin = new Padding(0, 0, 0, 2);
+            }
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                e.Graphics.Clear(Theme.Bg);
+                int x = 0;
+                foreach (var p in parts)
+                {
+                    TextRenderer.DrawText(e.Graphics, p.Key, Font, new Point(x, 3), p.Value, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
+                    x += TextRenderer.MeasureText(p.Key, Font, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
+                }
+            }
         }
     }
 

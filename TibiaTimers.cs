@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.23.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.23.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.23.2",
+                "Bookings of a spawn: the window lists every spawn of the board right away (scroll through them), filters while you type and shows if each is free or taken.",
+                "Click a spawn for its bookings - names in green / red with level and vocation, like on the booking cards." },
             new string[] { "1.23.1",
                 "Spawn cards: hide / show them with Alt + B now.",
                 "Spawn cards look like the booking cards: names green when online / red when offline, with level and vocation in its colour." },
