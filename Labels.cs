@@ -15,6 +15,82 @@ namespace TibiaTimers
     // one of TibiaTimers' own windows is in front: the cards / boxes / pictures don't push themselves above it
     static class OwnFront { public static bool On; }
 
+    // ---------------- an animated picture (GIF) ----------------
+    class Anim
+    {
+        public Bitmap[] Frames;
+        public int[] Ends;      // when each frame ends (ms from the start)
+        public int Total;
+
+        public Bitmap At(long ms)
+        {
+            if (Total <= 0) return Frames[0];
+            long t = ms % Total;
+            for (int i = 0; i < Ends.Length; i++) if (t < Ends[i]) return Frames[i];
+            return Frames[Frames.Length - 1];
+        }
+
+        // null = not animated (or not readable)
+        public static Anim Load(byte[] data, bool trim)
+        {
+            if (data == null || data.Length < 6 || data[0] != 'G' || data[1] != 'I' || data[2] != 'F') return null;
+            try
+            {
+                using (MemoryStream ms = new MemoryStream(data))
+                using (Image im = Image.FromStream(ms))
+                {
+                    System.Drawing.Imaging.FrameDimension fd = System.Drawing.Imaging.FrameDimension.Time;
+                    int n = im.GetFrameCount(fd);
+                    if (n < 2) return null;
+                    n = Math.Min(n, 120);
+                    int[] delays = new int[n];
+                    try
+                    {
+                        byte[] v = im.GetPropertyItem(0x5100).Value;
+                        for (int i = 0; i < n && i * 4 + 3 < v.Length; i++) delays[i] = BitConverter.ToInt32(v, i * 4) * 10;
+                    }
+                    catch { }
+                    List<Bitmap> frames = new List<Bitmap>();
+                    for (int i = 0; i < n; i++)
+                    {
+                        im.SelectActiveFrame(fd, i);
+                        Bitmap b = new Bitmap(im.Width, im.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                        using (Graphics g = Graphics.FromImage(b)) g.DrawImage(im, 0, 0, im.Width, im.Height);
+                        frames.Add(b);
+                    }
+                    if (trim)
+                    {
+                        // the same cut as the still picture: around what's visible in any frame
+                        int x0 = int.MaxValue, y0 = int.MaxValue, x1 = -1, y1 = -1;
+                        foreach (Bitmap b in frames)
+                        {
+                            System.Drawing.Imaging.BitmapData d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                            int[] px = new int[b.Width * b.Height];
+                            Marshal.Copy(d.Scan0, px, 0, px.Length);
+                            b.UnlockBits(d);
+                            for (int y = 0; y < b.Height; y++)
+                                for (int x = 0; x < b.Width; x++)
+                                    if (((px[y * b.Width + x] >> 24) & 0xff) > 20) { if (x < x0) x0 = x; if (y < y0) y0 = y; if (x > x1) x1 = x; if (y > y1) y1 = y; }
+                        }
+                        if (x1 >= 0)
+                        {
+                            Rectangle r = new Rectangle(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+                            for (int i = 0; i < frames.Count; i++) { Bitmap c = frames[i].Clone(r, frames[i].PixelFormat); frames[i].Dispose(); frames[i] = c; }
+                        }
+                    }
+                    Anim a = new Anim();
+                    a.Frames = frames.ToArray();
+                    a.Ends = new int[n];
+                    int t = 0;
+                    for (int i = 0; i < n; i++) { t += delays[i] >= 20 ? delays[i] : 100; a.Ends[i] = t; }
+                    a.Total = t;
+                    return a;
+                }
+            }
+            catch { return null; }
+        }
+    }
+
     // ---------------- a text button on an action bar ----------------
     class LabelSlot
     {
@@ -108,7 +184,7 @@ namespace TibiaTimers
         public Dictionary<string, string> CaptionText = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // name -> your own text under the picture
         public HashSet<string> NoCaption = new HashSet<string>(StringComparer.OrdinalIgnoreCase);                          // names without text
         public HashSet<string> HiddenGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        public bool LabelsOn = true, Captions = true;
+        public bool LabelsOn = true, Captions = true, Animated = true;
         public int LabelOpacity = 100, LabelSize = 100;
 
         static string FilePath { get { return Path.Combine(Settings.Dir, "pictures.txt"); } }
@@ -134,6 +210,7 @@ namespace TibiaTimers
                     {
                         d.LabelsOn = p[1] == "1"; d.Captions = p[2] == "1";
                         int.TryParse(p[3], out d.LabelOpacity); int.TryParse(p[4], out d.LabelSize);
+                        if (p.Length >= 6) d.Animated = p[5] == "1";
                     }
                 }
             }
@@ -145,7 +222,7 @@ namespace TibiaTimers
         string Text()
         {
             StringBuilder sb = new StringBuilder();
-            sb.Append("opt\t").Append(LabelsOn ? "1" : "0").Append('\t').Append(Captions ? "1" : "0").Append('\t').Append(LabelOpacity).Append('\t').Append(LabelSize).Append('\n');
+            sb.Append("opt\t").Append(LabelsOn ? "1" : "0").Append('\t').Append(Captions ? "1" : "0").Append('\t').Append(LabelOpacity).Append('\t').Append(LabelSize).Append('\t').Append(Animated ? "1" : "0").Append('\n');
             foreach (KeyValuePair<string, string> kv in Chosen) sb.Append("chosen\t").Append(kv.Key).Append('\t').Append(kv.Value).Append('\n');
             foreach (string g in HiddenGroups) sb.Append("hidden\t").Append(g).Append('\n');
             foreach (KeyValuePair<string, string> kv in CaptionText) sb.Append("captext\t").Append(kv.Key).Append('\t').Append(kv.Value.Replace("\t", " ")).Append('\n');
@@ -467,6 +544,37 @@ namespace TibiaTimers
         }
 
         // a picture (+ its text) in r; backdrop = on a dark square
+        // pictures prepared for the see-through colour, per frame and size (an animation would redo it all the time)
+        [ThreadStatic] static Dictionary<string, Bitmap> keyed;
+
+        static Bitmap Keyed(Bitmap src, int dw, int dh, InterpolationMode mode)
+        {
+            if (keyed == null) keyed = new Dictionary<string, Bitmap>();
+            string key = src.GetHashCode() + ":" + dw + "x" + dh;
+            Bitmap tmp;
+            if (keyed.TryGetValue(key, out tmp)) return tmp;
+            if (keyed.Count > 400) { foreach (Bitmap b in keyed.Values) b.Dispose(); keyed.Clear(); }
+            tmp = new Bitmap(dw, dh, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (Graphics tg = Graphics.FromImage(tmp))
+            {
+                tg.InterpolationMode = mode; tg.PixelOffsetMode = PixelOffsetMode.Half;
+                tg.DrawImage(src, new Rectangle(0, 0, dw, dh));
+            }
+            System.Drawing.Imaging.BitmapData d = tmp.LockBits(new Rectangle(0, 0, dw, dh), System.Drawing.Imaging.ImageLockMode.ReadWrite, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            int[] px = new int[dw * dh];
+            Marshal.Copy(d.Scan0, px, 0, px.Length);
+            for (int i = 0; i < px.Length; i++)
+            {
+                int a = (px[i] >> 24) & 0xff;
+                if (a < 110) px[i] = 0;
+                else { px[i] |= unchecked((int)0xff000000); if ((px[i] & 0xffffff) == 0xff00ff) px[i] = unchecked((int)0xfffe00fe); }
+            }
+            Marshal.Copy(px, 0, d.Scan0, px.Length);
+            tmp.UnlockBits(d);
+            keyed[key] = tmp;
+            return tmp;
+        }
+
         public static void DrawTile(Graphics g, Rectangle r, Bitmap Picture, string Caption, Color CaptionColor, bool Backdrop)
         {
             int w = r.Width, h = r.Height;
@@ -501,21 +609,8 @@ namespace TibiaTimers
                 else
                 {
                     // keep magenta clean: no soft edges blended with it
-                    using (Bitmap tmp = new Bitmap(dw, dh))
-                    {
-                        using (Graphics tg = Graphics.FromImage(tmp))
-                        {
-                            tg.InterpolationMode = g.InterpolationMode; tg.PixelOffsetMode = PixelOffsetMode.Half;
-                            tg.DrawImage(Picture, new Rectangle(0, 0, dw, dh));
-                        }
-                        for (int y = 0; y < dh; y++)
-                            for (int x = 0; x < dw; x++)
-                            {
-                                Color c = tmp.GetPixel(x, y);
-                                tmp.SetPixel(x, y, c.A < 110 ? Color.FromArgb(0, 0, 0, 0) : Color.FromArgb(255, c.R, c.G, c.B == 255 && c.R == 255 && c.G == 0 ? 254 : c.B));
-                            }
-                        g.DrawImageUnscaled(tmp, (w - dw) / 2, (ah - dh) / 2);
-                    }
+                    g.DrawImageUnscaled(Keyed(Picture, dw, dh, g.InterpolationMode), (w - dw) / 2, (ah - dh) / 2);
+
                 }
             }
             if (cf != null)
@@ -722,7 +817,18 @@ namespace TibiaTimers
             string ns = sb.ToString();
             bool fresh = !Visible;
             if (fresh) { Bounds = client; Show(); }
-            if (ns != sig || client.Size != lastBounds.Size) { sig = ns; tiles = l; Invalidate(); }
+            if (ns != sig || client.Size != lastBounds.Size)
+            {
+                // only a picture changed (animation): redraw just those squares
+                bool onlyPics = client.Size == lastBounds.Size && tiles.Count == l.Count && Visible && !fresh;
+                if (onlyPics)
+                    for (int i = 0; i < l.Count && onlyPics; i++)
+                        if (l[i].R != tiles[i].R || l[i].Caption != tiles[i].Caption || l[i].Color != tiles[i].Color) onlyPics = false;
+                List<Tile> old = tiles;
+                sig = ns; tiles = l;
+                if (!onlyPics) Invalidate();
+                else for (int i = 0; i < l.Count; i++) if (l[i].Pic != old[i].Pic) Invalidate(l[i].R);
+            }
             if (fresh || client != lastBounds)
             {
                 lastBounds = client;
@@ -770,6 +876,37 @@ namespace TibiaTimers
             if (Pictures.CaptionText.TryGetValue(name, out t) && t.Length > 0) return t;
             LabelNames.Known k = LabelNames.Find(name);
             return k != null ? k.Caption : name.ToUpperInvariant();
+        }
+
+        readonly Dictionary<string, Anim> anims = new Dictionary<string, Anim>(StringComparer.OrdinalIgnoreCase);
+        static readonly System.Diagnostics.Stopwatch animClock = System.Diagnostics.Stopwatch.StartNew();
+
+        // the animation for a picture, null = still picture
+        public Anim AnimFor(string source)
+        {
+            if (string.IsNullOrEmpty(source) || source.StartsWith("http")) return null;
+            lock (anims)
+            {
+                Anim a;
+                if (anims.TryGetValue(source, out a)) return a;
+                byte[] raw = null;
+                bool file = IsPictureFile(source);
+                try { raw = file ? (source.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) ? File.ReadAllBytes(source) : null) : Wiki.RawFor(source); } catch { }
+                a = Anim.Load(raw, !file);
+                anims[source] = a;
+                return a;
+            }
+        }
+
+        // the picture to show right now (moving, if it's animated and that's switched on)
+        public Bitmap PictureNow(string source)
+        {
+            if (Pictures.Animated)
+            {
+                Anim a = AnimFor(source);
+                if (a != null) return a.At(animClock.ElapsedMilliseconds);
+            }
+            return PictureBitmap(source);
         }
 
         public Bitmap PictureBitmap(string source)
@@ -833,6 +970,7 @@ namespace TibiaTimers
         public void RefreshPictures()
         {
             foreach (PicWindow w in picWins.Values) w.Refresh2();
+            lock (anims) { List<string> gone = new List<string>(); foreach (KeyValuePair<string, Anim> kv in anims) if (kv.Value == null) gone.Add(kv.Key); foreach (string g in gone) anims.Remove(g); }
             picsDirty = true;
         }
 
@@ -918,7 +1056,7 @@ namespace TibiaTimers
                     w.Menu = pw => PicMenu(pw);
                     picWins[o.Id] = w;
                 }
-                if (picsDirty || w.Picture == null) w.Picture = PictureBitmap(o.Source);
+                w.Picture = PictureNow(o.Source);
                 w.Caption = "";
                 w.Backdrop = false;
                 if (!w.Busy) w.SetClickThrough(!grab);
@@ -940,7 +1078,7 @@ namespace TibiaTimers
                     int nw = Math.Max(8, r.Width * d.LabelSize / 100), nh = Math.Max(8, r.Height * d.LabelSize / 100);
                     LabelLayer.Tile t = new LabelLayer.Tile();
                     t.R = new Rectangle(r.X + (r.Width - nw) / 2, r.Y + (r.Height - nh) / 2, nw, nh);
-                    t.Pic = PictureBitmap(PictureFor(s.Name));
+                    t.Pic = PictureNow(PictureFor(s.Name));
                     t.Caption = d.Captions && !d.NoCaption.Contains(s.Name) ? CaptionFor(s.Name) : "";
                     t.Color = k != null ? k.Color : Color.White;
                     tiles.Add(t);

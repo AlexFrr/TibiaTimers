@@ -107,6 +107,35 @@ namespace TibiaTimers
             return best;
         }
 
+        // the original file (animated GIF) for a name: built in, or downloaded earlier; null = none
+        public static byte[] RawFor(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return null;
+            foreach (string n in new string[] { name, GameDbName(name) })
+            {
+                if (n == null) continue;
+                try
+                {
+                    string res = "pic_" + IconStore.Safe(n.Trim()).ToLowerInvariant();
+                    using (Stream st = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream(res))
+                        if (st != null) { using (MemoryStream ms = new MemoryStream()) { st.CopyTo(ms); return ms.ToArray(); } }
+                }
+                catch { }
+            }
+            try
+            {
+                string f = Path.Combine(IconStore.Folder, Path.ChangeExtension(WikiFileFor(name), ".gif"));
+                if (File.Exists(f)) return File.ReadAllBytes(f);
+            }
+            catch { }
+            return null;
+        }
+
+        static string GameDbName(string name)
+        {
+            try { DbEntry e = GameDb.Find(name); return e != null ? e.Name : null; } catch { return null; }
+        }
+
         public static Bitmap BuiltIn(string name)
         {
             try
@@ -216,8 +245,11 @@ namespace TibiaTimers
         }
 
         // downloads the TibiaWiki picture of page 'title' and stores it for 'name'
+        [ThreadStatic] static byte[] lastData;   // the file as downloaded (animated GIFs are kept as they are, for animation)
+
         public static bool SavePicture(string name, string title)
         {
+            lastData = null;
             string t = title.Trim().Replace(' ', '_');
             Bitmap img = Download(t + ".gif") ?? Download(t + ".png");
             if (img == null)
@@ -236,6 +268,9 @@ namespace TibiaTimers
             {
                 Directory.CreateDirectory(IconStore.Folder);
                 img.Save(Path.Combine(IconStore.Folder, WikiFileFor(name)), ImageFormat.Png);
+                byte[] raw = lastData;
+                if (raw != null && raw.Length > 6 && raw[0] == 'G' && raw[1] == 'I' && raw[2] == 'F')
+                    File.WriteAllBytes(Path.Combine(IconStore.Folder, Path.ChangeExtension(WikiFileFor(name), ".gif")), raw);
                 return true;
             }
             catch { return false; }
@@ -324,6 +359,7 @@ namespace TibiaTimers
                     if (data == null) throw;
                     Log(file + " <- " + url + " : " + ex.Message + " -> got it with curl");
                 }
+                lastData = data;
                 using (MemoryStream ms = new MemoryStream(data))
                 using (Image im = Image.FromStream(ms))
                 {
