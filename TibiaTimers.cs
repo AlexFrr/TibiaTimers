@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.22.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.22.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.22.1",
+                "Booking cards, the music card and quick timers grow away from the corner they sit in: at the bottom they grow upwards, on the right to the left - the corner you put them in stays where it is." },
             new string[] { "1.22.0",
                 "New: Ctrl + Alt + R opens quick timers - paste a raid message, set your own timer (\"15m\", \"1 hour\", ...) or start a stopwatch.",
                 "Raid messages are recognised (TibiaWiki timings): the box counts down to the next message and to the last wave / boss, with the creatures' pictures and where it is.",
@@ -785,6 +787,8 @@ namespace TibiaTimers
         public bool QuickPics = true, QuickCity = true, QuickNext = true, QuickEnd = true, QuickMsg = false, QuickClock = false, QuickSavePics = true;
         public int QuickMaxPics = 3, QuickKeep = 60;   // pictures per box; seconds a finished timer stays
         public string QuickSound = "builtin:Asterisk";
+        // which corner of a card stays put ("tl", "tr", "bl", "br"); the card grows away from it. "" = old save (top-left)
+        public string BookAnchor = "", MusicAnchor = "", QuickAnchor = "";
         public bool MusicOn = false;              // "now playing" card (Spotify)
         public bool MusicOnlySpotify = true;      // false: any player Windows knows about (browser, ...)
         public bool MusicHidePaused = true;       // hide the card while paused
@@ -993,6 +997,9 @@ namespace TibiaTimers
                         else if (key == "BookPrev") s.BookPrev = val.Trim() == "1";
                         else if (key == "BookPic") s.BookPic = val.Trim() == "1";
                         else if (key == "MusicOn") s.MusicOn = val.Trim() == "1";
+                        else if (key == "BookAnchor") s.BookAnchor = val.Trim();
+                        else if (key == "MusicAnchor") s.MusicAnchor = val.Trim();
+                        else if (key == "QuickAnchor") s.QuickAnchor = val.Trim();
                         else if (key == "QuickOn") s.QuickOn = val.Trim() == "1";
                         else if (key == "QuickX") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickX = n; }
                         else if (key == "QuickY") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickY = n; }
@@ -1128,6 +1135,9 @@ namespace TibiaTimers
                 lines.Add("BookPrev=" + (BookPrev ? "1" : "0"));
                 lines.Add("BookPic=" + (BookPic ? "1" : "0"));
                 lines.Add("MusicOn=" + (MusicOn ? "1" : "0"));
+                lines.Add("BookAnchor=" + BookAnchor);
+                lines.Add("MusicAnchor=" + MusicAnchor);
+                lines.Add("QuickAnchor=" + QuickAnchor);
                 lines.Add("QuickOn=" + (QuickOn ? "1" : "0"));
                 lines.Add("QuickX=" + QuickX);
                 lines.Add("QuickY=" + QuickY);
@@ -5543,7 +5553,10 @@ namespace TibiaTimers
                 {
                     Rectangle c = TibiaWindow.ClientArea(tibiaHwnd);
                     if (c.IsEmpty) return;
-                    settings.BookX = p.X - c.X; settings.BookY = p.Y - c.Y;
+                    Rectangle card = new Rectangle(p, bookWin.Size);
+                    settings.BookAnchor = AnchorFor(c, card);
+                    Point k = CornerOf(c, card, settings.BookAnchor);
+                    settings.BookX = k.X; settings.BookY = k.Y;
                     settings.Save();
                 };
             }
@@ -5565,7 +5578,40 @@ namespace TibiaTimers
             if (bookWin.CreaturePic == null) bookWin.CreaturePic = CreaturePic;
             if (!bookWin.Busy) bookWin.SetClickThrough(!grab);
             bookWin.ApplyOpacity(settings.BookOpacity > 0 ? settings.BookOpacity : Look.Opacity);
-            bookWin.Place(new Point(client.X + settings.BookX, client.Y + settings.BookY), show && !client.IsEmpty);
+            if (settings.BookAnchor == "" && !client.IsEmpty && bookWin.Width > 10)
+            {
+                // older save: top-left corner - work out the corner to keep from where it is now
+                Rectangle card = new Rectangle(client.X + settings.BookX, client.Y + settings.BookY, bookWin.Width, bookWin.Height);
+                settings.BookAnchor = AnchorFor(client, card);
+                Point k = CornerOf(client, card, settings.BookAnchor);
+                settings.BookX = k.X; settings.BookY = k.Y;
+                settings.Save();
+            }
+            string ba = settings.BookAnchor == "" ? "tl" : settings.BookAnchor;
+            Point bk = new Point(settings.BookX, settings.BookY);
+            bookWin.Place(sz => TopLeft(client, bk, ba, sz), show && !client.IsEmpty);
+        }
+
+        // ---- cards grow away from the corner nearest to where you put them ----
+        // (bottom-left: it grows up, top-right: down and to the left, ...)
+        static string AnchorFor(Rectangle client, Rectangle card)
+        {
+            int cx = card.X + card.Width / 2, cy = card.Y + card.Height / 2;
+            return (cy > client.Y + client.Height / 2 ? "b" : "t") + (cx > client.X + client.Width / 2 ? "r" : "l");
+        }
+
+        // the remembered corner (relative to Tibia's window) for a card dropped at 'card'
+        static Point CornerOf(Rectangle client, Rectangle card, string anchor)
+        {
+            return new Point((anchor.EndsWith("r") ? card.Right : card.Left) - client.X, (anchor.StartsWith("b") ? card.Bottom : card.Top) - client.Y);
+        }
+
+        static Point TopLeft(Rectangle client, Point corner, string anchor, Size size)
+        {
+            int x = client.X + corner.X, y = client.Y + corner.Y;
+            if (anchor.EndsWith("r")) x -= size.Width;
+            if (anchor.StartsWith("b")) y -= size.Height;
+            return new Point(x, y);
         }
 
         // ================= now playing (Spotify, via Windows' media controls) =================
@@ -5626,7 +5672,10 @@ namespace TibiaTimers
                 {
                     Rectangle c = TibiaWindow.ClientArea(tibiaHwnd);
                     if (c.IsEmpty) return;
-                    settings.MusicX = p.X - c.X; settings.MusicY = p.Y - c.Y;
+                    Rectangle card = new Rectangle(p, musicWin.Size);
+                    settings.MusicAnchor = AnchorFor(c, card);
+                    Point k = CornerOf(c, card, settings.MusicAnchor);
+                    settings.MusicX = k.X; settings.MusicY = k.Y;
                     settings.Save();
                 };
             }
@@ -5640,7 +5689,9 @@ namespace TibiaTimers
             musicWin.CoverMode = settings.MusicCover;
             if (!musicWin.Busy) musicWin.SetClickThrough(!grab);
             musicWin.ApplyOpacity(settings.MusicOpacity > 0 ? settings.MusicOpacity : Look.Opacity);
-            musicWin.Place(new Point(client.X + settings.MusicX, client.Y + settings.MusicY), show && !client.IsEmpty);
+            string ma = settings.MusicAnchor == "" ? "tl" : settings.MusicAnchor;
+            Point mk = new Point(settings.MusicX, settings.MusicY);
+            musicWin.Place(sz => TopLeft(client, mk, ma, sz), show && !client.IsEmpty);
         }
 
         public void ResetMusicSize()
@@ -5650,7 +5701,8 @@ namespace TibiaTimers
 
         // ================= quick timers (Ctrl + Alt + R) =================
         readonly List<QuickBox> quickBoxes = new List<QuickBox>();
-        readonly Dictionary<QuickBox, Point> quickPos = new Dictionary<QuickBox, Point>();   // relative to Tibia's window
+        readonly Dictionary<QuickBox, Point> quickPos = new Dictionary<QuickBox, Point>();   // the box's kept corner, relative to Tibia's window
+        readonly Dictionary<QuickBox, string> quickAnchor = new Dictionary<QuickBox, string>();
         QuickWindow quickWin;
         bool quickKeyWas;
 
@@ -5677,23 +5729,31 @@ namespace TibiaTimers
             {
                 Rectangle c = TibiaWindow.ClientArea(tibiaHwnd);
                 if (c.IsEmpty) return;
-                quickPos[qb] = new Point(p.X - c.X, p.Y - c.Y);
-                settings.QuickX = p.X - c.X; settings.QuickY = p.Y - c.Y;   // new ones go here
+                Rectangle card = new Rectangle(p, qb.Size);
+                string an = AnchorFor(c, card);
+                Point k = CornerOf(c, card, an);
+                quickPos[qb] = k; quickAnchor[qb] = an;
+                settings.QuickX = k.X; settings.QuickY = k.Y; settings.QuickAnchor = an;   // new ones go here
                 settings.Save();
             };
             b.Resized = (qb, sc) => { settings.QuickScale = sc; settings.Save(); };
             b.Closing = qb => CloseQuick(qb);
-            // the last place you put one; below the others if that's taken
+            // the last place you put one; next to the others (away from the kept corner) if that's taken
+            string an0 = settings.QuickAnchor == "" ? "tl" : settings.QuickAnchor;
+            bool up = an0.StartsWith("b");
             Point at = new Point(settings.QuickX, settings.QuickY);
-            int bottom = int.MinValue;
+            int edge = int.MinValue;
             foreach (QuickBox o in quickBoxes)
             {
                 Point op;
                 if (!quickPos.TryGetValue(o, out op)) continue;
-                if (Math.Abs(op.X - at.X) < 40 && op.Y >= at.Y - 5) bottom = Math.Max(bottom, op.Y + Math.Max(o.Height, 30) + 4);
+                if (Math.Abs(op.X - at.X) >= 40) continue;
+                if (!up && op.Y >= at.Y - 5) edge = Math.Max(edge, op.Y + Math.Max(o.Height, 30) + 4);
+                if (up && op.Y <= at.Y + 5) edge = Math.Max(edge, -(op.Y - Math.Max(o.Height, 30) - 4));
             }
-            if (bottom != int.MinValue) at = new Point(at.X, bottom);
+            if (edge != int.MinValue) at = new Point(at.X, up ? -edge : edge);
             quickPos[b] = at;
+            quickAnchor[b] = an0;
             quickBoxes.Add(b);
             if (settings.QuickPics && it.Pictures.Count > 0)
             {
@@ -5720,6 +5780,7 @@ namespace TibiaTimers
         {
             quickBoxes.Remove(b);
             quickPos.Remove(b);
+            quickAnchor.Remove(b);
             if (!settings.QuickSavePics)
                 foreach (string n in b.Item.Pictures)
                 {
@@ -5761,7 +5822,9 @@ namespace TibiaTimers
                 b.ApplyOpacity(settings.QuickOpacity > 0 ? settings.QuickOpacity : Look.Opacity);
                 Point rel;
                 if (!quickPos.TryGetValue(b, out rel)) rel = new Point(settings.QuickX, settings.QuickY);
-                b.Place(new Point(client.X + rel.X, client.Y + rel.Y), show && !client.IsEmpty, now);
+                string qa;
+                if (!quickAnchor.TryGetValue(b, out qa)) qa = "tl";
+                b.Place(sz => TopLeft(client, rel, qa, sz), show && !client.IsEmpty, now);
             }
         }
 

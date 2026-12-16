@@ -510,7 +510,10 @@ class BookingsWindow : Form
         return ((int)((until - now).TotalMilliseconds / 350)) % 2 == 0;
     }
 
-    public void Place(Point p, bool visible)
+    public void Place(Point p, bool visible) { Place(sz => p, visible); }
+
+    // at(size): where the top-left goes for the card's current size (so it can grow up / left from a bottom / right corner)
+    public void Place(Func<Size, Point> at, bool visible)
     {
         if (dragging) return;
         if (!visible || Items.Count == 0) { if (Visible) Hide(); return; }
@@ -527,6 +530,7 @@ class BookingsWindow : Form
         }
         bool fresh = !Visible;
         if (fresh) Show();
+        Point p = at(Size);
         if (Location != p) Location = p;
         if (fresh || (DateTime.UtcNow - topAt).TotalMilliseconds > 1000)
         {

@@ -220,7 +220,9 @@ namespace TibiaTimers
             return new Size(pad + pw + Math.Max(w, (int)(90 * Scale)) + pad, pad + Math.Max(th, ph) + pad);
         }
 
-        public void Place(Point p, bool visible, DateTime now)
+        public void Place(Point p, bool visible, DateTime now) { Place(sz => p, visible, now); }
+
+        public void Place(Func<Size, Point> at, bool visible, DateTime now)
         {
             if (dragging) return;
             if (!visible) { if (Visible) Hide(); return; }
@@ -238,7 +240,8 @@ namespace TibiaTimers
             }
             bool fresh = !Visible;
             if (fresh) Show();
-            if (Location != p) Location = p;
+            Point p = at(Size);
+        if (Location != p) Location = p;
             if (fresh || (DateTime.UtcNow - topAt).TotalMilliseconds > 1000)
             {
                 topAt = DateTime.UtcNow;

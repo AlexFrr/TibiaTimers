@@ -177,7 +177,9 @@ class MusicWindow : Form
         return new Size(w, h);
     }
 
-    public void Place(Point p, bool visible)
+    public void Place(Point p, bool visible) { Place(sz => p, visible); }
+
+    public void Place(Func<Size, Point> at, bool visible)
     {
         if (dragging) return;
         if (!visible || Song == null) { if (Visible) Hide(); return; }
@@ -193,6 +195,7 @@ class MusicWindow : Form
         }
         bool fresh = !Visible;
         if (fresh) Show();
+        Point p = at(Size);
         if (Location != p) Location = p;
         if (fresh || (DateTime.UtcNow - topAt).TotalMilliseconds > 1000)
         {
