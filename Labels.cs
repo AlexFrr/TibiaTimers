@@ -22,10 +22,13 @@ namespace TibiaTimers
         public int[] Ends;      // when each frame ends (ms from the start)
         public int Total;
 
+        // every animation runs on the same beat: stretched to one cycle, all starting and ending together
+        public const int Cycle = 800;
+
         public Bitmap At(long ms)
         {
             if (Total <= 0) return Frames[0];
-            long t = ms % Total;
+            long t = (ms % Cycle) * Total / Cycle;
             for (int i = 0; i < Ends.Length; i++) if (t < Ends[i]) return Frames[i];
             return Frames[Frames.Length - 1];
         }
@@ -78,6 +81,25 @@ namespace TibiaTimers
                             for (int i = 0; i < frames.Count; i++) { Bitmap c = frames[i].Clone(r, frames[i].PixelFormat); frames[i].Dispose(); frames[i] = c; }
                         }
                     }
+                    // drop the (nearly) empty frames - effects fade in / out, the picture should never vanish
+                    int[] fill = new int[frames.Count];
+                    int most = 0;
+                    for (int i = 0; i < frames.Count; i++)
+                    {
+                        Bitmap b = frames[i];
+                        System.Drawing.Imaging.BitmapData d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                        int[] px = new int[b.Width * b.Height];
+                        Marshal.Copy(d.Scan0, px, 0, px.Length);
+                        b.UnlockBits(d);
+                        foreach (int v in px) if (((v >> 24) & 0xff) > 40) fill[i]++;
+                        most = Math.Max(most, fill[i]);
+                    }
+                    List<Bitmap> keep = new List<Bitmap>(); List<int> keepDelay = new List<int>();
+                    for (int i = 0; i < frames.Count; i++)
+                        if (fill[i] >= most * 0.4) { keep.Add(frames[i]); keepDelay.Add(delays[i]); }
+                        else frames[i].Dispose();
+                    if (keep.Count < 2) { foreach (Bitmap b in keep) b.Dispose(); return null; }
+                    frames = keep; delays = keepDelay.ToArray(); n = keep.Count;
                     Anim a = new Anim();
                     a.Frames = frames.ToArray();
                     a.Ends = new int[n];

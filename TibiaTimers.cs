@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.25.4.0")]
+[assembly: System.Reflection.AssemblyVersion("1.25.5.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.25.5",
+                "Animated pictures move in sync - all start and end together - and skip their empty moments, so they never vanish." },
             new string[] { "1.25.4",
                 "Animated pictures: fire, ice, energy and every other moving TibiaWiki picture (or GIF of yours) moves on the buttons and your own pictures. Switch it off on the Pictures page (\"Animated pictures\")." },
             new string[] { "1.25.3",
