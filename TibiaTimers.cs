@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.23.6.0")]
+[assembly: System.Reflection.AssemblyVersion("1.23.7.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.23.7",
+                "Alt + O (in Tibia) hides / shows your own booking cards (change the keys on the Hotkeys page)." },
             new string[] { "1.23.6",
                 "The spawn window and the quick timer window come to the front with the cursor already in the search / input box - just start typing." },
             new string[] { "1.23.5",
@@ -812,6 +814,8 @@ namespace TibiaTimers
         public Keys QuickKeys = Keys.Control | Keys.Alt | Keys.T;        // quick timers window
         public Keys SpawnKeys = Keys.Control | Keys.Alt | Keys.B;        // find a spawn's bookings
         public Keys SpawnToggleKeys = Keys.Alt | Keys.B;                 // hide / show the spawn cards (while Tibia is in front)
+        public Keys OwnToggleKeys = Keys.Alt | Keys.O;                   // hide / show your own booking cards (while Tibia is in front)
+        public bool BookHidden = false, SpawnHidden = false;             // hidden with those keys (stays through restarts)
         public int SpawnWinX = int.MinValue, SpawnWinY = int.MinValue;
         public int QuickX = 300, QuickY = 120;    // where the last one was put (new ones go there)
         public float QuickScale = 1f;
@@ -1038,6 +1042,9 @@ namespace TibiaTimers
                         else if (key == "QuickOn") s.QuickOn = val.Trim() == "1";
                         else if (key == "QuickKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.QuickKeys = (Keys)n; }
                         else if (key == "SpawnKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnKeys = (Keys)n; }
+                        else if (key == "OwnToggleKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.OwnToggleKeys = (Keys)n; }
+                        else if (key == "BookHidden") s.BookHidden = val.Trim() == "1";
+                        else if (key == "SpawnHidden") s.SpawnHidden = val.Trim() == "1";
                         else if (key == "SpawnToggleKeys2") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnToggleKeys = (Keys)n; }   // "2": Alt + B from 1.23.1 on
                         else if (key == "SpawnWinX") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnWinX = n; }
                         else if (key == "SpawnWinY") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnWinY = n; }
@@ -1186,6 +1193,9 @@ namespace TibiaTimers
                 lines.Add("QuickKeys=" + (int)QuickKeys);
                 lines.Add("SpawnKeys=" + (int)SpawnKeys);
                 lines.Add("SpawnToggleKeys2=" + (int)SpawnToggleKeys);
+                lines.Add("OwnToggleKeys=" + (int)OwnToggleKeys);
+                lines.Add("BookHidden=" + (BookHidden ? "1" : "0"));
+                lines.Add("SpawnHidden=" + (SpawnHidden ? "1" : "0"));
                 if (SpawnWinX != int.MinValue) { lines.Add("SpawnWinX=" + SpawnWinX); lines.Add("SpawnWinY=" + SpawnWinY); }
                 lines.Add("QuickX=" + QuickX);
                 lines.Add("QuickY=" + QuickY);
@@ -3693,8 +3703,11 @@ namespace TibiaTimers
             if (sk && !spawnKeyWas) OpenSpawnSearch();
             spawnKeyWas = sk;
             bool tk = tibiaFg && Hotkey.Pressed(settings.SpawnToggleKeys);            // only in Tibia
-            if (tk && !spawnToggleWas) spawnCardsHidden = !spawnCardsHidden;
+            if (tk && !spawnToggleWas) { settings.SpawnHidden = !settings.SpawnHidden; settings.Save(); }
             spawnToggleWas = tk;
+            bool ok2 = tibiaFg && Hotkey.Pressed(settings.OwnToggleKeys);
+            if (ok2 && !ownToggleWas) { settings.BookHidden = !settings.BookHidden; settings.Save(); }
+            ownToggleWas = ok2;
             UpdateQuick(client, show, grab);
             SaveRunning(false);
             SaveQuick(false);
@@ -5738,7 +5751,7 @@ namespace TibiaTimers
             }
             string ba = settings.BookAnchor == "" ? "tl" : settings.BookAnchor;
             Point bk = new Point(settings.BookX, settings.BookY);
-            bookWin.Place(sz => TopLeft(client, bk, ba, sz), show && !client.IsEmpty);
+            bookWin.Place(sz => TopLeft(client, bk, ba, sz), show && !client.IsEmpty && !settings.BookHidden);
         }
 
         // ---- cards grow away from the corner nearest to where you put them ----
@@ -5853,7 +5866,7 @@ namespace TibiaTimers
         readonly Dictionary<QuickBox, Point> quickPos = new Dictionary<QuickBox, Point>();   // the box's kept corner, relative to Tibia's window
         readonly Dictionary<QuickBox, string> quickAnchor = new Dictionary<QuickBox, string>();
         QuickWindow quickWin;
-        bool quickKeyWas, spawnKeyWas, spawnToggleWas, spawnCardsHidden;
+        bool quickKeyWas, spawnKeyWas, spawnToggleWas, ownToggleWas;
         SpawnSearch spawnWin;
 
         public void OpenSpawnSearch()
@@ -5878,7 +5891,7 @@ namespace TibiaTimers
             string hf = null;
             try { hf = BookingsPath(); } catch { }
             it.Pictures.AddRange(HuntPlaces.Creatures(spawn, hf));
-            spawnCardsHidden = false;
+            settings.SpawnHidden = false;
             AddQuick(it);
         }
 
@@ -6086,7 +6099,7 @@ namespace TibiaTimers
                     if ((now - it.End).TotalSeconds > settings.QuickKeep) { CloseQuick(b); continue; }
                 }
                 if (it.Kind == "raid" && it.Raid != null && now > it.Raid.Start.AddSeconds(it.Raid.Raid.LastSecond).AddMinutes(3)) { CloseQuick(b); continue; }
-                if (it.Kind == "spawn" && spawnCardsHidden) { if (b.Visible) b.Hide(); continue; }
+                if (it.Kind == "spawn" && settings.SpawnHidden) { if (b.Visible) b.Hide(); continue; }
                 b.ShowPics = settings.QuickPics; b.MaxPics = settings.QuickMaxPics;
                 b.ShowCity = settings.QuickCity; b.ShowNext = settings.QuickNext; b.ShowEnd = settings.QuickEnd; b.ShowMsg = settings.QuickMsg; b.ShowClock = settings.QuickClock;
                 if (!b.Busy) b.SetClickThrough(!grab);
