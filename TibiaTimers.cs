@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.25.9.0")]
+[assembly: System.Reflection.AssemblyVersion("1.26.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.26.0",
+                "Pictures: switch the animation on / off per name (\"Moving\" in the table) and per own picture.",
+                "Timer boxes and button pictures no longer come up over TibiaTimers' own windows while you use them." },
             new string[] { "1.25.9",
                 "Pictures belong to the profile like everything else: each character / profile has its own pictures and text buttons. What you set up so far stays with Toza's profile." },
             new string[] { "1.25.8",
@@ -2229,7 +2232,8 @@ namespace TibiaTimers
                 Location = p;
                 Show();
             }
-            SetWindowPos(Handle, HWND_TOPMOST, p.X, p.Y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+            // (while one of our own windows is in front, only moved - not raised above it)
+            SetWindowPos(Handle, HWND_TOPMOST, p.X, p.Y, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW | (OwnFront.On ? 0x0004u : 0u));
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -5981,7 +5985,7 @@ namespace TibiaTimers
                 if (ownRaised.Count == 0 || ownRaised[ownRaised.Count - 1] != fg) ownRaised.Add(fg);
             }
             // once a second is enough (the cards don't push themselves up meanwhile)
-            if ((DateTime.UtcNow - ownRaisedAt).TotalMilliseconds < 1000) return;
+            if ((DateTime.UtcNow - ownRaisedAt).TotalMilliseconds < 250) return;
             ownRaisedAt = DateTime.UtcNow;
             foreach (IntPtr h in ownRaised) SetWindowPosApp(h, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
         }
@@ -6019,6 +6023,7 @@ namespace TibiaTimers
             foreach (Form f in l)
                 if (f != null && !f.IsDisposed && f.Visible && f.IsHandleCreated)
                     SetWindowPosApp(f.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+            ownRaisedAt = DateTime.MinValue;   // our window in front goes back above them right away
         }
 
         // a window opens where (and as big as) it was last time - if that's still on a screen

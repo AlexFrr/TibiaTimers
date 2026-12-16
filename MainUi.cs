@@ -1415,6 +1415,12 @@ namespace TibiaTimers
                     CheckBox sh = new CheckBox(); sh.Text = "Show"; sh.Checked = o.Shown; sh.ForeColor = Theme.Text; sh.AutoSize = true; sh.Margin = new Padding(0, 10, 8, 0);
                     sh.CheckedChanged += (s, e) => { o.Shown = sh.Checked; d.Save(); };
                     r.Controls.Add(sh);
+                    if (app.AnimFor(o.Source) != null)
+                    {
+                        CheckBox mv = new CheckBox(); mv.Text = "Moving"; mv.Checked = !o.Still; mv.ForeColor = Theme.Text; mv.AutoSize = true; mv.Margin = new Padding(0, 10, 8, 0);
+                        mv.CheckedChanged += (s, e) => { o.Still = !mv.Checked; d.Save(); };
+                        r.Controls.Add(mv);
+                    }
                     r.Controls.Add(Text2("Group", Theme.Muted, 0));
                     ComboBox gcb = new ComboBox(); gcb.Width = 110; gcb.Text = o.Group; gcb.Margin = new Padding(0, 8, 8, 0);
                     foreach (string g in groups) gcb.Items.Add(g);
@@ -1564,7 +1570,8 @@ namespace TibiaTimers
                 DataGridViewCheckBoxColumn cCapOn = new DataGridViewCheckBoxColumn(); cCapOn.HeaderText = "Text"; cCapOn.Width = (int)(44 * k);
                 DataGridViewTextBoxColumn cCap = new DataGridViewTextBoxColumn(); cCap.HeaderText = "Text on it"; cCap.Width = (int)(150 * k);
                 DataGridViewTextBoxColumn cCount = new DataGridViewTextBoxColumn(); cCount.HeaderText = "Buttons"; cCount.Width = (int)(60 * k); cCount.ReadOnly = true;
-                g.Columns.AddRange(new DataGridViewColumn[] { cBtn, cOn, cName, cPic, cChange, cDef, cCapOn, cCap, cCount });
+                DataGridViewCheckBoxColumn cAnim = new DataGridViewCheckBoxColumn(); cAnim.HeaderText = "Moving"; cAnim.Width = (int)(58 * k);
+                g.Columns.AddRange(new DataGridViewColumn[] { cBtn, cOn, cName, cPic, cChange, cDef, cCapOn, cCap, cCount, cAnim });
                 // click a column title to sort (pictures and buttons can't be sorted); the order stays when the page is redrawn
                 foreach (DataGridViewColumn c in g.Columns)
                     c.SortMode = c is DataGridViewImageColumn || c is DataGridViewButtonColumn ? DataGridViewColumnSortMode.NotSortable : DataGridViewColumnSortMode.Automatic;
@@ -1592,6 +1599,9 @@ namespace TibiaTimers
                         row.Cells[6].Value = named && !d.NoCaption.Contains(ls.Name);
                         row.Cells[7].Value = named ? app.CaptionFor(ls.Name) : "";
                         row.Cells[8].Value = same.Count;
+                        bool moves = named && app.AnimFor(app.PictureFor(ls.Name)) != null;
+                        row.Cells[9].Value = moves && !d.NoAnim.Contains(ls.Name);
+                        row.Cells[9].ReadOnly = !moves;
                         row.Cells[1].ReadOnly = !named; row.Cells[6].ReadOnly = !named; row.Cells[7].ReadOnly = !named;
                         row.DefaultCellStyle.ForeColor = named ? Theme.Text : Theme.Muted;
                     }
@@ -1609,7 +1619,7 @@ namespace TibiaTimers
                 foreach (List<LabelSlot> same in rows)
                 {
                     Bitmap prev = same[0].Preview();
-                    int i = g.Rows.Add(Shrunk(prev, thumb), false, "", null, "", "", false, "", same.Count);
+                    int i = g.Rows.Add(Shrunk(prev, thumb), false, "", null, "", "", false, "", same.Count, false);
                     if (prev != null) prev.Dispose();
                     g.Rows[i].Tag = same;
                     fill(g.Rows[i]);
@@ -1654,6 +1664,7 @@ namespace TibiaTimers
                     object v = g.Rows[e.RowIndex].Cells[e.ColumnIndex].Value;
                     string name = same[0].Name;
                     if (e.ColumnIndex == 1) { bool on = v is bool && (bool)v; foreach (LabelSlot o in same) o.On = on && o.Name.Length > 0; d.Save(); }
+                    else if (e.ColumnIndex == 9 && name.Length > 0) { if (v is bool && (bool)v) d.NoAnim.Remove(name); else d.NoAnim.Add(name); d.Save(); }
                     else if (e.ColumnIndex == 6 && name.Length > 0) { if (v is bool && (bool)v) d.NoCaption.Remove(name); else d.NoCaption.Add(name); d.Save(); }
                     else if (e.ColumnIndex == 7 && name.Length > 0)
                     {

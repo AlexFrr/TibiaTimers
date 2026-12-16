@@ -177,11 +177,12 @@ namespace TibiaTimers
         public int W = 64, H = 64;
         public int Opacity = 100;
         public bool Shown = true;
+        public bool Still;                // doesn't move even if it's animated
 
         public string Save()
         {
             return string.Join("\t", new string[] { "pic", Id, Source.Replace("\t", " "), Group.Replace("\t", " "), X.ToString(), Y.ToString(), Anchor,
-                W.ToString(), H.ToString(), Opacity.ToString(), Shown ? "1" : "0" });
+                W.ToString(), H.ToString(), Opacity.ToString(), Shown ? "1" : "0", Still ? "1" : "0" });
         }
 
         public static OverlayPic Load(string[] p)
@@ -192,6 +193,7 @@ namespace TibiaTimers
             int.TryParse(p[4], out o.X); int.TryParse(p[5], out o.Y); o.Anchor = p[6];
             int.TryParse(p[7], out o.W); int.TryParse(p[8], out o.H); int.TryParse(p[9], out o.Opacity);
             o.Shown = p[10] == "1";
+            o.Still = p.Length > 11 && p[11] == "1";
             if (o.W < 8) o.W = 8; if (o.H < 8) o.H = 8;
             return o;
         }
@@ -205,6 +207,7 @@ namespace TibiaTimers
         public Dictionary<string, string> Chosen = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // name -> your picture for it
         public Dictionary<string, string> CaptionText = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);   // name -> your own text under the picture
         public HashSet<string> NoCaption = new HashSet<string>(StringComparer.OrdinalIgnoreCase);                          // names without text
+        public HashSet<string> NoAnim = new HashSet<string>(StringComparer.OrdinalIgnoreCase);                             // names that don't move
         public HashSet<string> HiddenGroups = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         public bool LabelsOn = true, Captions = true, Animated = true;
         public int LabelOpacity = 100, LabelSize = 100;
@@ -248,6 +251,7 @@ namespace TibiaTimers
                     else if (p[0] == "hidden" && p.Length >= 2) d.HiddenGroups.Add(p[1]);
                     else if (p[0] == "captext" && p.Length >= 3) d.CaptionText[p[1]] = p[2];
                     else if (p[0] == "nocap" && p.Length >= 2) d.NoCaption.Add(p[1]);
+                    else if (p[0] == "noanim" && p.Length >= 2) d.NoAnim.Add(p[1]);
                     else if (p[0] == "opt" && p.Length >= 5)
                     {
                         d.LabelsOn = p[1] == "1"; d.Captions = p[2] == "1";
@@ -269,6 +273,7 @@ namespace TibiaTimers
             foreach (string g in HiddenGroups) sb.Append("hidden\t").Append(g).Append('\n');
             foreach (KeyValuePair<string, string> kv in CaptionText) sb.Append("captext\t").Append(kv.Key).Append('\t').Append(kv.Value.Replace("\t", " ")).Append('\n');
             foreach (string n in NoCaption) sb.Append("nocap\t").Append(n).Append('\n');
+            foreach (string n in NoAnim) sb.Append("noanim\t").Append(n).Append('\n');
             foreach (LabelSlot s in Slots) sb.Append(s.Save()).Append('\n');
             foreach (OverlayPic o in Pics) sb.Append(o.Save()).Append('\n');
             return sb.ToString();
@@ -874,7 +879,8 @@ namespace TibiaTimers
             if (fresh || client != lastBounds)
             {
                 lastBounds = client;
-                SetWindowPos(Handle, new IntPtr(-1), client.X, client.Y, client.Width, client.Height, 0x0010 | 0x0040);
+                // while one of our own windows is in front: move only, don't come up above it
+                SetWindowPos(Handle, new IntPtr(-1), client.X, client.Y, client.Width, client.Height, 0x0010u | 0x0040u | (OwnFront.On ? 0x0004u : 0u));
                 topAt = DateTime.UtcNow;
             }
             else if ((DateTime.UtcNow - topAt).TotalMilliseconds > 1000 && !OwnFront.On)
@@ -1116,7 +1122,7 @@ namespace TibiaTimers
                     w.Menu = pw => PicMenu(pw);
                     picWins[o.Id] = w;
                 }
-                w.Picture = PictureNow(o.Source);
+                w.Picture = o.Still ? PictureBitmap(o.Source) : PictureNow(o.Source);
                 w.Caption = "";
                 w.Backdrop = false;
                 if (!w.Busy) w.SetClickThrough(!grab);
@@ -1138,7 +1144,7 @@ namespace TibiaTimers
                     int nw = Math.Max(8, r.Width * d.LabelSize / 100), nh = Math.Max(8, r.Height * d.LabelSize / 100);
                     LabelLayer.Tile t = new LabelLayer.Tile();
                     t.R = new Rectangle(r.X + (r.Width - nw) / 2, r.Y + (r.Height - nh) / 2, nw, nh);
-                    t.Pic = PictureNow(PictureFor(s.Name));
+                    t.Pic = d.NoAnim.Contains(s.Name) ? PictureBitmap(PictureFor(s.Name)) : PictureNow(PictureFor(s.Name));
                     t.Caption = d.Captions && !d.NoCaption.Contains(s.Name) ? CaptionFor(s.Name) : "";
                     t.Color = k != null ? k.Color : Color.White;
                     tiles.Add(t);
