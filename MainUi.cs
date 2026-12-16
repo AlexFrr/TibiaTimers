@@ -393,6 +393,64 @@ namespace TibiaTimers
     }
 
     // sidebar entry
+    // a section title you can click to open / close what's below it
+    class FoldHeader : Control
+    {
+        public bool Open;
+        bool hover;
+        public FoldHeader(string text, bool open)
+        {
+            Text = text; Open = open;
+            Size = new Size(660, 38);
+            Margin = new Padding(0, 6, 0, 0);
+            Cursor = Cursors.Hand;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        }
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Theme.Bg);
+            using (GraphicsPath p = Theme.Round(new RectangleF(0, 2, Width - 1, Height - 5), 8))
+            using (SolidBrush b = new SolidBrush(hover ? Theme.CardHover : Theme.Card))
+                g.FillPath(b, p);
+            TextRenderer.DrawText(g, Open ? "\u25BE" : "\u25B8", Theme.F(11f), new Point(12, 9), Theme.Accent);
+            TextRenderer.DrawText(g, Text, Theme.F(11f, FontStyle.Bold), new Point(32, 9), Theme.Text);
+        }
+    }
+
+    // a big button on the Home page: title and one line about it
+    class HomeTile : Control
+    {
+        readonly string line;
+        bool hover;
+        public HomeTile(string title, string line)
+        {
+            Text = title; this.line = line;
+            Size = new Size(214, 76);
+            Margin = new Padding(0, 0, 10, 10);
+            Cursor = Cursors.Hand;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        }
+        protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.Clear(Theme.Bg);
+            using (GraphicsPath p = Theme.Round(new RectangleF(0, 0, Width - 1, Height - 1), 10))
+            {
+                using (SolidBrush b = new SolidBrush(hover ? Theme.CardHover : Theme.Card)) g.FillPath(b, p);
+                using (Pen pn = new Pen(hover ? Theme.Accent : Theme.Border)) g.DrawPath(pn, p);
+            }
+            TextRenderer.DrawText(g, Text, Theme.F(10.5f, FontStyle.Bold), new Point(14, 12), Theme.Text);
+            TextRenderer.DrawText(g, line, Theme.F(8.5f), new Rectangle(14, 36, Width - 24, Height - 40), Theme.Muted, TextFormatFlags.WordBreak);
+        }
+    }
+
     class NavItem : Control
     {
         public readonly string Glyph, Key;
@@ -437,11 +495,13 @@ namespace TibiaTimers
         void OpenMain(string page)
         {
             if (mainForm == null || mainForm.IsDisposed) { mainForm = new MainForm(this); Remember(mainForm, "main", true); }
-            mainForm.ShowPage(page ?? "timers");
+            mainForm.ShowPage(page ?? "home");
             if (!mainForm.Visible) mainForm.Show();
             if (mainForm.WindowState == FormWindowState.Minimized) mainForm.WindowState = FormWindowState.Normal;
             mainForm.Activate();
         }
+
+        public IntPtr TibiaHandle { get { return tibiaHwnd; } }
 
         void RefreshMain()
         {
@@ -507,7 +567,7 @@ namespace TibiaTimers
             readonly Label pageTitle, tibiaStatus, inputStatus;
             readonly List<NavItem> nav = new List<NavItem>();
             readonly System.Windows.Forms.Timer statusTimer;
-            string page = "timers";
+            string page = "home";
 
             public MainForm(App app)
             {
@@ -545,19 +605,19 @@ namespace TibiaTimers
                 navPanel.AutoScroll = true;   // small window: the lower pages stay reachable
                 navPanel.BackColor = Theme.Side;
                 navPanel.Padding = new Padding(0, 6, 0, 0);
+                // few places, grouped by what you want to do
+                AddNav(navPanel, "\uE80F", "Home", "home");
+                AddNavHeader(navPanel, "ON TIBIA");
                 AddNav(navPanel, "\uE916", "Timers", "timers");
-                AddNav(navPanel, "\uE790", "Appearance", "look");
-                AddNav(navPanel, "\uE7F4", "Behaviour", "behaviour");
-                AddNav(navPanel, "\uE767", "Sounds", "sounds");
-                AddNav(navPanel, "\uE77B", "Profiles", "profiles");
+                AddNav(navPanel, "\uE823", "Quick timers", "quick");
                 AddNav(navPanel, "\uE787", "Bookings", "bookings");
-                AddNav(navPanel, "\uE916", "Quick timers", "quick");
-                AddNav(navPanel, "\uE91B", "Pictures", "pictures");
-                AddNav(navPanel, "\uE765", "Hotkeys", "hotkeys");
+                AddNav(navPanel, "\uE91B", "Pictures & areas", "pictures");
                 AddNav(navPanel, "\uE8D6", "Music", "music");
-                AddNav(navPanel, "\uE714", "OBS", "obs");
-                AddNav(navPanel, "\uE713", "App & updates", "app");
-                AddNav(navPanel, "\uE897", "How to use", "help");
+                AddNavHeader(navPanel, "SETTINGS");
+                AddNav(navPanel, "\uE790", "Look & sound", "look");
+                AddNav(navPanel, "\uE765", "Hotkeys", "hotkeys");
+                AddNav(navPanel, "\uE714", "Streaming (OBS)", "obs");
+                AddNav(navPanel, "\uE713", "App & help", "app");
                 side.Controls.Add(navPanel);
                 side.Controls.Add(logo);
 
@@ -626,6 +686,15 @@ namespace TibiaTimers
                 inputStatus.Text = "Last noticed: " + app.lastInput + "   \u00B7   running: " + app.running.Count;
             }
 
+            void AddNavHeader(FlowLayoutPanel p, string text)
+            {
+                Label l = new Label();
+                l.Text = text; l.AutoSize = false; l.Size = new Size(200, 28);
+                l.ForeColor = Theme.Muted; l.Font = Theme.F(8f, FontStyle.Bold);
+                l.Padding = new Padding(20, 10, 0, 0); l.Margin = new Padding(0);
+                p.Controls.Add(l);
+            }
+
             void AddNav(FlowLayoutPanel p, string glyph, string text, string key)
             {
                 NavItem n = new NavItem(glyph, text, key);
@@ -637,6 +706,9 @@ namespace TibiaTimers
 
             public void ShowPage(string key)
             {
+                if (key == "behaviour" || key == "profiles") key = "timers";
+                else if (key == "sounds") key = "look";
+                else if (key == "help") key = "app";
                 page = key;
                 foreach (NavItem n in nav) { n.Selected = n.Key == key; n.Invalidate(); }
                 RefreshPage();
@@ -656,20 +728,23 @@ namespace TibiaTimers
                 f.Location = new Point(28, 4);
                 switch (page)
                 {
-                    case "look": pageTitle.Text = "Appearance"; BuildLook(f); break;
-                    case "behaviour": pageTitle.Text = "Behaviour"; BuildBehaviour(f); break;
-                    case "sounds": pageTitle.Text = "Sounds"; BuildSounds(f); break;
-                    case "profiles": pageTitle.Text = "Profiles"; BuildProfiles(f); break;
-                    case "obs": pageTitle.Text = "OBS"; BuildObs(f); break;
+                    case "home": pageTitle.Text = "Home"; BuildHome(f); break;
+                    case "look": pageTitle.Text = "Look & sound"; BuildLook(f); f.Controls.Add(Section("Sounds")); BuildSounds(f); break;
+                    case "obs": pageTitle.Text = "Streaming (OBS)"; BuildObs(f); break;
                     case "bookings": pageTitle.Text = "Booked spawns"; BuildBookings(f); break;
                     case "music": pageTitle.Text = "Music"; BuildMusic(f); break;
                     case "quick": pageTitle.Text = "Quick timers"; BuildQuick(f); break;
                     case "hotkeys": pageTitle.Text = "Hotkeys"; BuildHotkeys(f); break;
-                    case "pictures": pageTitle.Text = "Pictures"; BuildPictures(f); break;
-                    case "app": pageTitle.Text = "App & updates"; BuildApp(f); break;
-                    case "help": pageTitle.Text = "How to use"; BuildHelp(f); break;
-                    default: pageTitle.Text = "Timers"; BuildTimers(f); break;
+                    case "pictures": pageTitle.Text = "Pictures & areas"; BuildPictures(f); break;
+                    case "app": pageTitle.Text = "App & help"; BuildApp(f); f.Controls.Add(Section("How to use")); BuildHelp(f); break;
+                    default:
+                        pageTitle.Text = "Timers";
+                        BuildTimers(f);
+                        f.Controls.Add(Section("Behaviour")); BuildBehaviour(f);
+                        f.Controls.Add(Section("Profiles")); BuildProfiles(f);
+                        break;
                 }
+                Fold(f, page);
                 content.Controls.Add(f);
                 content.ResumeLayout();
                 content.PerformLayout();
@@ -677,6 +752,98 @@ namespace TibiaTimers
                 content.AutoScrollPosition = new Point(0, scroll);
                 if (IsHandleCreated)   // (not while the window is still being made - that crashed v1.25.6 on start)
                     BeginInvoke((Action)(() => { try { content.AutoScrollPosition = new Point(0, scroll); } catch { } }));
+            }
+
+            // ---------- folding: every section is a header you can open / close (remembered) ----------
+            // the page starts with what you need most; the rest is one click away instead of one long list
+            void Fold(FlowLayoutPanel f, string pg)
+            {
+                List<Control> all = new List<Control>();
+                foreach (Control c in f.Controls) all.Add(c);
+                int sections = 0;
+                foreach (Control c in all) if ("section".Equals(c.Tag)) sections++;
+                if (sections < 2) return;   // short page: nothing to fold
+                f.Controls.Clear();
+                FlowLayoutPanel body = null;
+                int index = 0;
+                foreach (Control c in all)
+                {
+                    if ("section".Equals(c.Tag))
+                    {
+                        string title = c.Text;
+                        int dot = title.IndexOf(" \u00B7");
+                        string key = pg + "/" + (dot > 0 ? title.Substring(0, dot) : title).Trim();
+                        bool open;
+                        if (!app.settings.Folds.TryGetValue(key, out open)) open = index < (sections > 3 ? 1 : 2);   // first ones open
+                        index++;
+                        FlowLayoutPanel b = new FlowLayoutPanel();
+                        b.FlowDirection = FlowDirection.TopDown; b.WrapContents = false; b.AutoSize = true;
+                        b.BackColor = Theme.Bg; b.Margin = new Padding(14, 0, 0, 4);
+                        b.Visible = open;
+                        FoldHeader h = new FoldHeader(title, open);
+                        h.Click += (s, e) =>
+                        {
+                            h.Open = !h.Open; h.Invalidate();
+                            b.Visible = h.Open;
+                            app.settings.Folds[key] = h.Open; app.settings.Save();
+                        };
+                        f.Controls.Add(h);
+                        f.Controls.Add(b);
+                        body = b;
+                        continue;
+                    }
+                    if (body != null) body.Controls.Add(c); else f.Controls.Add(c);
+                }
+            }
+
+            // ---------- Home: the important switches and a door to everything ----------
+            void BuildHome(FlowLayoutPanel f)
+            {
+                Settings st = app.settings;
+                string ch = TibiaWindow.Character(app.TibiaHandle);
+                Label who = new Label();
+                who.AutoSize = true; who.Font = Theme.F(13f, FontStyle.Bold); who.ForeColor = Theme.Text; who.Margin = new Padding(0, 4, 0, 2);
+                who.Text = ch != null ? "Playing " + ch : TibiaWindow.IsTibia(app.TibiaHandle) ? "Tibia is open - not logged in" : "Tibia isn't open";
+                f.Controls.Add(who);
+                f.Controls.Add(Note("Profile: " + st.Active + "  \u00B7  " + st.Zones.Count + " slot" + (st.Zones.Count == 1 ? "" : "s") + " set up"));
+
+                f.Controls.Add(Section("Quick switches"));
+                AddToggle(f, "Timers on", st.Enabled, null, v => st.Enabled = v);
+                AddToggle(f, "Show while Tibia isn't the active window", st.AlwaysShow, "e.g. Tibia on one screen, something else on the other.", v => st.AlwaysShow = v);
+                AddToggle(f, "Slot frames", st.ShowOutlines, null, v => st.ShowOutlines = v);
+                AddToggle(f, "Booked spawns", st.BookingsOn, null, v => { st.BookingsOn = v; app.RefreshBookings(true); });
+                AddToggle(f, "Music card", st.MusicOn, null, v => st.MusicOn = v);
+                AddToggle(f, "Pictures on text buttons", app.Pictures.LabelsOn, null, v => { app.Pictures.LabelsOn = v; app.Pictures.Save(); });
+                AddToggle(f, "Hide everything for now", st.HideAll, "Timers keep running.", v => app.SetHideAll(v));
+
+                f.Controls.Add(Section("Do something"));
+                FlowLayoutPanel acts = Row();
+                FlatBtn a1 = new FlatBtn("\u2795  Set up slots", true); a1.Click += (s, e) => app.OpenSetup();
+                FlatBtn a2 = new FlatBtn("Quick timer / raid", false); a2.Click += (s, e) => app.OpenQuick();
+                FlatBtn a3 = new FlatBtn("Who booked a spawn?", false); a3.Click += (s, e) => app.OpenSpawnSearch();
+                FlatBtn a4 = new FlatBtn("Mark an area", false); a4.Click += (s, e) => app.DrawMark();
+                acts.Controls.AddRange(new Control[] { a1, a2, a3, a4 });
+                f.Controls.Add(acts);
+
+                f.Controls.Add(Section("Everything else"));
+                FlowLayoutPanel tiles = Row();
+                tiles.MaximumSize = new Size(700, 0);
+                Action<string, string, string> tile = (title, line, key) =>
+                {
+                    HomeTile t = new HomeTile(title, line);
+                    t.Click += (s, e) => ShowPage(key);
+                    tiles.Controls.Add(t);
+                };
+                tile("Timers", "Your slots, trackers, when timers show, profiles", "timers");
+                tile("Quick timers", "Raid messages, countdowns, stopwatch", "quick");
+                tile("Bookings", "Your booked spawns and who's next", "bookings");
+                tile("Pictures & areas", "Pictures on Tibia, text buttons, area markers", "pictures");
+                tile("Music", "What's playing, on top of Tibia", "music");
+                tile("Look & sound", "How timers look and sound", "look");
+                tile("Hotkeys", "All key combinations in one place", "hotkeys");
+                tile("Streaming (OBS)", "Everything in your stream, LIVE / REC badge", "obs");
+                tile("App & help", "Start with Windows, updates, how it works", "app");
+                f.Controls.Add(tiles);
             }
 
             // ---------- helpers ----------
@@ -688,6 +855,7 @@ namespace TibiaTimers
                 l.Font = Theme.F(11.5f, FontStyle.Bold);
                 l.ForeColor = Theme.Text;
                 l.Margin = new Padding(0, 16, 0, 6);
+                l.Tag = "section";
                 return l;
             }
 

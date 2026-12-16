@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.28.2.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,11 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.0",
+                "New, simpler settings window: a Home page with the important switches, the common actions and a tile for everything else.",
+                "Fewer, clearer places: Timers (with behaviour and profiles), Quick timers, Bookings, Pictures & areas, Music - then Look & sound, Hotkeys, Streaming and App & help.",
+                "Sections fold open and closed with one click (TibiaTimers remembers which you keep open), so pages aren't one long list any more.",
+                "Tray menu (right click on the hourglass): \"Show while Tibia isn't the active window\" on / off." },
             new string[] { "1.28.2",
                 "Button pictures are only redrawn when they actually change." },
             new string[] { "1.28.1",
@@ -892,7 +897,8 @@ namespace TibiaTimers
         public Keys SpawnKeys = Keys.Control | Keys.Alt | Keys.B;        // find a spawn's bookings
         public Keys SpawnToggleKeys = Keys.Alt | Keys.B;                 // hide / show the spawn cards (while Tibia is in front)
         public Keys OwnToggleKeys = Keys.Alt | Keys.O;                   // hide / show your own booking cards (while Tibia is in front)
-        public Keys MarkKeys = Keys.Alt | Keys.Oemplus;                  // draw an area marker on Tibia (while Tibia is in front)
+        public Keys MarkKeys = Keys.Alt | Keys.Oemplus;
+        public Dictionary<string, bool> Folds = new Dictionary<string, bool>();   // settings sections open / closed                  // draw an area marker on Tibia (while Tibia is in front)
         public bool BookHidden = false, SpawnHidden = false;
         public Dictionary<string, Rectangle> WinBounds = new Dictionary<string, Rectangle>();   // where our windows were, and how big             // hidden with those keys (stays through restarts)
         public int SpawnWinX = int.MinValue, SpawnWinY = int.MinValue;
@@ -1123,6 +1129,7 @@ namespace TibiaTimers
                         else if (key == "SpawnKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.SpawnKeys = (Keys)n; }
                         else if (key == "OwnToggleKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.OwnToggleKeys = (Keys)n; }
                         else if (key == "MarkKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.MarkKeys = (Keys)n; }
+                        else if (key == "Fold") { string[] fp = val.Split('\t'); if (fp.Length == 2) s.Folds[fp[0]] = fp[1] == "1"; }
                         else if (key == "BookHidden") s.BookHidden = val.Trim() == "1";
                         else if (key == "WinBounds")
                         {
@@ -1282,6 +1289,7 @@ namespace TibiaTimers
                 lines.Add("SpawnToggleKeys2=" + (int)SpawnToggleKeys);
                 lines.Add("OwnToggleKeys=" + (int)OwnToggleKeys);
                 lines.Add("MarkKeys=" + (int)MarkKeys);
+                foreach (KeyValuePair<string, bool> kv in Folds) lines.Add("Fold=" + kv.Key + "\t" + (kv.Value ? "1" : "0"));
                 lines.Add("BookHidden=" + (BookHidden ? "1" : "0"));
                 foreach (KeyValuePair<string, Rectangle> kv in WinBounds)
                     lines.Add("WinBounds=" + kv.Key + "\t" + kv.Value.X + "\t" + kv.Value.Y + "\t" + kv.Value.Width + "\t" + kv.Value.Height);
@@ -3747,6 +3755,10 @@ namespace TibiaTimers
             menu.Items.Add("Quick timer / raid message...", null, (s, e) => OpenQuick());
             menu.Items.Add("Bookings of a spawn...", null, (s, e) => OpenSpawnSearch());
             menu.Items.Add(new ToolStripSeparator());
+            ToolStripMenuItem alwaysItem = new ToolStripMenuItem("Show while Tibia isn't the active window");
+            alwaysItem.Click += (s, e) => { settings.AlwaysShow = !settings.AlwaysShow; settings.Save(); RefreshMain(); };
+            menu.Opening += (s, e) => { alwaysItem.Checked = settings.AlwaysShow; };
+            menu.Items.Add(alwaysItem);
             hideItem = new ToolStripMenuItem("Hide all timers");
             hideItem.Checked = settings.HideAll;
             hideItem.Click += (s, e) => SetHideAll(!settings.HideAll);
