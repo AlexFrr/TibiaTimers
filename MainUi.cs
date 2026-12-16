@@ -54,6 +54,12 @@ namespace TibiaTimers
 
     // ---------------- small custom controls ----------------
 
+    // a scrolling panel that doesn't jump to a box when it gets the focus (WinForms does that by default)
+    class StillPanel : Panel
+    {
+        protected override Point ScrollToControl(Control activeControl) { return DisplayRectangle.Location; }
+    }
+
     class FlatBtn : Button
     {
         public FlatBtn(string text, bool primary)
@@ -580,7 +586,7 @@ namespace TibiaTimers
                 header.Controls.Add(inputStatus);
                 header.Resize += (s, e) => PlaceStatus(header);
 
-                content = new Panel();
+                content = new StillPanel();
                 content.Dock = DockStyle.Fill;
                 content.AutoScroll = true;
                 content.BackColor = Theme.Bg;
@@ -666,7 +672,9 @@ namespace TibiaTimers
                 }
                 content.Controls.Add(f);
                 content.ResumeLayout();
-                try { content.VerticalScroll.Value = Math.Min(scroll, content.VerticalScroll.Maximum); } catch { }
+                // back to where you were (also once more after Windows is done laying it out)
+                content.AutoScrollPosition = new Point(0, scroll);
+                BeginInvoke((Action)(() => { try { content.AutoScrollPosition = new Point(0, scroll); } catch { } }));
             }
 
             // ---------- helpers ----------

@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.25.5.0")]
+[assembly: System.Reflection.AssemblyVersion("1.25.6.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.25.6",
+                "\"Show timers when Tibia isn't the active window\": timers, cards and pictures hide while another program covers Tibia (they still show when Tibia is visible, e.g. on another screen).",
+                "Settings pages stay where you scrolled to when something on them changes." },
             new string[] { "1.25.5",
                 "Animated pictures move in sync - all start and end together - and skip their empty moments, so they never vanish." },
             new string[] { "1.25.4",
@@ -3741,7 +3744,7 @@ namespace TibiaTimers
                 hideWas = hd;
             }
 
-            bool show = !client.IsEmpty && (tibiaFg || menuOpen || settings.AlwaysShow || moveMode) && (!settings.HideAll || moveMode);
+            bool show = !client.IsEmpty && (tibiaFg || menuOpen || (settings.AlwaysShow && !TibiaCovered(client)) || moveMode) && (!settings.HideAll || moveMode);
             // not logged in (Tibia's title is just "Tibia", without " - character"): nothing on top of Tibia
             // (the LIVE / REC badge stays - it's about OBS, not the game)
             bool badgeShow = show;
@@ -5972,6 +5975,25 @@ namespace TibiaTimers
             foreach (IntPtr h in ownRaised) SetWindowPosApp(h, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
         }
         DateTime ownRaisedAt = DateTime.MinValue;
+
+        [DllImport("user32.dll", EntryPoint = "GetWindowRect")] static extern bool GetWindowRectApp(IntPtr h, out RECTA r);
+        [StructLayout(LayoutKind.Sequential)] struct RECTA { public int L, T, R, B; }
+
+        // "show when Tibia isn't the active window" means: while you can still see Tibia (e.g. on another screen).
+        // Another program in front covering Tibia -> nothing of ours floats over that program.
+        bool TibiaCovered(Rectangle client)
+        {
+            IntPtr fg = TibiaWindow.Foreground;
+            if (fg == IntPtr.Zero || fg == tibiaHwnd) return false;
+            uint pid; GetWindowPidApp(fg, out pid);
+            if (pid == ownPid) return false;                       // our own settings window etc.
+            RECTA r;
+            if (!GetWindowRectApp(fg, out r)) return false;
+            Rectangle w = Rectangle.FromLTRB(r.L, r.T, r.R, r.B);
+            if (w.Width <= 0 || w.Height <= 0) return false;
+            Rectangle x = Rectangle.Intersect(w, client);
+            return (long)x.Width * x.Height > (long)client.Width * client.Height / 4;   // covers a good part of Tibia
+        }
 
         // the slot frames lie under everything else of ours (timer boxes, booking / music cards, quick boxes, badge)
         void RaiseAboveOutlines()
