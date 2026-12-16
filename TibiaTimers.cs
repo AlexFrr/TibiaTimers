@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.4.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.4",
+                "Settings window fixed for Windows display scaling (125 / 150 % ...): nothing overlaps or gets cut off any more, everything lines up.",
+                "Pages open at their top (no big empty space), and \"&\" shows as \"&\" again (\"Pictures & areas\", \"Look & sound\" ...)." },
             new string[] { "1.29.3",
                 "Pictures the wiki refuses to send to your PC are fetched through wsrv.nl (a free picture service) as a last try - switch it off on the Pictures page if you don't want that." },
             new string[] { "1.29.2",

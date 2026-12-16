@@ -111,9 +111,9 @@ namespace TibiaTimers
                 g.FillPath(b, p);
             float kx = Checked ? track.Right - 18 : track.X + 2;
             using (SolidBrush k = new SolidBrush(Color.White)) g.FillEllipse(k, kx, track.Y + 2, 16, 16);
-            TextRenderer.DrawText(g, Text, Theme.F(10f), new Point(54, 7), Enabled ? Theme.Text : Theme.Muted);
+            TextRenderer.DrawText(g, Text, Theme.F(10f), new Point(54, 7), Enabled ? Theme.Text : Theme.Muted, TextFormatFlags.NoPrefix);
             if (!string.IsNullOrEmpty(Hint))
-                TextRenderer.DrawText(g, Hint, Theme.F(8.5f), new Point(54, 28), Theme.Muted);
+                TextRenderer.DrawText(g, Hint, Theme.F(8.5f), new Point(54, 28), Theme.Muted, TextFormatFlags.NoPrefix);
         }
     }
 
@@ -417,7 +417,7 @@ namespace TibiaTimers
             using (SolidBrush b = new SolidBrush(hover ? Theme.CardHover : Theme.Card))
                 g.FillPath(b, p);
             TextRenderer.DrawText(g, Open ? "\u25BE" : "\u25B8", Theme.F(11f), new Point(12, 9), Theme.Accent);
-            TextRenderer.DrawText(g, Text, Theme.F(11f, FontStyle.Bold), new Point(32, 9), Theme.Text);
+            TextRenderer.DrawText(g, Text, Theme.F(11f, FontStyle.Bold), new Point(32, 9), Theme.Text, TextFormatFlags.NoPrefix);
         }
     }
 
@@ -446,8 +446,8 @@ namespace TibiaTimers
                 using (SolidBrush b = new SolidBrush(hover ? Theme.CardHover : Theme.Card)) g.FillPath(b, p);
                 using (Pen pn = new Pen(hover ? Theme.Accent : Theme.Border)) g.DrawPath(pn, p);
             }
-            TextRenderer.DrawText(g, Text, Theme.F(10.5f, FontStyle.Bold), new Point(14, 12), Theme.Text);
-            TextRenderer.DrawText(g, line, Theme.F(8.5f), new Rectangle(14, 36, Width - 24, Height - 40), Theme.Muted, TextFormatFlags.WordBreak);
+            TextRenderer.DrawText(g, Text, Theme.F(10.5f, FontStyle.Bold), new Point(14, 12), Theme.Text, TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(g, line, Theme.F(8.5f), new Rectangle(14, 36, Width - 24, Height - 40), Theme.Muted, TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
         }
     }
 
@@ -483,7 +483,7 @@ namespace TibiaTimers
             if (Theme.IconFont.Length > 0)
                 using (Font icf = new Font(Theme.IconFont, 12f))
                     TextRenderer.DrawText(g, Glyph, icf, new Rectangle(20, 0, 24, Height), c, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
-            TextRenderer.DrawText(g, Text, Theme.F(10f, Selected ? FontStyle.Bold : FontStyle.Regular), new Rectangle(52, 0, Width - 56, Height), c, TextFormatFlags.VerticalCenter);
+            TextRenderer.DrawText(g, Text, Theme.F(10f, Selected ? FontStyle.Bold : FontStyle.Regular), new Rectangle(52, 0, Width - 56, Height), c, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         }
     }
 
@@ -492,9 +492,24 @@ namespace TibiaTimers
         MainForm mainForm;
         string lastInput = "nothing yet";
 
+        [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr ctx);
+
         void OpenMain(string page)
         {
-            if (mainForm == null || mainForm.IsDisposed) { mainForm = new MainForm(this); Remember(mainForm, "main", true); }
+            if (mainForm == null || mainForm.IsDisposed)
+            {
+                // the settings window is laid out in plain pixels: Windows scales it as a whole for your display scaling,
+                // with sharp text (GDI scaling) - so nothing overlaps or gets cut off at 125 / 150 / 200 %
+                IntPtr old = IntPtr.Zero;
+                try { old = SetThreadDpiAwarenessContext(new IntPtr(-5)); } catch { }
+                try
+                {
+                    mainForm = new MainForm(this);
+                    Remember(mainForm, "main2", true);
+                    IntPtr h = mainForm.Handle;
+                }
+                finally { if (old != IntPtr.Zero) try { SetThreadDpiAwarenessContext(old); } catch { } }
+            }
             mainForm.ShowPage(page ?? "home");
             if (!mainForm.Visible) mainForm.Show();
             if (mainForm.WindowState == FormWindowState.Minimized) mainForm.WindowState = FormWindowState.Normal;
@@ -568,6 +583,7 @@ namespace TibiaTimers
             readonly List<NavItem> nav = new List<NavItem>();
             readonly System.Windows.Forms.Timer statusTimer;
             string page = "home";
+            bool keepScroll = true;
 
             public MainForm(App app)
             {
@@ -630,6 +646,7 @@ namespace TibiaTimers
                 pageTitle = new Label();
                 pageTitle.AutoSize = true;
                 pageTitle.Font = Theme.F(17f, FontStyle.Bold);
+                pageTitle.UseMnemonic = false;
                 pageTitle.ForeColor = Theme.Text;
                 pageTitle.Location = new Point(28, 18);
                 tibiaStatus = new Label();
@@ -709,6 +726,7 @@ namespace TibiaTimers
                 if (key == "behaviour" || key == "profiles") key = "timers";
                 else if (key == "sounds") key = "look";
                 else if (key == "help") key = "app";
+                if (key != page) keepScroll = false;   // another page: start at its top
                 page = key;
                 foreach (NavItem n in nav) { n.Selected = n.Key == key; n.Invalidate(); }
                 RefreshPage();
@@ -716,7 +734,9 @@ namespace TibiaTimers
 
             public void RefreshPage()
             {
-                int scroll = -content.AutoScrollPosition.Y;
+                int scroll = keepScroll ? -content.AutoScrollPosition.Y : 0;
+                keepScroll = true;
+                content.AutoScrollPosition = new Point(0, 0);   // (otherwise the new page lands shifted down by the old scroll)
                 content.SuspendLayout();
                 foreach (Control c in content.Controls) c.Dispose();
                 content.Controls.Clear();
@@ -745,6 +765,7 @@ namespace TibiaTimers
                         break;
                 }
                 Fold(f, page);
+                NoMnemonics(f);
                 content.Controls.Add(f);
                 content.ResumeLayout();
                 content.PerformLayout();
@@ -752,6 +773,15 @@ namespace TibiaTimers
                 content.AutoScrollPosition = new Point(0, scroll);
                 if (IsHandleCreated)   // (not while the window is still being made - that crashed v1.25.6 on start)
                     BeginInvoke((Action)(() => { try { content.AutoScrollPosition = new Point(0, scroll); } catch { } }));
+            }
+
+            static void NoMnemonics(Control c)
+            {
+                Label l = c as Label;
+                if (l != null) l.UseMnemonic = false;
+                ButtonBase b = c as ButtonBase;
+                if (b != null) b.UseMnemonic = false;
+                foreach (Control k in c.Controls) NoMnemonics(k);
             }
 
             // ---------- folding: every section is a header you can open / close (remembered) ----------
