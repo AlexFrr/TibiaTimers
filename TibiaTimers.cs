@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.8.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.9.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.9",
+                "Opening the tray menu (or settings) while another program is in front no longer puts the timers / cards / pictures over that program.",
+                "Automatic updates wait until Tibia isn't the active window, and \"What's new\" only opens then - nothing pops up while you play (\"Check for updates\" still works right away)." },
             new string[] { "1.29.8",
                 "TibiaSnap can show your timers, cards and pictures in its screenshots (switch it on in TibiaSnap's tray menu)." },
             new string[] { "1.29.7",
@@ -3761,7 +3764,19 @@ namespace TibiaTimers
             if (afterUpdate)
             {
                 string notes = ChangeLog.TextSince(updatedFrom);
-                if (notes.Length > 0) new WhatsNewForm("TibiaTimers updated to v" + Updater.CurrentText + "!", notes).Show();
+                if (notes.Length > 0)
+                {
+                    // shown once Tibia isn't the active window (never pops up while you play)
+                    System.Windows.Forms.Timer wn = new System.Windows.Forms.Timer();
+                    wn.Interval = 3000;
+                    wn.Tick += (s2, e2) =>
+                    {
+                        if (TibiaWindow.IsTibia(TibiaWindow.Foreground)) return;
+                        wn.Stop(); wn.Dispose();
+                        new WhatsNewForm("TibiaTimers updated to v" + Updater.CurrentText + "!", notes).Show();
+                    };
+                    wn.Start();
+                }
             }
             else if (settings.Zones.Count == 0)
             {
@@ -5409,6 +5424,8 @@ namespace TibiaTimers
                         if (manual) ShowBox("You're on the newest version (v" + Updater.CurrentText + ").", MessageBoxIcon.Information);
                         return;
                     }
+                    // automatic updates never happen while you're playing: wait until Tibia isn't the active window
+                    if (!manual) while (TibiaWindow.IsTibia(TibiaWindow.Foreground)) Thread.Sleep(20000);
                     invoker.BeginInvoke((Action)(() => Toast.Popup("Updating to v" + v.Major + "." + v.Minor + "." + v.Build + "...", false)));
                     Updater.DownloadAndSwap(url);
                     invoker.BeginInvoke((Action)ExitApp);
@@ -6170,9 +6187,15 @@ namespace TibiaTimers
             return l.FindAll(f => f != null && !f.IsDisposed && f.IsHandleCreated && f.Visible);
         }
 
+        IntPtr lastOtherFg = IntPtr.Zero;   // the last window in front that isn't ours
+
         void ArrangeBelow(bool ownFront)
         {
-            bool want = lastShow && !lastTibiaFg && !ownFront && tibiaHwnd != IntPtr.Zero && TibiaWindow.IsTibia(tibiaHwnd);
+            IntPtr fg = TibiaWindow.Foreground;
+            if (!ownFront && fg != IntPtr.Zero) lastOtherFg = fg;
+            // our tray menu / settings in front: it counts as Tibia only if Tibia was in front before it
+            bool tibiaContext = lastTibiaFg || (ownFront && lastOtherFg == tibiaHwnd);
+            bool want = lastShow && !tibiaContext && tibiaHwnd != IntPtr.Zero && TibiaWindow.IsTibia(tibiaHwnd);
             if (want != belowMode)
             {
                 belowMode = want;
