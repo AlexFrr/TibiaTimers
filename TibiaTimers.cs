@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.22.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.22.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.22.2",
+                "Running timers (e.g. Berserk Potion) keep going through updates and restarts instead of starting over." },
             new string[] { "1.22.1",
                 "Booking cards, the music card and quick timers grow away from the corner they sit in: at the bottom they grow upwards, on the right to the left - the corner you put them in stays where it is." },
             new string[] { "1.22.0",
@@ -1881,6 +1883,8 @@ namespace TibiaTimers
 
         TimeSpan Left { get { return Paused ? pausedLeft : EndUtc - DateTime.UtcNow; } }
 
+        public TimeSpan PausedLeft { get { return pausedLeft; } set { pausedLeft = value; } }
+
         public int Remaining
         {
             get { return Math.Max(0, (int)Math.Ceiling(Left.TotalSeconds)); }
@@ -3478,6 +3482,8 @@ namespace TibiaTimers
 
             if (IsAutostartOn()) SetAutostart(true);
 
+            RestoreRunning();   // timers that were running before an update / restart carry on
+
             tick = new System.Windows.Forms.Timer();
             tick.Interval = 15;
             tick.Tick += OnTick;
@@ -3630,6 +3636,7 @@ namespace TibiaTimers
             if (qk && !quickKeyWas) OpenQuick();
             quickKeyWas = qk;
             UpdateQuick(client, show, grab);
+            SaveRunning(false);
 
             if (tibiaFg) { string pc = TibiaWindow.Character(fg); if (pc != null || playingChar == null) playingChar = pc; }
             if (tibiaFg && playingChar != null && settings.AutoProfile) CheckRename(playingChar);   // also when you were logged in already (once per 12 h)
@@ -4666,6 +4673,78 @@ namespace TibiaTimers
                 if (w.Zone.Parent != null) w.Zone.Parent.BoxH = w.Height;
             }
             settings.Save();
+        }
+
+        // ---- running timers survive updates and restarts (running.txt in the settings folder) ----
+        string runningSaved = null;
+        DateTime runningSavedAt = DateTime.MinValue;
+
+        void SaveRunning(bool now)
+        {
+            if (!now && (DateTime.UtcNow - runningSavedAt).TotalMilliseconds < 1000) return;
+            runningSavedAt = DateTime.UtcNow;
+            StringBuilder sb = new StringBuilder();
+            foreach (Group g in running.Values)
+            {
+                if (g.Zone == null) continue;
+                TimerState st = g.State;
+                sb.Append(g.Key).Append('\t').Append(g.Zone.Id).Append('\t').Append(st.StartUtc.Ticks).Append('\t').Append(st.EndUtc.Ticks)
+                  .Append('\t').Append(st.Done ? "1" : "0").Append('\t').Append(st.DoneUtc.Ticks).Append('\t').Append(st.Paused ? "1" : "0")
+                  .Append('\t').Append(st.PausedLeft.Ticks).Append('\t').Append(st.Warned ? "1" : "0").Append('\n');
+            }
+            string text = sb.ToString();
+            if (text == runningSaved) return;
+            try
+            {
+                File.WriteAllText(Path.Combine(Settings.Dir, "running.txt"), text);
+                runningSaved = text;
+            }
+            catch { }
+        }
+
+        void RestoreRunning()
+        {
+            try
+            {
+                string f = Path.Combine(Settings.Dir, "running.txt");
+                if (!File.Exists(f)) return;
+                DateTime now = DateTime.UtcNow;
+                foreach (string line in File.ReadAllLines(f))
+                {
+                    string[] p = line.Split('\t');
+                    if (p.Length < 9) continue;
+                    string key = p[0], zid = p[1];
+                    TimerState st = new TimerState();
+                    st.StartUtc = new DateTime(long.Parse(p[2]), DateTimeKind.Utc);
+                    st.EndUtc = new DateTime(long.Parse(p[3]), DateTimeKind.Utc);
+                    st.Done = p[4] == "1";
+                    st.DoneUtc = new DateTime(long.Parse(p[5]), DateTimeKind.Utc);
+                    st.Paused = p[6] == "1";
+                    st.PausedLeft = new TimeSpan(long.Parse(p[7]));
+                    st.Warned = p[8] == "1";
+                    // still useful? running, or waiting at 0:00 because you want it kept
+                    bool over = !st.Paused && st.EndUtc <= now;
+                    if ((over || st.Done) && !KeepAtZero(key)) continue;
+                    if ((over || st.Done) && (now - (st.Done ? st.DoneUtc : st.EndUtc)).TotalHours > 12) continue;
+                    Zone z = null;
+                    int hash = zid.IndexOf('#');
+                    if (hash > 0)
+                    {
+                        int idx;
+                        foreach (Zone mz in settings.Zones)
+                            if (mz.Id == zid.Substring(0, hash) && mz.Multi && int.TryParse(zid.Substring(hash + 1), out idx) && idx < mz.ActionList.Count)
+                                z = ActionZone(mz, idx, mz.ActionList[idx]);
+                    }
+                    if (z == null) foreach (Zone c in settings.Zones) if (c.Id == zid) { z = c; break; }
+                    if (z == null) foreach (Zone c in settings.Zones) if (c.ItemKey == key) { z = c; break; }
+                    if (z == null) continue;   // that slot isn't in this profile any more
+                    Group g = new Group();
+                    g.Key = key; g.Zone = z; g.State = st;
+                    running[key] = g;
+                    EnsureBoxes(g);
+                }
+            }
+            catch { }
         }
 
         public void StopAll()
@@ -6070,6 +6149,7 @@ namespace TibiaTimers
 
         void ExitApp()
         {
+            SaveRunning(true);
             tick.Stop();
             obs.Stop();
             overlay.Stop();
