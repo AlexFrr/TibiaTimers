@@ -357,7 +357,7 @@ namespace TibiaTimers
             }
         }
 
-        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SetLayeredWindowAttributes(Handle, 0x00FF00FF, 255, 0x1 | 0x2); }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SetLayeredWindowAttributes(Handle, 0x00FF00FF, 255, 0x1); }
 
         void SetClickThrough(bool on)
         {
@@ -368,7 +368,28 @@ namespace TibiaTimers
             SetWindowLong(Handle, GWL_EXSTYLE, (on ? (ex | WS_EX_TRANSPARENT) : (ex & ~WS_EX_TRANSPARENT)) | WS_EX_LAYERED);
         }
 
-        Rectangle LabelRect(AreaMark m, Rectangle r, Graphics g)
+        public IEnumerable<KeyValuePair<AreaMark, Rectangle>> Current()
+        {
+            foreach (AreaMark m in marks) { Rectangle r; if (rects.TryGetValue(m.Id, out r)) yield return new KeyValuePair<AreaMark, Rectangle>(m, r); }
+        }
+
+        // one frame with its name (also for the OBS overlay)
+        public static void DrawOne(Graphics g, AreaMark m, Rectangle r)
+        {
+            Color c = Color.FromArgb(255, Color.FromArgb(m.Argb));
+            using (Pen dark = new Pen(Color.FromArgb(20, 20, 20), 5)) g.DrawRectangle(dark, r);
+            using (Pen p = new Pen(c, 3)) g.DrawRectangle(p, r);
+            Rectangle lr = LabelRect(m, r, g);
+            if (!lr.IsEmpty)
+            {
+                using (SolidBrush bg = new SolidBrush(Color.FromArgb(28, 28, 32))) g.FillRectangle(bg, lr);
+                using (Font f = new Font("Segoe UI", 11f, FontStyle.Bold, GraphicsUnit.Pixel))
+                using (SolidBrush tb = new SolidBrush(c))
+                    g.DrawString(m.Name, f, tb, lr.X + 3, lr.Y);
+            }
+        }
+
+        public static Rectangle LabelRect(AreaMark m, Rectangle r, Graphics g)
         {
             if (!m.ShowName || m.Name.Length == 0) return Rectangle.Empty;
             using (Font f = new Font("Segoe UI", 11f, FontStyle.Bold, GraphicsUnit.Pixel))
@@ -438,18 +459,7 @@ namespace TibiaTimers
             foreach (AreaMark m in marks)
             {
                 Rectangle r;
-                if (!rects.TryGetValue(m.Id, out r)) continue;
-                Color c = Color.FromArgb(255, Color.FromArgb(m.Argb));
-                using (Pen dark = new Pen(Color.FromArgb(20, 20, 20), 5)) g.DrawRectangle(dark, r);
-                using (Pen p = new Pen(c, 3)) g.DrawRectangle(p, r);
-                Rectangle lr = LabelRect(m, r, g);
-                if (!lr.IsEmpty)
-                {
-                    using (SolidBrush bg = new SolidBrush(Color.FromArgb(28, 28, 32))) g.FillRectangle(bg, lr);
-                    using (Font f = new Font("Segoe UI", 11f, FontStyle.Bold, GraphicsUnit.Pixel))
-                    using (SolidBrush tb = new SolidBrush(c))
-                        g.DrawString(m.Name, f, tb, lr.X + 3, lr.Y);
-                }
+                if (rects.TryGetValue(m.Id, out r)) DrawOne(g, m, r);
             }
         }
 
@@ -618,10 +628,13 @@ namespace TibiaTimers
             return sb.ToString();
         }
 
+        public int Version;   // goes up with every change (the screen only redraws when it changed)
+
         public void Save()
         {
             string t = Text();
             if (t == saved) return;
+            Version++;
             try { Directory.CreateDirectory(Settings.Dir); File.WriteAllText(FilePath, t); saved = t; } catch { }
         }
     }
@@ -886,7 +899,7 @@ namespace TibiaTimers
             int ex = GetWindowLong(Handle, GWL_EXSTYLE);
             if ((ex & WS_EX_LAYERED) == 0) SetWindowLong(Handle, GWL_EXSTYLE, ex | WS_EX_LAYERED);
             // magenta = see-through (pictures with transparent parts), the rest at this opacity
-            SetLayeredWindowAttributes(Handle, 0x00FF00FF, a, 0x1 | 0x2);
+            SetLayeredWindowAttributes(Handle, 0x00FF00FF, a, a >= 255 ? 0x1u : 0x3u);
             appliedAlpha = a;
         }
 
@@ -1145,13 +1158,13 @@ namespace TibiaTimers
         }
     }
 
-    // ---------------- all pictures on text buttons in ONE click-through window over Tibia ----------------
-    // (dozens of separate topmost windows made Windows slow whenever anything changed its place)
+    // ---------------- pictures on text buttons: one click-through window per group of buttons close together ----------------
+    // (one window per button made Windows slow; one window over all of Tibia made it compose a huge surface -
+    //  so: a few small windows, each just around its buttons)
     class LabelLayer : Form
     {
         public class Tile { public Rectangle R; public Bitmap Pic; public string Caption; public Color Color; }
-        List<Tile> tiles = new List<Tile>();
-        string sig = "";
+        public List<Tile> Tiles = new List<Tile>();   // rectangles relative to this window
         int appliedAlpha = -1;
         DateTime topAt = DateTime.MinValue;
         Rectangle lastBounds = Rectangle.Empty;
@@ -1188,52 +1201,49 @@ namespace TibiaTimers
         public void ApplyOpacity(int pct)
         {
             if (!IsHandleCreated) return;
-            byte a = (byte)Math.Round(Math.Max(5, Math.Min(100, pct)) * 2.55);
+            int a = (int)Math.Round(Math.Max(5, Math.Min(100, pct)) * 2.55);
             if (a == appliedAlpha) return;
-            SetLayeredWindowAttributes(Handle, 0x00FF00FF, a, 0x1 | 0x2);
+            // fully visible: colour key only (cheapest for Windows to draw); else colour key + see-through
+            SetLayeredWindowAttributes(Handle, 0x00FF00FF, (byte)a, a >= 255 ? 0x1u : 0x3u);
             appliedAlpha = a;
         }
 
-        // r = Tibia's client area on screen; tile rectangles are relative to it
-        public void Show(Rectangle client, List<Tile> l, bool visible)
+        // bounds on screen; the tiles inside are relative to it
+        public void Layout(Rectangle bounds, List<Tile> tiles, bool visible, bool raise)
         {
-            if (!visible || client.IsEmpty || l.Count == 0) { if (Visible) Hide(); return; }
-            StringBuilder sb = new StringBuilder();
-            foreach (Tile t in l) sb.Append(t.R).Append(t.Pic != null ? t.Pic.GetHashCode() : 0).Append(t.Caption).Append(t.Color.ToArgb()).Append('|');
-            string ns = sb.ToString();
+            if (!visible || tiles.Count == 0) { if (Visible) Hide(); return; }
+            Tiles = tiles;
             bool fresh = !Visible;
-            if (fresh) { Bounds = client; Show(); }
-            if (ns != sig || client.Size != lastBounds.Size)
+            if (fresh) { Bounds = bounds; Show(); }
+            if (fresh || bounds != lastBounds)
             {
-                // only a picture changed (animation): redraw just those squares
-                bool onlyPics = client.Size == lastBounds.Size && tiles.Count == l.Count && Visible && !fresh;
-                if (onlyPics)
-                    for (int i = 0; i < l.Count && onlyPics; i++)
-                        if (l[i].R != tiles[i].R || l[i].Caption != tiles[i].Caption || l[i].Color != tiles[i].Color) onlyPics = false;
-                List<Tile> old = tiles;
-                sig = ns; tiles = l;
-                if (!onlyPics) Invalidate();
-                else for (int i = 0; i < l.Count; i++) if (l[i].Pic != old[i].Pic) Invalidate(l[i].R);
-            }
-            if (fresh || client != lastBounds)
-            {
-                lastBounds = client;
-                // while one of our own windows is in front: move only, don't come up above it
-                SetWindowPos(Handle, new IntPtr(-1), client.X, client.Y, client.Width, client.Height, 0x0010u | 0x0040u | (OwnFront.On ? 0x0004u : 0u));
+                lastBounds = bounds;
+                SetWindowPos(Handle, new IntPtr(-1), bounds.X, bounds.Y, bounds.Width, bounds.Height, 0x0010u | 0x0040u | (OwnFront.On ? 0x0004u : 0u));
                 topAt = DateTime.UtcNow;
             }
-            else if ((DateTime.UtcNow - topAt).TotalMilliseconds > 1000 && !OwnFront.On)
+            else if (raise && (DateTime.UtcNow - topAt).TotalMilliseconds > 1000 && !OwnFront.On)
             {
                 topAt = DateTime.UtcNow;
                 SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
             }
+            Invalidate();
         }
+
+        // only the picture of one tile changed (animation): redraw just that square
+        public void SetPic(int i, Bitmap pic)
+        {
+            if (i < 0 || i >= Tiles.Count || Tiles[i].Pic == pic) return;
+            Tiles[i].Pic = pic;
+            if (Visible) Invalidate(Tiles[i].R);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e) { }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
-            g.Clear(Color.FromArgb(255, 0, 255));
-            foreach (Tile t in tiles)
+            using (SolidBrush key = new SolidBrush(Color.FromArgb(255, 0, 255))) g.FillRectangle(key, e.ClipRectangle);
+            foreach (Tile t in Tiles)
                 if (e.ClipRectangle.IntersectsWith(t.R))
                     PicWindow.DrawTile(g, t.R, t.Pic, t.Caption, t.Color, true);
         }
@@ -1244,7 +1254,6 @@ namespace TibiaTimers
     {
         public PictureData pictures;
         readonly Dictionary<string, PicWindow> picWins = new Dictionary<string, PicWindow>();     // own pictures by Id
-        LabelLayer labelLayer;
 
         public PictureData Pictures
         {
@@ -1290,17 +1299,20 @@ namespace TibiaTimers
         public Anim AnimFor(string source)
         {
             if (string.IsNullOrEmpty(source) || source.StartsWith("http")) return null;
+            Anim a;
+            lock (anims)
+                if (anims.TryGetValue(source, out a)) return a;
+            byte[] raw = null;
+            bool file = IsPictureFile(source);
+            try { raw = file ? (source.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) ? File.ReadAllBytes(source) : null) : Wiki.RawFor(source); } catch { }
+            a = Anim.Load(raw, true);
             lock (anims)
             {
-                Anim a;
-                if (anims.TryGetValue(source, out a)) return a;
-                byte[] raw = null;
-                bool file = IsPictureFile(source);
-                try { raw = file ? (source.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) ? File.ReadAllBytes(source) : null) : Wiki.RawFor(source); } catch { }
-                a = Anim.Load(raw, true);
+                Anim had;
+                if (anims.TryGetValue(source, out had)) return had;
                 anims[source] = a;
-                return a;
             }
+            return a;
         }
 
         // the picture to show right now (moving, if it's animated and that's switched on)
@@ -1424,9 +1436,74 @@ namespace TibiaTimers
             o.X = k.X; o.Y = k.Y; o.W = card.Width; o.H = card.Height;
         }
 
+        // what's on screen is only worked out again when something changed; between that, only animation frames move
+        int picVer = -1; Rectangle picClient; bool picShow, picGrab, picAnimOn, anyAnimated;
+        long picBucket = -1;
+        DateTime picFullAt = DateTime.MinValue;
+        readonly List<LabelLayer> labelLayers = new List<LabelLayer>();
+        class TileRef { public LabelSlot Slot; public string Source; public bool Moves; public int Layer, Index; }
+        readonly List<TileRef> tileRefs = new List<TileRef>();
+        const int FrameMs = 80;   // animations: about 12 pictures a second - smooth enough, cheap
+
+        // a picture without ever waiting: if it isn't loaded yet it's loaded in the background (and shows a moment later)
+        readonly HashSet<string> picLoading = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Bitmap PictureFast(string source, bool animate)
+        {
+            if (string.IsNullOrEmpty(source)) return null;
+            bool loaded;
+            Bitmap b;
+            lock (creaturePics) loaded = creaturePics.TryGetValue(source, out b);
+            Anim a = null; bool animKnown = true;
+            if (animate) lock (anims) animKnown = anims.TryGetValue(source, out a);
+            if (!loaded || !animKnown)
+            {
+                if (picLoading.Add(source) && !source.StartsWith("http"))
+                    System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+                    {
+                        try { CreaturePic(source); AnimFor(source); } catch { }
+                        try { invoker.BeginInvoke((Action)(() => { picLoading.Remove(source); picsDirty = true; })); } catch { }
+                    });
+            }
+            if (a != null) return a.At(animClock.ElapsedMilliseconds);
+            return b;
+        }
+
+        bool Moves(string source)
+        {
+            Anim a;
+            lock (anims) return anims.TryGetValue(source, out a) && a != null;
+        }
+
         void UpdatePictures(Rectangle client, bool show, bool grab)
         {
             PictureData d = Pictures;
+            bool animOn = d.Animated;
+            long bucket = animOn && anyAnimated ? animClock.ElapsedMilliseconds / FrameMs : -1;
+            bool heartbeat = (DateTime.UtcNow - picFullAt).TotalMilliseconds > 1000;
+            bool layout = picsDirty || heartbeat || d.Version != picVer || client != picClient || show != picShow || grab != picGrab || animOn != picAnimOn;
+            if (!layout && bucket == picBucket) return;   // nothing changed: no work at all
+            picBucket = bucket;
+
+            if (!layout)
+            {
+                // animation step only: new frames, redraw just those squares
+                foreach (OverlayPic o in d.Pics)
+                {
+                    PicWindow w;
+                    if (o.Still || !picWins.TryGetValue(o.Id, out w) || !w.Visible) continue;
+                    Bitmap f = PictureFast(o.Source, true);
+                    if (f != null && f != w.Picture) { w.Picture = f; w.Invalidate(); }
+                }
+                foreach (TileRef t in tileRefs)
+                    if (t.Moves && t.Layer < labelLayers.Count) labelLayers[t.Layer].SetPic(t.Index, PictureFast(t.Source, true));
+                return;
+            }
+
+            picVer = d.Version; picClient = client; picShow = show; picGrab = grab; picAnimOn = animOn;
+            picFullAt = DateTime.UtcNow;
+            picsDirty = false;
+            bool anyMoves = false;
+
             // ---- your pictures ----
             foreach (OverlayPic o in d.Pics)
             {
@@ -1461,7 +1538,9 @@ namespace TibiaTimers
                     w.Menu = pw => PicMenu(pw);
                     picWins[o.Id] = w;
                 }
-                w.Picture = o.Still ? PictureBitmap(o.Source) : PictureNow(o.Source);
+                bool animate = animOn && !o.Still;
+                w.Picture = PictureFast(o.Source, animate);
+                if (animate && Moves(o.Source)) anyMoves = true;
                 w.Caption = "";
                 w.Backdrop = false;
                 if (!w.Busy) w.SetClickThrough(!grab);
@@ -1472,26 +1551,65 @@ namespace TibiaTimers
             foreach (string id in new List<string>(picWins.Keys))
                 if (!d.Pics.Exists(p => p.Id == id)) { PicWindow w = picWins[id]; picWins.Remove(id); if (!w.IsDisposed) w.Close(); }
 
-            // ---- pictures on the text buttons (one window for all) ----
+            // ---- pictures on the text buttons: grouped into a few small windows ----
+            tileRefs.Clear();
+            List<Rectangle> rects = new List<Rectangle>();
             List<LabelLayer.Tile> tiles = new List<LabelLayer.Tile>();
-            if (d.LabelsOn && !client.IsEmpty)
+            if (d.LabelsOn && show && !client.IsEmpty)
                 foreach (LabelSlot s in d.Slots)
                 {
                     if (!s.On || s.Name.Length == 0 || s.RefW <= 0) continue;
                     LabelNames.Known k = LabelNames.Find(s.Name);
                     Rectangle r = s.RectIn(client.Size);
                     int nw = Math.Max(8, r.Width * d.LabelSize / 100), nh = Math.Max(8, r.Height * d.LabelSize / 100);
+                    string src = PictureFor(s.Name);
+                    bool animate = animOn && !d.NoAnim.Contains(s.Name);
                     LabelLayer.Tile t = new LabelLayer.Tile();
-                    t.R = new Rectangle(r.X + (r.Width - nw) / 2, r.Y + (r.Height - nh) / 2, nw, nh);
-                    t.Pic = d.NoAnim.Contains(s.Name) ? PictureBitmap(PictureFor(s.Name)) : PictureNow(PictureFor(s.Name));
+                    t.R = new Rectangle(client.X + r.X + (r.Width - nw) / 2, client.Y + r.Y + (r.Height - nh) / 2, nw, nh);   // on screen for now
+                    t.Pic = PictureFast(src, animate);
                     t.Caption = d.Captions && !d.NoCaption.Contains(s.Name) ? CaptionFor(s.Name) : "";
                     t.Color = k != null ? k.Color : Color.White;
                     tiles.Add(t);
+                    TileRef tr = new TileRef();
+                    tr.Slot = s; tr.Source = src; tr.Moves = animate && Moves(src);
+                    if (tr.Moves) anyMoves = true;
+                    tileRefs.Add(tr);
                 }
-            if (labelLayer == null || labelLayer.IsDisposed) labelLayer = new LabelLayer();
-            labelLayer.ApplyOpacity(d.LabelOpacity);
-            labelLayer.Show(client, tiles, show);
-            picsDirty = false;
+            // groups: buttons closer than a button apart share a window
+            int[] grp = new int[tiles.Count];
+            for (int i = 0; i < grp.Length; i++) grp[i] = i;
+            Func<int, int> root = null;
+            root = i => grp[i] == i ? i : (grp[i] = root(grp[i]));
+            for (int i = 0; i < tiles.Count; i++)
+                for (int j = i + 1; j < tiles.Count; j++)
+                {
+                    Rectangle a1 = Rectangle.Inflate(tiles[i].R, tiles[i].R.Width / 2 + 2, tiles[i].R.Height / 2 + 2);
+                    if (a1.IntersectsWith(tiles[j].R)) grp[root(i)] = root(j);
+                }
+            Dictionary<int, List<int>> groups = new Dictionary<int, List<int>>();
+            for (int i = 0; i < tiles.Count; i++) { int g = root(i); if (!groups.ContainsKey(g)) groups[g] = new List<int>(); groups[g].Add(i); }
+            int li = 0;
+            foreach (List<int> members in groups.Values)
+            {
+                Rectangle bb = tiles[members[0]].R;
+                foreach (int m in members) bb = Rectangle.Union(bb, tiles[m].R);
+                List<LabelLayer.Tile> lt = new List<LabelLayer.Tile>();
+                foreach (int m in members)
+                {
+                    LabelLayer.Tile t = tiles[m];
+                    t.R = new Rectangle(t.R.X - bb.X, t.R.Y - bb.Y, t.R.Width, t.R.Height);
+                    tileRefs[m].Layer = li; tileRefs[m].Index = lt.Count;
+                    lt.Add(t);
+                }
+                while (labelLayers.Count <= li) labelLayers.Add(new LabelLayer());
+                if (labelLayers[li].IsDisposed) labelLayers[li] = new LabelLayer();
+                labelLayers[li].ApplyOpacity(d.LabelOpacity);
+                labelLayers[li].Layout(bb, lt, true, true);
+                li++;
+            }
+            for (int i = li; i < labelLayers.Count; i++) if (!labelLayers[i].IsDisposed && labelLayers[i].Visible) labelLayers[i].Hide();
+            anyAnimated = anyMoves;
+            picBucket = animOn && anyAnimated ? animClock.ElapsedMilliseconds / FrameMs : -1;
         }
 
         MarkLayer markLayer;
@@ -1511,8 +1629,13 @@ namespace TibiaTimers
                 };
                 markLayer.Menu = m => MarkMenu(m);
             }
+            // only when something changed (or once a second, to stay on top)
+            bool beat = (DateTime.UtcNow - markAt).TotalMilliseconds > 1000;
+            if (!beat && d.Version == markVer && client == markClient && show == markShow && grab == markGrab) return;
+            markVer = d.Version; markClient = client; markShow = show; markGrab = grab; markAt = DateTime.UtcNow;
             markLayer.Show(client, d.Marks, show, grab);
         }
+        int markVer = -1; Rectangle markClient; bool markShow, markGrab; DateTime markAt = DateTime.MinValue;
 
         // draw a new area over Tibia, then name it
         public void DrawMark()
@@ -1563,11 +1686,52 @@ namespace TibiaTimers
             cm.Show(Cursor.Position);
         }
 
+        // the pictures, button pictures and area markers for the OBS overlay
+        void AddPictureBoxes(StringBuilder sb, ref bool first, HashSet<string> alive, Rectangle c, int dx, int dy)
+        {
+            foreach (KeyValuePair<string, PicWindow> kv in picWins)
+            {
+                PicWindow w = kv.Value;
+                if (w.IsDisposed || !w.Visible || w.Picture == null) continue;
+                OverlayPic o = Pictures.Pics.Find(p => p.Id == kv.Key);
+                int op = o != null ? Math.Max(5, Math.Min(100, o.Opacity)) : 100;
+                Bitmap pic = w.Picture; int ww = w.Width, hh = w.Height;
+                AddBox(sb, ref first, alive, "pic" + kv.Key, "PIC:" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(pic) + "_" + ww + "x" + hh + "_" + op,
+                       w.Left - c.X + dx, w.Top - c.Y + dy, ww, hh, g => PicWindow.DrawTile(g, new Rectangle(0, 0, ww, hh), pic, "", Color.White, false), op);
+            }
+            int lop = Math.Max(5, Math.Min(100, Pictures.LabelOpacity));
+            for (int li = 0; li < labelLayers.Count; li++)
+            {
+                LabelLayer l = labelLayers[li];
+                if (l.IsDisposed || !l.Visible) continue;
+                for (int i = 0; i < l.Tiles.Count; i++)
+                {
+                    LabelLayer.Tile t = l.Tiles[i];
+                    Bitmap pic = t.Pic; string cap = t.Caption; Color col = t.Color; int tw = t.R.Width, th = t.R.Height;
+                    AddBox(sb, ref first, alive, "lbl" + li + "_" + i,
+                           "LBL:" + (pic != null ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(pic) : 0) + "_" + cap + "_" + col.ToArgb() + "_" + tw + "x" + th + "_" + lop,
+                           l.Left + t.R.X - c.X + dx, l.Top + t.R.Y - c.Y + dy, tw, th, g => PicWindow.DrawTile(g, new Rectangle(0, 0, tw, th), pic, cap, col, true), lop);
+                }
+            }
+            if (markLayer != null && !markLayer.IsDisposed && markLayer.Visible)
+                foreach (KeyValuePair<AreaMark, Rectangle> kv in markLayer.Current())
+                {
+                    AreaMark m = kv.Key; Rectangle r = kv.Value;
+                    Rectangle lr;
+                    using (Bitmap tmp = new Bitmap(1, 1)) using (Graphics tg = Graphics.FromImage(tmp)) lr = MarkLayer.LabelRect(m, r, tg);
+                    Rectangle area = Rectangle.Inflate(r, 4, 4);
+                    if (!lr.IsEmpty) area = Rectangle.Union(area, lr);
+                    AddBox(sb, ref first, alive, "mk" + m.Id, "m" + m.Name + "_" + m.Argb + "_" + m.ShowName + "_" + r,
+                           markLayer.Left + area.X - c.X + dx, markLayer.Top + area.Y - c.Y + dy, area.Width, area.Height,
+                           g => { g.TranslateTransform(-area.X, -area.Y); MarkLayer.DrawOne(g, m, r); }, 100);
+                }
+        }
+
         IEnumerable<Form> PictureWindows()
         {
             if (markLayer != null) yield return markLayer;
             foreach (PicWindow w in picWins.Values) yield return w;
-            if (labelLayer != null) yield return labelLayer;
+            foreach (LabelLayer l in labelLayers) yield return l;
         }
 
         void PicMenu(PicWindow pw)

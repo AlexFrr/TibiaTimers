@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.27.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.28.0.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.28.0",
+                "Much lighter on your PC while playing: pictures, button pictures and area markers are only redrawn when something actually changed, animations run at a steady 12 frames a second and only redraw the squares that move, and button pictures sit in a few small windows instead of one over all of Tibia.",
+                "Pictures are loaded in the background - nothing waits for a picture any more (no hitch when switching characters)." },
             new string[] { "1.27.3",
                 "Built in (no download needed): King Tibianus, Medusa, Eremo, Hellflayer, Draken Warmaster, Timira." },
             new string[] { "1.27.2",
@@ -5612,24 +5615,30 @@ namespace TibiaTimers
 
         Bitmap CreaturePic(string name)
         {
+            Bitmap b;
             lock (creaturePics)
-            {
-                Bitmap b;
                 if (creaturePics.TryGetValue(name, out b)) return b;   // null = no picture (yet)
-                if (name.StartsWith("http://") || name.StartsWith("https://")) return null;   // still downloading
-                if (IsPictureFile(name))
-                {
-                    try { using (FileStream fs = new FileStream(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (Image im = Image.FromStream(fs)) b = Wiki.Fullest(im); if (b != null) { Nameplate.Strip(b); b = Trim(b); } }   // empty border cut off, like wiki pictures
-                    catch { b = null; }
-                    creaturePics[name] = b;
-                    return b;
-                }
+            if (name.StartsWith("http://") || name.StartsWith("https://")) return null;   // still downloading
+            // loaded outside the lock: other pictures (and the screen updates) never wait for this one
+            if (IsPictureFile(name))
+            {
+                try { using (FileStream fs = new FileStream(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (Image im = Image.FromStream(fs)) b = Wiki.Fullest(im); if (b != null) { Nameplate.Strip(b); b = Trim(b); } }   // empty border cut off, like wiki pictures
+                catch { b = null; }
+            }
+            else
+            {
                 b = Wiki.CachedImage(name);
                 if (b != null) { Nameplate.Strip(b); b = Trim(b); }
-                creaturePics[name] = b;
-                return b;
             }
+            lock (creaturePics)
+            {
+                Bitmap had;
+                if (creaturePics.TryGetValue(name, out had)) { if (b != null && b != had) b.Dispose(); return had; }
+                creaturePics[name] = b;
+            }
+            return b;
         }
+
 
         // cut the empty border around a creature so it fills its little square
         static Bitmap Trim(Bitmap b)
@@ -6535,6 +6544,7 @@ namespace TibiaTimers
                 int qop = Math.Max(10, Math.Min(100, QuickOpacityOf(q)));
                 AddBox(sb, ref first, alive, "quick" + q.GetHashCode(), q.Version + "_" + q.Width + "x" + q.Height + "_" + qop, q.Left - c.X + dx, q.Top - c.Y + dy, q.Width, q.Height, g => q.PaintTo(g), qop);
             }
+            AddPictureBoxes(sb, ref first, alive, c, dx, dy);
             if (musicWin != null && !musicWin.IsDisposed && musicWin.Visible)
             {
                 MusicWindow mw = musicWin;
@@ -6557,12 +6567,26 @@ namespace TibiaTimers
             return sb.ToString();
         }
 
+        readonly Dictionary<string, byte[]> pngCache = new Dictionary<string, byte[]>();
+        void KeepPng(string v, byte[] png)
+        {
+            if (!v.StartsWith("PIC:") && !v.StartsWith("LBL:")) return;   // only pictures repeat (animation frames)
+            if (pngCache.Count > 800) pngCache.Clear();
+            pngCache[v] = png;
+        }
+
         void AddBox(StringBuilder sb, ref bool first, HashSet<string> alive, string k, string v, int x, int y, int w, int h, Action<Graphics> paint, int opacity)
         {
             alive.Add(k);
             string have;
             bool fresh;
             lock (boxPng) fresh = !boxVer.TryGetValue(k, out have) || have != v;
+            byte[] cached;
+            if (fresh && pngCache.TryGetValue(v, out cached))   // e.g. an animation frame seen before: no new picture needed
+            {
+                lock (boxPng) { boxPng[k] = cached; boxVer[k] = v; }
+                fresh = false;
+            }
             if (fresh)
             {
                 using (Bitmap b = new Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
@@ -6581,11 +6605,13 @@ namespace TibiaTimers
                             }
                             byte[] po = OverlayServer.Png(o);
                             lock (boxPng) { boxPng[k] = po; boxVer[k] = v; }
+                            KeepPng(v, po);
                         }
                     else
                     {
                         byte[] pb = OverlayServer.Png(b);
                         lock (boxPng) { boxPng[k] = pb; boxVer[k] = v; }
+                        KeepPng(v, pb);
                     }
                 }
             }
