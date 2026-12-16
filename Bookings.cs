@@ -124,6 +124,8 @@ static class BestiaryBookings
 // The cards on top of Tibia - like the Bestiary's pinned spawn when it's closed: picture, name, your time
 class BookingsWindow : Form
 {
+    public static bool HoldTop;   // one of our own windows is in front: don't push above it
+
     public List<BookingInfo> Items = new List<BookingInfo>();
     public Action<Point> Dropped;
     readonly Dictionary<string, Bitmap> pics = new Dictionary<string, Bitmap>();
@@ -532,7 +534,7 @@ class BookingsWindow : Form
         if (fresh) Show();
         Point p = at(Size);
         if (Location != p) Location = p;
-        if (fresh || ((DateTime.UtcNow - topAt).TotalMilliseconds > 1000 && !TibiaTimers.OwnFront.On))
+        if (fresh || ((DateTime.UtcNow - topAt).TotalMilliseconds > 1000 && !HoldTop))
         {
             topAt = DateTime.UtcNow;
             SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
