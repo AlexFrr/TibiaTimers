@@ -209,16 +209,36 @@ namespace TibiaTimers
         public bool LabelsOn = true, Captions = true, Animated = true;
         public int LabelOpacity = 100, LabelSize = 100;
 
-        static string FilePath { get { return Path.Combine(Settings.Dir, "pictures.txt"); } }
+        // every profile has its own pictures (pictures_<profile>.txt)
+        public string Profile = "";
+        public static string FileFor(string profile) { return Path.Combine(Settings.Dir, "pictures_" + IconStore.Safe(profile ?? "") + ".txt"); }
+        string FilePath { get { return FileFor(Profile); } }
         string saved;
 
-        public static PictureData Load()
+        // before 1.25.9 all profiles shared pictures.txt: it goes to one profile (target), the others start empty
+        public static void MoveOldFile(string target)
         {
-            PictureData d = new PictureData();
             try
             {
-                if (!File.Exists(FilePath)) return d;
-                foreach (string line in File.ReadAllLines(FilePath))
+                string old = Path.Combine(Settings.Dir, "pictures.txt");
+                if (!File.Exists(old)) return;
+                string to = FileFor(target);
+                if (!File.Exists(to)) File.Copy(old, to);
+                File.Copy(old, Path.Combine(Settings.Dir, "pictures_before_profiles.txt"), true);
+                File.Delete(old);
+                Perf.Note("pictures.txt now belongs to the profile \"" + target + "\"");
+            }
+            catch { }
+        }
+
+        public static PictureData Load(string profile)
+        {
+            PictureData d = new PictureData();
+            d.Profile = profile ?? "";
+            try
+            {
+                if (!File.Exists(d.FilePath)) { d.saved = d.Text(); return d; }
+                foreach (string line in File.ReadAllLines(d.FilePath))
                 {
                     string[] p = line.Split('\t');
                     if (p.Length == 0) continue;
@@ -881,7 +901,25 @@ namespace TibiaTimers
         readonly Dictionary<string, PicWindow> picWins = new Dictionary<string, PicWindow>();     // own pictures by Id
         LabelLayer labelLayer;
 
-        public PictureData Pictures { get { if (pictures == null) pictures = PictureData.Load(); return pictures; } }
+        public PictureData Pictures
+        {
+            get
+            {
+                string prof = settings.Active;
+                if (pictures == null || pictures.Profile != prof)
+                {
+                    if (pictures == null)
+                    {
+                        // the shared file from before: to the profile it was made on (Toza's), else the one in use
+                        string target = settings.ProfileForChar("Toza") ?? prof;
+                        PictureData.MoveOldFile(target);
+                    }
+                    pictures = PictureData.Load(prof);
+                    picsDirty = true;
+                }
+                return pictures;
+            }
+        }
 
         // the picture for a name (your choice > TibiaTimers' default > the name itself on TibiaWiki)
         public string PictureFor(string name)

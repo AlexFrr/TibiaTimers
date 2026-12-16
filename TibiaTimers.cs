@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.25.8.0")]
+[assembly: System.Reflection.AssemblyVersion("1.25.9.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.25.9",
+                "Pictures belong to the profile like everything else: each character / profile has its own pictures and text buttons. What you set up so far stays with Toza's profile." },
             new string[] { "1.25.8",
                 "Pictures page: changing a name, text or picture in the table only updates that row - the page no longer jumps to the top." },
             new string[] { "1.25.7",
@@ -4605,7 +4607,11 @@ namespace TibiaTimers
             name = Settings.CleanName(name);
             if (name.Length == 0) return;
             if (settings.ProfileNames.Contains(name)) { Toast.Popup("A profile called \"" + name + "\" already exists.", true); return; }
-            if (copy) CopyProfile(settings.Active, name);
+            if (copy)
+            {
+                CopyProfile(settings.Active, name);
+                try { if (File.Exists(PictureData.FileFor(settings.Active))) File.Copy(PictureData.FileFor(settings.Active), PictureData.FileFor(name), true); } catch { }
+            }
             else settings.ProfileZones(name);
             SwitchProfile(name);
         }
@@ -4627,6 +4633,7 @@ namespace TibiaTimers
             settings.DockProfiles[name] = docks;
             foreach (string k in new List<string>(settings.CharProfile.Keys)) if (settings.CharProfile[k] == old) settings.CharProfile[k] = name;
             settings.ProfileNames[settings.ProfileNames.IndexOf(old)] = name;
+            try { if (File.Exists(PictureData.FileFor(old)) && !File.Exists(PictureData.FileFor(name))) File.Move(PictureData.FileFor(old), PictureData.FileFor(name)); } catch { }
             settings.Active = name;
             settings.Save();
             Toast.Popup("Renamed to " + name + ".", false);
