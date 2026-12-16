@@ -15,6 +15,51 @@ namespace TibiaTimers
     // one of TibiaTimers' own windows is in front: the cards / boxes / pictures don't push themselves above it
     static class OwnFront { public static bool On; }
 
+    // TibiaWiki's NPC pictures carry the green name (and health bar) above the figure - take it off
+    static class Nameplate
+    {
+        static bool Green(int c) { int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255; return r < 70 && g > 110 && b < 70; }
+        static bool Dark(int c) { int r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255; return r < 45 && g < 45 && b < 45; }
+
+        public static void Strip(Bitmap bmp)
+        {
+            if (bmp == null) return;
+            int w = bmp.Width, h = bmp.Height;
+            System.Drawing.Imaging.BitmapData d = bmp.LockBits(new Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.ReadWrite, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            try
+            {
+                int[] px = new int[w * h];
+                Marshal.Copy(d.Scan0, px, 0, px.Length);
+                // rows from the top that are only name / bar (green text, black outline); the figure starts where other colours win
+                int end = -1, greens = 0;
+                bool started = false;
+                for (int y = 0; y < h; y++)
+                {
+                    int g = 0, k = 0, o = 0;
+                    for (int x = 0; x < w; x++)
+                    {
+                        int c = px[y * w + x];
+                        if (((c >> 24) & 255) < 40) continue;
+                        if (Green(c)) g++; else if (Dark(c)) k++; else o++;
+                    }
+                    if (g + k + o == 0) { if (started) break; continue; }
+                    started = true;
+                    if (o > g + k) break;
+                    end = y; greens += g;
+                }
+                if (end < 0 || greens < 25) return;   // no name there
+                for (int y = 0; y <= end; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        int c = px[y * w + x];
+                        if (Green(c) || Dark(c)) px[y * w + x] = 0;
+                    }
+                Marshal.Copy(px, 0, d.Scan0, px.Length);
+            }
+            finally { bmp.UnlockBits(d); }
+        }
+    }
+
     // ---------------- an animated picture (GIF) ----------------
     class Anim
     {
@@ -63,6 +108,7 @@ namespace TibiaTimers
                         using (Graphics g = Graphics.FromImage(b)) g.DrawImage(im, 0, 0, im.Width, im.Height);
                         frames.Add(b);
                     }
+                    foreach (Bitmap b in frames) Nameplate.Strip(b);
                     if (trim)
                     {
                         // the same cut as the still picture: around what's visible in any frame

@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.27.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.27.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.27.2",
+                "NPC pictures from TibiaWiki (King Tibianus & co) lose the green name and health bar above them - just the figure, bigger, animated." },
             new string[] { "1.27.1",
                 "Animated creatures move at about their normal speed again (no more hectic walking), still in step with the other animations." },
             new string[] { "1.27.0",
@@ -5615,13 +5617,13 @@ namespace TibiaTimers
                 if (name.StartsWith("http://") || name.StartsWith("https://")) return null;   // still downloading
                 if (IsPictureFile(name))
                 {
-                    try { using (FileStream fs = new FileStream(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (Image im = Image.FromStream(fs)) b = Wiki.Fullest(im); if (b != null) b = Trim(b); }   // empty border cut off, like wiki pictures
+                    try { using (FileStream fs = new FileStream(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (Image im = Image.FromStream(fs)) b = Wiki.Fullest(im); if (b != null) { Nameplate.Strip(b); b = Trim(b); } }   // empty border cut off, like wiki pictures
                     catch { b = null; }
                     creaturePics[name] = b;
                     return b;
                 }
                 b = Wiki.CachedImage(name);
-                if (b != null) b = Trim(b);
+                if (b != null) { Nameplate.Strip(b); b = Trim(b); }
                 creaturePics[name] = b;
                 return b;
             }
