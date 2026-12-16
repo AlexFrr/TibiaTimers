@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.26.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.26.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.26.2",
+                "Pictures you add yourself (files, links, pasted) get their empty border cut off too, so they fill the button as big as the built-in ones." },
             new string[] { "1.26.1",
                 "TibiaWiki pictures: when the wiki's server refuses a download, TibiaTimers tries a few more times - and no longer marks the name as \"no picture\" (it tries again later). Fixes The Moonsnow Magnolia, Medusa, King Tibianus & co not showing up." },
             new string[] { "1.26.0",
@@ -5601,7 +5603,7 @@ namespace TibiaTimers
                 if (name.StartsWith("http://") || name.StartsWith("https://")) return null;   // still downloading
                 if (IsPictureFile(name))
                 {
-                    try { using (FileStream fs = new FileStream(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (Image im = Image.FromStream(fs)) b = Wiki.Fullest(im); }
+                    try { using (FileStream fs = new FileStream(name, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) using (Image im = Image.FromStream(fs)) b = Wiki.Fullest(im); if (b != null) b = Trim(b); }   // empty border cut off, like wiki pictures
                     catch { b = null; }
                     creaturePics[name] = b;
                     return b;

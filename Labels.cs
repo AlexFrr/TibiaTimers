@@ -958,7 +958,7 @@ namespace TibiaTimers
                 byte[] raw = null;
                 bool file = IsPictureFile(source);
                 try { raw = file ? (source.EndsWith(".gif", StringComparison.OrdinalIgnoreCase) ? File.ReadAllBytes(source) : null) : Wiki.RawFor(source); } catch { }
-                a = Anim.Load(raw, !file);
+                a = Anim.Load(raw, true);
                 anims[source] = a;
                 return a;
             }
