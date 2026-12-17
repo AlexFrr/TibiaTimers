@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.13.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.14.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.14",
+                "Settings: on/off switches size themselves to their text - descriptions no longer overlap the titles or get cut off." },
             new string[] { "1.29.13",
                 "Recording drive warning on the badge: \"DISK  42 GB  ~3 h\" when it's running full - while recording under about 4 hours left (red, flashes now and then), otherwise under about 24 hours of recording (or 100 GB)." },
             new string[] { "1.29.12",

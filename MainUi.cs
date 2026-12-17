@@ -94,26 +94,54 @@ namespace TibiaTimers
             Hint = hint;
             Checked = on;
             AutoSize = false;
-            Size = new Size(620, string.IsNullOrEmpty(hint) ? 34 : 50);
+            Size = new Size(620, 34);
             Margin = new Padding(0, 0, 0, 6);
             Cursor = Cursors.Hand;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            Fit();
         }
+
+        const TextFormatFlags TF = TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
+        int titleH, hintH;
+        bool fitting;
+
+        // height follows the real text size (fonts / scaling differ per PC), the hint wraps instead of overlapping or getting cut
+        void Fit()
+        {
+            if (fitting) return;
+            fitting = true;
+            try
+            {
+                int tw = Math.Max(100, Width - 58);
+                titleH = TextRenderer.MeasureText(Text ?? "", Theme.F(10f), new Size(tw, 0), TF).Height;
+                hintH = string.IsNullOrEmpty(Hint) ? 0 : TextRenderer.MeasureText(Hint, Theme.F(8.5f), new Size(tw, 0), TF).Height;
+                int h = Math.Max(36, 7 + titleH + (hintH > 0 ? 3 + hintH : 0) + 7);
+                if (Height != h) Height = h;
+            }
+            finally { fitting = false; }
+        }
+
+        protected override void OnSizeChanged(EventArgs e) { base.OnSizeChanged(e); Fit(); }
+        protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); Fit(); }
+        protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); Fit(); Invalidate(); }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
             g.Clear(Parent != null ? Parent.BackColor : Theme.Bg);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            RectangleF track = new RectangleF(2, 8, 40, 20);
+            int ty = 7;
+            float cy = ty + Math.Min(titleH, TextRenderer.MeasureText("Ag", Theme.F(10f)).Height) / 2f;
+            RectangleF track = new RectangleF(2, cy - 10, 40, 20);
             using (GraphicsPath p = Theme.Round(track, 10))
             using (SolidBrush b = new SolidBrush(Checked ? Theme.Accent : Theme.Border))
                 g.FillPath(b, p);
             float kx = Checked ? track.Right - 18 : track.X + 2;
             using (SolidBrush k = new SolidBrush(Color.White)) g.FillEllipse(k, kx, track.Y + 2, 16, 16);
-            TextRenderer.DrawText(g, Text, Theme.F(10f), new Point(54, 7), Enabled ? Theme.Text : Theme.Muted, TextFormatFlags.NoPrefix);
-            if (!string.IsNullOrEmpty(Hint))
-                TextRenderer.DrawText(g, Hint, Theme.F(8.5f), new Point(54, 28), Theme.Muted, TextFormatFlags.NoPrefix);
+            int tw = Math.Max(100, Width - 58);
+            TextRenderer.DrawText(g, Text, Theme.F(10f), new Rectangle(54, ty, tw, titleH), Enabled ? Theme.Text : Theme.Muted, TF);
+            if (hintH > 0)
+                TextRenderer.DrawText(g, Hint, Theme.F(8.5f), new Rectangle(54, ty + titleH + 3, tw, hintH), Theme.Muted, TF);
         }
     }
 
@@ -611,8 +639,11 @@ namespace TibiaTimers
                 {
                     e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
                     using (Icon ic = App.MakeIcon()) e.Graphics.DrawIcon(ic, new Rectangle(18, 19, 32, 32));
-                    TextRenderer.DrawText(e.Graphics, "TibiaTimers", Theme.F(13f, FontStyle.Bold), new Point(58, 16), Theme.Text);
-                    TextRenderer.DrawText(e.Graphics, "v" + Updater.CurrentText, Theme.F(8.5f), new Point(60, 40), Theme.Muted);
+                    int th = TextRenderer.MeasureText("TibiaTimers", Theme.F(13f, FontStyle.Bold)).Height;
+                    int vh = TextRenderer.MeasureText("v1", Theme.F(8.5f)).Height;
+                    int top = Math.Max(2, (logo.Height - th - vh) / 2);
+                    TextRenderer.DrawText(e.Graphics, "TibiaTimers", Theme.F(13f, FontStyle.Bold), new Point(58, top), Theme.Text);
+                    TextRenderer.DrawText(e.Graphics, "v" + Updater.CurrentText, Theme.F(8.5f), new Point(60, top + th), Theme.Muted);
                 };
                 FlowLayoutPanel navPanel = new FlowLayoutPanel();
                 navPanel.Dock = DockStyle.Fill;
@@ -2395,7 +2426,7 @@ namespace TibiaTimers
                     AddToggle(f, "Show while streaming (LIVE)", st.BadgeLive, null, v => { st.BadgeLive = v; app.settings.Save(); });
                     AddToggle(f, "Show while recording (REC)", st.BadgeRec, null, v => { st.BadgeRec = v; app.settings.Save(); });
                     AddToggle(f, "Show the time (REC  4:19)", st.BadgeTime, "Off: just \"REC\" / \"LIVE\".", v => { st.BadgeTime = v; app.settings.Save(); });
-                    AddToggle(f, "Warn when the recording drive gets full", st.BadgeDisk, "Shows \"DISK  42 GB  ~3 h\": recording - under ~4 h left (red, flashes); otherwise under ~24 h of recording or 100 GB.", v => { st.BadgeDisk = v; app.settings.Save(); });
+                    AddToggle(f, "Warn when the recording drive gets full", st.BadgeDisk, "Shows \"DISK  42 GB  ~3 h\". While recording: under ~4 h left (red, flashes). Otherwise: under ~24 h of recording left (or 100 GB).", v => { st.BadgeDisk = v; app.settings.Save(); });
                     AddToggle(f, "Show \"NOT REC\" while not recording", st.BadgeNotRec, "A reminder that OBS isn't recording right now.", v => { st.BadgeNotRec = v; app.settings.Save(); RefreshPage(); });
                     if (st.BadgeNotRec)
                     {
