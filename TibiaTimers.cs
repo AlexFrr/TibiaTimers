@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.21.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.22.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.22",
+                "Tray menu: \"Update button pictures now\" and \"Update button pictures with every new screenshot\" (on / off)." },
             new string[] { "1.29.21",
                 "Button pictures: a plain right click on one in Tibia opens the menu (read the newest screenshot again, read new screenshots by itself on / off, hide it) - no Ctrl needed. Both switches are now at the top of the Pictures page." },
             new string[] { "1.29.20",
@@ -3913,6 +3915,12 @@ namespace TibiaTimers
             hideItem.Click += (s, e) => SetHideAll(!settings.HideAll);
             menu.Items.Add(hideItem);
             menu.Items.Add("Stop all running timers", null, (s, e) => StopAll());
+            menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Update button pictures now (newest screenshot)", null, (s, e) => ReadNewestNow());
+            ToolStripMenuItem autoPics = new ToolStripMenuItem("Update button pictures with every new screenshot");
+            autoPics.Click += (s, e) => { settings.AutoLabels = !settings.AutoLabels; settings.Save(); RefreshMain(); };
+            menu.Opening += (s, e) => { autoPics.Checked = settings.AutoLabels; };
+            menu.Items.Add(autoPics);
             menu.Items.Add(new ToolStripSeparator());
             menu.Items.Add("Check for updates", null, (s, e) => CheckForUpdates(true));
             menu.Items.Add("Exit", null, (s, e) => ExitApp());
