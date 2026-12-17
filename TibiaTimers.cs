@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.18.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.19.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.19",
+                "Text buttons: a screenshot taken before this version (or while TibiaTimers was closed) is read too, right at the start." },
             new string[] { "1.29.18",
                 "Quick timer window: \"How long\" is back in sight (a long hint pushed it out of the window), everything is in one column, and the window grows with what you paste - it can scroll and the bottom is never cut off." },
             new string[] { "1.29.17",
@@ -865,7 +867,8 @@ namespace TibiaTimers
         public bool OutlineNames = true;          // name under each slot frame
         public bool OutlineKept = false;          // red frame on the slot while its timer waits at 0:00
         public bool OutlineBlink = false;         // ... and it blinks
-        public bool AutoLabels = true;            // a new Tibia screenshot -> read the text buttons again
+        public bool AutoLabels = true;
+        public string LastLabelShot = "";         // the screenshot the text buttons were last read from            // a new Tibia screenshot -> read the text buttons again
         public bool OutlineBurst = true;          // ... flashes big and fast when the timer runs out
         public int OutlineBurstEvery = 30;        // ... and again every N seconds while it waits (0 = only once)
         public bool OutlinesInObs = true;         // the frames in the OBS overlay too
@@ -1116,6 +1119,7 @@ namespace TibiaTimers
                         else if (key == "OutlineBlink") s.OutlineBlink = val.Trim() == "1";
                         else if (key == "OutlineBurst") s.OutlineBurst = val.Trim() == "1";
                         else if (key == "AutoLabels") s.AutoLabels = val.Trim() == "1";
+                        else if (key == "LastLabelShot") s.LastLabelShot = val.Trim();
                         else if (key == "OutlineBurstEvery") { int n; if (int.TryParse(val.Trim(), out n) && n >= 0 && n <= 600) s.OutlineBurstEvery = n; }
                         else if (key == "OutlinesInObs") s.OutlinesInObs = val.Trim() == "1";
                         else if (key == "MinSeconds") { int n; if (int.TryParse(val.Trim(), out n)) s.MinSeconds = Math.Max(0, n); }
@@ -1332,6 +1336,7 @@ namespace TibiaTimers
                 lines.Add("OutlineBlink=" + (OutlineBlink ? "1" : "0"));
                 lines.Add("OutlineBurst=" + (OutlineBurst ? "1" : "0"));
                 lines.Add("AutoLabels=" + (AutoLabels ? "1" : "0"));
+                lines.Add("LastLabelShot=" + LastLabelShot);
                 lines.Add("OutlineBurstEvery=" + OutlineBurstEvery);
                 lines.Add("OutlinesInObs=" + (OutlinesInObs ? "1" : "0"));
                 lines.Add("MinSeconds=" + MinSeconds);

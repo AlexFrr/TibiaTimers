@@ -1823,6 +1823,7 @@ namespace TibiaTimers
             string err;
             ShotScan sc = ScanShot(path, out err);
             if (sc == null) return err;
+            settings.LastLabelShot = sc.Name;
             return ApplyScan(sc);
         }
 
@@ -1875,23 +1876,33 @@ namespace TibiaTimers
             {
                 shotWatch = new FileSystemWatcher(dir, "*.png");
                 shotWatch.NotifyFilter = NotifyFilters.FileName;
-                shotWatch.Created += (s, e) => NewShot(e.FullPath);
-                shotWatch.Renamed += (s, e) => NewShot(e.FullPath);
+                shotWatch.Created += (s, e) => NewShot(e.FullPath, 1500);
+                shotWatch.Renamed += (s, e) => NewShot(e.FullPath, 1500);
+                shotWatch.IncludeSubdirectories = true;
                 shotWatch.EnableRaisingEvents = true;
                 Perf.Note("watching " + dir + " for new screenshots (text buttons)");
+                // a screenshot taken while TibiaTimers wasn't watching (closed, older version): read the newest one now
+                string d2 = dir;
+                System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+                {
+                    string newest = NewestImage(d2);
+                    if (newest != null && Path.GetFileName(newest) != settings.LastLabelShot) NewShot(newest, 0);
+                    else Perf.Note("newest screenshot already read: " + (newest == null ? "-" : Path.GetFileName(newest)));
+                });
             }
             catch (Exception ex) { Perf.Note("can't watch the screenshot folder: " + ex.Message); }
         }
 
         // runs on the watcher's thread: wait until Tibia finished writing, scan off the UI thread, then apply on it
-        void NewShot(string path)
+        void NewShot(string path, int wait)
         {
             if (System.Threading.Interlocked.Exchange(ref shotBusy, 1) == 1) return;
             System.Threading.ThreadPool.QueueUserWorkItem(_ =>
             {
                 try
                 {
-                    System.Threading.Thread.Sleep(1500);
+                    if (wait > 0) System.Threading.Thread.Sleep(wait);
+                    Perf.Note("reading new screenshot " + Path.GetFileName(path));
                     string err;
                     ShotScan sc = ScanShot(path, out err);
                     if (sc == null) { Perf.Note("new screenshot " + Path.GetFileName(path) + ": " + err); return; }
@@ -1900,7 +1911,8 @@ namespace TibiaTimers
                     {
                         try
                         {
-                            ApplyScan(sc);
+                            Perf.Note(ApplyScan(sc).Replace("\n", " "));
+                            settings.LastLabelShot = sc.Name; settings.Save();
                             if (mainForm != null && !mainForm.IsDisposed && mainForm.Visible) RefreshMain();
                         }
                         catch (Exception ex) { Perf.Note("applying text buttons failed: " + ex.Message); }
