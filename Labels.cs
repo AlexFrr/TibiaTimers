@@ -1500,6 +1500,7 @@ namespace TibiaTimers
 
         void UpdatePictures(Rectangle client, bool show, bool grab)
         {
+            EnsureShotWatcher();
             PictureData d = Pictures;
             bool animOn = d.Animated;
             long bucket = animOn && anyAnimated ? animClock.ElapsedMilliseconds / FrameMs : -1;
@@ -1781,51 +1782,133 @@ namespace TibiaTimers
             m.Show(Cursor.Position);
         }
 
+        // what one screenshot shows: the text buttons, found off the UI thread
+        class ShotScan { public string Name; public int W, H; public List<Rectangle> Rects = new List<Rectangle>(); public List<string> Inks = new List<string>(); public long Ms; }
+
+        static ShotScan ScanShot(string path, out string error)
+        {
+            error = null;
+            Bitmap shot = null;
+            // Tibia may still be writing the file: try a few times
+            for (int tries = 0; tries < 6 && shot == null; tries++)
+            {
+                try
+                {
+                    using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                    using (Image tmp = Image.FromStream(fs))
+                        shot = new Bitmap(tmp);
+                }
+                catch (Exception ex) { error = "Couldn't open " + Path.GetFileName(path) + ": " + ex.Message; System.Threading.Thread.Sleep(500); }
+            }
+            if (shot == null) return null;
+            error = null;
+            ShotScan sc = new ShotScan();
+            sc.Name = Path.GetFileName(path);
+            System.Diagnostics.Stopwatch fw = System.Diagnostics.Stopwatch.StartNew();
+            using (shot)
+            {
+                sc.W = shot.Width; sc.H = shot.Height;
+                Pix p = Pix.From(shot);
+                foreach (Rectangle r in LabelFinder.Find(p)) { sc.Rects.Add(r); sc.Inks.Add(LabelFinder.InkOf(p, r)); }
+            }
+            sc.Ms = fw.ElapsedMilliseconds;
+            return sc;
+        }
+
         // read the newest (or a chosen) Tibia screenshot and find the text buttons on it
         public string FindLabels(string path)
         {
             if (path == null) path = NewestImage(settings.Folder);
             if (path == null) return "No Tibia screenshot found in " + settings.Folder + ".\nTake one in Tibia first (Tibia's own screenshot hotkey).";
-            Bitmap shot;
-            try
-            {
-                using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                using (Image tmp = Image.FromStream(fs))
-                    shot = new Bitmap(tmp);
-            }
-            catch (Exception ex) { return "Couldn't open " + Path.GetFileName(path) + ": " + ex.Message; }
+            string err;
+            ShotScan sc = ScanShot(path, out err);
+            if (sc == null) return err;
+            return ApplyScan(sc);
+        }
+
+        string ApplyScan(ShotScan sc)
+        {
             List<LabelSlot> found = new List<LabelSlot>();
-            System.Diagnostics.Stopwatch fw = System.Diagnostics.Stopwatch.StartNew();
-            using (shot)
+            List<LabelSlot> old = Pictures.Slots;
+            for (int i = 0; i < sc.Rects.Count; i++)
             {
-                Pix p = Pix.From(shot);
-                List<LabelSlot> old = Pictures.Slots;
-                foreach (Rectangle r in LabelFinder.Find(p))
-                {
-                    LabelSlot s = new LabelSlot();
-                    s.X = r.X; s.Y = r.Y; s.W = r.Width; s.H = r.Height; s.RefW = shot.Width; s.RefH = shot.Height;
-                    s.AnchorRight = r.X + r.Width / 2 > shot.Width / 2;
-                    s.AnchorBottom = r.Y + r.Height / 2 > shot.Height / 2;
-                    s.Ink = LabelFinder.InkOf(p, r);
-                    s.Name = LabelFinder.Recognize(s.Ink, old);
-                    // switched off before -> stays off
-                    LabelSlot same = old.Find(o => o.Name == s.Name && s.Name.Length > 0 && LabelFinder.Diff(o.Ink, s.Ink) < 0.10);
-                    s.On = s.Name.Length > 0 && (same == null || same.On);
-                    found.Add(s);
-                }
-                // what you named before but isn't on this screenshot is kept (switched off), so it's still recognized next time
-                foreach (LabelSlot o in old)
-                    if (o.Name.Length > 0 && !found.Exists(f => LabelFinder.Diff(f.Ink, o.Ink) < 0.10)) { o.On = false; o.RefW = -1; found.Add(o); }
+                Rectangle r = sc.Rects[i];
+                LabelSlot s = new LabelSlot();
+                s.X = r.X; s.Y = r.Y; s.W = r.Width; s.H = r.Height; s.RefW = sc.W; s.RefH = sc.H;
+                s.AnchorRight = r.X + r.Width / 2 > sc.W / 2;
+                s.AnchorBottom = r.Y + r.Height / 2 > sc.H / 2;
+                s.Ink = sc.Inks[i];
+                s.Name = LabelFinder.Recognize(s.Ink, old);
+                // switched off before -> stays off
+                LabelSlot same = old.Find(o => o.Name == s.Name && s.Name.Length > 0 && LabelFinder.Diff(o.Ink, s.Ink) < 0.10);
+                s.On = s.Name.Length > 0 && (same == null || same.On);
+                found.Add(s);
             }
-            Perf.Note("finding text buttons on " + Path.GetFileName(path) + " took " + fw.ElapsedMilliseconds + " ms");
+            // what you named before but isn't on this screenshot is kept (switched off), so it's still recognized next time
+            foreach (LabelSlot o in old)
+                if (o.Name.Length > 0 && !found.Exists(f => LabelFinder.Diff(f.Ink, o.Ink) < 0.10)) { o.On = false; o.RefW = -1; found.Add(o); }
+            Perf.Note("finding text buttons on " + sc.Name + " took " + sc.Ms + " ms: " + sc.Rects.Count + " found");
             found.Sort((a, b) => a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.X.CompareTo(b.X));
             Pictures.Slots = found.FindAll(s => s.RefW > 0);
             Pictures.Slots.AddRange(found.FindAll(s => s.RefW <= 0));
             Pictures.Save();
+            picsDirty = true;
             foreach (LabelSlot s in Pictures.Slots) if (s.Name.Length > 0) { string src = PictureFor(s.Name); if (PictureBitmap(src) == null) FetchPicture(src, null); }
             int named = Pictures.Slots.FindAll(s => s.RefW > 0 && s.Name.Length > 0).Count, all = Pictures.Slots.FindAll(s => s.RefW > 0).Count;
-            return all == 0 ? "No text buttons found on " + Path.GetFileName(path) + "." :
-                all + " text buttons found on " + Path.GetFileName(path) + ", " + named + " recognized." + (all > named ? "\nName the others below (or leave them empty - then nothing is shown on them)." : "");
+            return all == 0 ? "No text buttons found on " + sc.Name + "." :
+                all + " text buttons found on " + sc.Name + ", " + named + " recognized." + (all > named ? "\nName the others below (or leave them empty - then nothing is shown on them)." : "");
+        }
+
+        // ---- a new Tibia screenshot -> the text buttons are read again by themselves (you moved things around) ----
+        FileSystemWatcher shotWatch;
+        string shotWatchDir = "";
+        int shotBusy;
+
+        void EnsureShotWatcher()
+        {
+            string dir = settings.AutoLabels && Pictures.Slots.Count > 0 ? (settings.Folder ?? "") : "";
+            if (dir == shotWatchDir) return;
+            shotWatchDir = dir;
+            if (shotWatch != null) { try { shotWatch.EnableRaisingEvents = false; shotWatch.Dispose(); } catch { } shotWatch = null; }
+            if (dir.Length == 0 || !Directory.Exists(dir)) return;
+            try
+            {
+                shotWatch = new FileSystemWatcher(dir, "*.png");
+                shotWatch.NotifyFilter = NotifyFilters.FileName;
+                shotWatch.Created += (s, e) => NewShot(e.FullPath);
+                shotWatch.Renamed += (s, e) => NewShot(e.FullPath);
+                shotWatch.EnableRaisingEvents = true;
+                Perf.Note("watching " + dir + " for new screenshots (text buttons)");
+            }
+            catch (Exception ex) { Perf.Note("can't watch the screenshot folder: " + ex.Message); }
+        }
+
+        // runs on the watcher's thread: wait until Tibia finished writing, scan off the UI thread, then apply on it
+        void NewShot(string path)
+        {
+            if (System.Threading.Interlocked.Exchange(ref shotBusy, 1) == 1) return;
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                try
+                {
+                    System.Threading.Thread.Sleep(1500);
+                    string err;
+                    ShotScan sc = ScanShot(path, out err);
+                    if (sc == null) { Perf.Note("new screenshot " + Path.GetFileName(path) + ": " + err); return; }
+                    if (sc.Rects.Count == 0) { Perf.Note("new screenshot " + sc.Name + ": no text buttons on it - kept the old ones"); return; }
+                    invoker.BeginInvoke((Action)(() =>
+                    {
+                        try
+                        {
+                            ApplyScan(sc);
+                            if (mainForm != null && !mainForm.IsDisposed && mainForm.Visible) RefreshMain();
+                        }
+                        catch (Exception ex) { Perf.Note("applying text buttons failed: " + ex.Message); }
+                    }));
+                }
+                catch (Exception ex) { Perf.Note("new screenshot failed: " + ex.Message); }
+                finally { shotBusy = 0; }
+            });
         }
     }
 }

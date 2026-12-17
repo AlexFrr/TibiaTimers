@@ -1757,6 +1757,7 @@ namespace TibiaTimers
                 zsl.ValueChanged += (s, e) => { d.LabelSize = zsl.Value; zl.Text = "Size: " + zsl.Value + "% of the button"; d.Save(); };
                 f.Controls.Add(zsl);
 
+                AddToggle(f, "Read every new Tibia screenshot by itself", app.settings.AutoLabels, "Moved or changed buttons on your action bar: just take a screenshot in Tibia - the pictures follow.", v => app.settings.AutoLabels = v);
                 FlowLayoutPanel fr = Row();
                 FlatBtn find = new FlatBtn("Find text buttons (newest screenshot)", true);
                 find.Click += (s, e) => FindInBackground(null);
