@@ -1712,12 +1712,15 @@ namespace TibiaTimers
         public void ButtonMenu(LabelSlot sl)
         {
             ContextMenuStrip cm = new ContextMenuStrip();
-            cm.Items.Add("Read the newest Tibia screenshot again", null, (s, e) => ReadNewestNow());
-            ToolStripMenuItem auto = new ToolStripMenuItem("Read every new screenshot by itself", null, (s, e) => { settings.AutoLabels = !settings.AutoLabels; settings.Save(); RefreshMain(); });
+            cm.Items.Add("Update now (read the newest Tibia screenshot)", null, (s, e) => ReadNewestNow());
+            ToolStripMenuItem auto = new ToolStripMenuItem("Update by itself with every new screenshot", null, (s, e) => { settings.AutoLabels = !settings.AutoLabels; settings.Save(); RefreshMain(); });
             auto.Checked = settings.AutoLabels;
             cm.Items.Add(auto);
             cm.Items.Add(new ToolStripSeparator());
             cm.Items.Add("Hide the picture on \"" + (sl.Name.Length > 0 ? sl.Name : "this button") + "\"", null, (s, e) => { sl.On = false; Pictures.Save(); picsDirty = true; RefreshMain(); });
+            ToolStripMenuItem rc = new ToolStripMenuItem("Open this menu with a right click", null, (s, e) => { settings.LabelRightClick = !settings.LabelRightClick; settings.Save(); RefreshMain(); });
+            rc.Checked = settings.LabelRightClick;
+            cm.Items.Add(rc);
             cm.Items.Add("Settings...", null, (s, e) => OpenMain("pictures"));
             cm.Closed += (s, e) => { System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 100; t.Tick += (s2, e2) => { t.Stop(); t.Dispose(); cm.Dispose(); }; t.Start(); };
             cm.Show(Cursor.Position);

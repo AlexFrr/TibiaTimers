@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.20.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.21.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.21",
+                "Button pictures: a plain right click on one in Tibia opens the menu (read the newest screenshot again, read new screenshots by itself on / off, hide it) - no Ctrl needed. Both switches are now at the top of the Pictures page." },
             new string[] { "1.29.20",
                 "Button pictures (cities etc.): hold Ctrl and right click one on your action bar - read the newest screenshot again, switch reading new screenshots by itself on / off, or hide that picture." },
             new string[] { "1.29.19",
@@ -870,6 +872,7 @@ namespace TibiaTimers
         public bool OutlineKept = false;          // red frame on the slot while its timer waits at 0:00
         public bool OutlineBlink = false;         // ... and it blinks
         public bool AutoLabels = true;
+        public bool LabelRightClick = true;       // right click on a button picture -> small menu
         public string LastLabelShot = "";         // the screenshot the text buttons were last read from            // a new Tibia screenshot -> read the text buttons again
         public bool OutlineBurst = true;          // ... flashes big and fast when the timer runs out
         public int OutlineBurstEvery = 30;        // ... and again every N seconds while it waits (0 = only once)
@@ -1121,6 +1124,7 @@ namespace TibiaTimers
                         else if (key == "OutlineBlink") s.OutlineBlink = val.Trim() == "1";
                         else if (key == "OutlineBurst") s.OutlineBurst = val.Trim() == "1";
                         else if (key == "AutoLabels") s.AutoLabels = val.Trim() == "1";
+                        else if (key == "LabelRightClick") s.LabelRightClick = val.Trim() == "1";
                         else if (key == "LastLabelShot") s.LastLabelShot = val.Trim();
                         else if (key == "OutlineBurstEvery") { int n; if (int.TryParse(val.Trim(), out n) && n >= 0 && n <= 600) s.OutlineBurstEvery = n; }
                         else if (key == "OutlinesInObs") s.OutlinesInObs = val.Trim() == "1";
@@ -1338,6 +1342,7 @@ namespace TibiaTimers
                 lines.Add("OutlineBlink=" + (OutlineBlink ? "1" : "0"));
                 lines.Add("OutlineBurst=" + (OutlineBurst ? "1" : "0"));
                 lines.Add("AutoLabels=" + (AutoLabels ? "1" : "0"));
+                lines.Add("LabelRightClick=" + (LabelRightClick ? "1" : "0"));
                 lines.Add("LastLabelShot=" + LastLabelShot);
                 lines.Add("OutlineBurstEvery=" + OutlineBurstEvery);
                 lines.Add("OutlinesInObs=" + (OutlinesInObs ? "1" : "0"));
@@ -3766,6 +3771,7 @@ namespace TibiaTimers
     {
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
         [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr handle);
+        bool rmouseWas; LabelSlot rightOn;
         const int VK_LBUTTON = 0x01, VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12;
         const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string AppName = "TibiaTimers";
@@ -3946,6 +3952,25 @@ namespace TibiaTimers
             if (client.IsEmpty && !tibiaFg) tibiaHwnd = IntPtr.Zero;
 
             bool armed = settings.Enabled && tibiaFg && !moveMode && !setupOpen && !client.IsEmpty;
+
+            // --- right click on a button picture (city, element ...): TibiaTimers' small menu (only watched, nothing sent to Tibia) ---
+            bool rmouse = IsDown(0x02);
+            if (rmouse && !rmouseWas && tibiaFg && !client.IsEmpty && settings.LabelRightClick && !setupOpen)
+            {
+                Point p = Cursor.Position;
+                Point cp = new Point(p.X - client.X, p.Y - client.Y);
+                rightOn = null;
+                foreach (LabelSlot ls in Pictures.Slots)
+                    if (ls.On && ls.RefW > 0 && ls.Name.Length > 0 && ls.RectIn(client.Size).Contains(cp)) { rightOn = ls; break; }
+            }
+            if (!rmouse && rmouseWas && rightOn != null)
+            {
+                LabelSlot ls = rightOn; rightOn = null;
+                System.Windows.Forms.Timer rt = new System.Windows.Forms.Timer(); rt.Interval = 120;
+                rt.Tick += (s2, e2) => { rt.Stop(); rt.Dispose(); ButtonMenu(ls); };
+                rt.Start();
+            }
+            rmouseWas = rmouse;
 
             // --- mouse click on a slot ---
             bool mouse = IsDown(VK_LBUTTON);
