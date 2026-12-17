@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.19.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.20.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.20",
+                "Button pictures (cities etc.): hold Ctrl and right click one on your action bar - read the newest screenshot again, switch reading new screenshots by itself on / off, or hide that picture." },
             new string[] { "1.29.19",
                 "Text buttons: a screenshot taken before this version (or while TibiaTimers was closed) is read too, right at the start." },
             new string[] { "1.29.18",

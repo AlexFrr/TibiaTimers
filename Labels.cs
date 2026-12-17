@@ -1168,7 +1168,27 @@ namespace TibiaTimers
     //  so: a few small windows, each just around its buttons)
     class LabelLayer : Form
     {
-        public class Tile { public Rectangle R; public Bitmap Pic; public string Caption; public Color Color; }
+        public class Tile { public Rectangle R; public Bitmap Pic; public string Caption; public Color Color; public LabelSlot Slot; }
+        public Action<LabelSlot> Menu;   // hold Ctrl + right click on a button picture
+        bool clickThrough = true;
+        [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int idx);
+        [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int idx, int val);
+
+        public void SetClickThrough(bool on)
+        {
+            if (on == clickThrough) return;
+            clickThrough = on;
+            if (!IsHandleCreated) return;
+            int ex = GetWindowLong(Handle, -20);
+            SetWindowLong(Handle, -20, (on ? (ex | WS_EX_TRANSPARENT) : (ex & ~WS_EX_TRANSPARENT)) | WS_EX_LAYERED);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (clickThrough || e.Button != MouseButtons.Right || Menu == null) return;
+            foreach (Tile t in Tiles) if (t.R.Contains(e.Location) && t.Slot != null) { Menu(t.Slot); return; }
+        }
         public List<Tile> Tiles = new List<Tile>();   // rectangles relative to this window
         int appliedAlpha = -1;
         DateTime topAt = DateTime.MinValue;
@@ -1196,7 +1216,8 @@ namespace TibiaTimers
             get
             {
                 CreateParams cp = base.CreateParams;
-                cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_LAYERED | WS_EX_TRANSPARENT;
+                cp.ExStyle |= WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST | WS_EX_LAYERED;
+                if (clickThrough) cp.ExStyle |= WS_EX_TRANSPARENT;
                 return cp;
             }
         }
@@ -1594,6 +1615,7 @@ namespace TibiaTimers
                     t.Pic = PictureFast(src, animate);
                     t.Caption = d.Captions && !d.NoCaption.Contains(s.Name) ? CaptionFor(s.Name) : "";
                     t.Color = k != null ? k.Color : Color.White;
+                    t.Slot = s;
                     tiles.Add(t);
                     TileRef tr = new TileRef();
                     tr.Slot = s; tr.Source = src; tr.Moves = animate && Moves(src);
@@ -1629,6 +1651,8 @@ namespace TibiaTimers
                 while (labelLayers.Count <= li) labelLayers.Add(new LabelLayer());
                 if (labelLayers[li].IsDisposed) labelLayers[li] = new LabelLayer();
                 labelLayers[li].ApplyOpacity(d.LabelOpacity);
+                labelLayers[li].Menu = ButtonMenu;
+                labelLayers[li].SetClickThrough(!grab);
                 labelLayers[li].Layout(bb, lt, true, true);
                 li++;
             }
@@ -1682,6 +1706,32 @@ namespace TibiaTimers
             };
             f.Show();
             Front.Take(f, f);
+        }
+
+        // Ctrl + right click on a button picture (city, element ...) on the action bar
+        public void ButtonMenu(LabelSlot sl)
+        {
+            ContextMenuStrip cm = new ContextMenuStrip();
+            cm.Items.Add("Read the newest Tibia screenshot again", null, (s, e) => ReadNewestNow());
+            ToolStripMenuItem auto = new ToolStripMenuItem("Read every new screenshot by itself", null, (s, e) => { settings.AutoLabels = !settings.AutoLabels; settings.Save(); RefreshMain(); });
+            auto.Checked = settings.AutoLabels;
+            cm.Items.Add(auto);
+            cm.Items.Add(new ToolStripSeparator());
+            cm.Items.Add("Hide the picture on \"" + (sl.Name.Length > 0 ? sl.Name : "this button") + "\"", null, (s, e) => { sl.On = false; Pictures.Save(); picsDirty = true; RefreshMain(); });
+            cm.Items.Add("Settings...", null, (s, e) => OpenMain("pictures"));
+            cm.Closed += (s, e) => { System.Windows.Forms.Timer t = new System.Windows.Forms.Timer(); t.Interval = 100; t.Tick += (s2, e2) => { t.Stop(); t.Dispose(); cm.Dispose(); }; t.Start(); };
+            cm.Show(Cursor.Position);
+        }
+
+        void ReadNewestNow()
+        {
+            string dir = settings.Folder ?? "";
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                string newest = NewestImage(dir);
+                if (newest == null) { invoker.BeginInvoke((Action)(() => Toast.Popup("No Tibia screenshot found in " + dir + ".", false))); return; }
+                NewShot(newest, 0, true);
+            });
         }
 
         public void MarkMenu(AreaMark m)
@@ -1894,7 +1944,9 @@ namespace TibiaTimers
         }
 
         // runs on the watcher's thread: wait until Tibia finished writing, scan off the UI thread, then apply on it
-        void NewShot(string path, int wait)
+        void NewShot(string path, int wait) { NewShot(path, wait, false); }
+
+        void NewShot(string path, int wait, bool tell)
         {
             if (System.Threading.Interlocked.Exchange(ref shotBusy, 1) == 1) return;
             System.Threading.ThreadPool.QueueUserWorkItem(_ =>
@@ -1905,13 +1957,20 @@ namespace TibiaTimers
                     Perf.Note("reading new screenshot " + Path.GetFileName(path));
                     string err;
                     ShotScan sc = ScanShot(path, out err);
-                    if (sc == null) { Perf.Note("new screenshot " + Path.GetFileName(path) + ": " + err); return; }
-                    if (sc.Rects.Count == 0) { Perf.Note("new screenshot " + sc.Name + ": no text buttons on it - kept the old ones"); return; }
+                    if (sc == null) { Perf.Note("new screenshot " + Path.GetFileName(path) + ": " + err); if (tell) invoker.BeginInvoke((Action)(() => Toast.Popup(err, false))); return; }
+                    if (sc.Rects.Count == 0)
+                    {
+                        Perf.Note("new screenshot " + sc.Name + ": no text buttons on it - kept the old ones");
+                        if (tell) invoker.BeginInvoke((Action)(() => Toast.Popup("No text buttons on " + sc.Name + " - kept the old ones.", false)));
+                        return;
+                    }
                     invoker.BeginInvoke((Action)(() =>
                     {
                         try
                         {
-                            Perf.Note(ApplyScan(sc).Replace("\n", " "));
+                            string res = ApplyScan(sc);
+                            Perf.Note(res.Replace("\n", " "));
+                            if (tell) Toast.Popup(res, false);
                             settings.LastLabelShot = sc.Name; settings.Save();
                             if (mainForm != null && !mainForm.IsDisposed && mainForm.Visible) RefreshMain();
                         }
