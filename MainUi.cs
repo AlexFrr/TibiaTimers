@@ -1366,6 +1366,18 @@ namespace TibiaTimers
                 AddToggle(f, "    ... with the slot names under them", st.OutlineNames, "Off: just the frames.", v => { st.OutlineNames = v; st.Save(); });
                 AddToggle(f, "Red frame on a slot while its timer waits at 0:00", st.OutlineKept, "For timers you let stay at 0:00 - so you see on the action bar what to use again.", v => { st.OutlineKept = v; st.Save(); });
                 AddToggle(f, "    ... and let it blink", st.OutlineBlink, null, v => { st.OutlineBlink = v; st.Save(); });
+                AddToggle(f, "    ... flash it big when the timer runs out", st.OutlineBurst, "A thick yellow / red frame flashes fast for 3 seconds - hard to miss from the corner of your eye.", v => { st.OutlineBurst = v; st.Save(); RefreshPage(); });
+                if (st.OutlineBurst)
+                {
+                    FlowLayoutPanel br = Row();
+                    br.Margin = new Padding(54, 0, 0, 8);
+                    Label bl = new Label(); bl.Text = "Again every"; bl.ForeColor = Theme.Muted; bl.Font = Theme.F(9.5f); bl.AutoSize = true; bl.Margin = new Padding(0, 8, 6, 0);
+                    NumericUpDown be = new NumericUpDown(); be.Minimum = 0; be.Maximum = 600; be.Increment = 5; be.Value = Math.Max(0, Math.Min(600, st.OutlineBurstEvery)); be.Width = 64; be.Margin = new Padding(0, 5, 6, 0);
+                    be.ValueChanged += (s2, e2) => { st.OutlineBurstEvery = (int)be.Value; st.Save(); };
+                    Label bm = new Label(); bm.Text = "seconds while it waits  (0 = only once)"; bm.ForeColor = Theme.Muted; bm.Font = Theme.F(9.5f); bm.AutoSize = true; bm.Margin = new Padding(0, 8, 6, 0);
+                    br.Controls.Add(bl); br.Controls.Add(be); br.Controls.Add(bm);
+                    f.Controls.Add(br);
+                }
                 AddToggle(f, "Frames in the OBS overlay too", st.OutlinesInObs, null, v => { st.OutlinesInObs = v; st.Save(); });
                 FlowLayoutPanel pr = Row();
                 FlatBtn move = new FlatBtn(app.moveMode ? "Done moving" : "Move timers (also ones not running)", app.moveMode);

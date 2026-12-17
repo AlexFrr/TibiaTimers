@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.14.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.15.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,9 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.15",
+                "Red frame on a slot waiting at 0:00 (e.g. Berserk Potion): when the timer runs out it now flashes big - a thick yellow / red frame for 3 seconds - and again every 30 seconds while it waits (adjustable, can be switched off).",
+                "Clicking back into Tibia puts it in front of the TibiaTimers settings again - the timers no longer cover the settings window." },
             new string[] { "1.29.14",
                 "Settings: on/off switches size themselves to their text - descriptions no longer overlap the titles or get cut off." },
             new string[] { "1.29.13",
@@ -856,6 +859,8 @@ namespace TibiaTimers
         public bool OutlineNames = true;          // name under each slot frame
         public bool OutlineKept = false;          // red frame on the slot while its timer waits at 0:00
         public bool OutlineBlink = false;         // ... and it blinks
+        public bool OutlineBurst = true;          // ... flashes big and fast when the timer runs out
+        public int OutlineBurstEvery = 30;        // ... and again every N seconds while it waits (0 = only once)
         public bool OutlinesInObs = true;         // the frames in the OBS overlay too
         public int MinSeconds = 0;
         public bool AutoProfile = true;   // switch to the profile named like the logged-in character
@@ -1102,6 +1107,8 @@ namespace TibiaTimers
                         else if (key == "OutlineNames") s.OutlineNames = val.Trim() == "1";
                         else if (key == "OutlineKept") s.OutlineKept = val.Trim() == "1";
                         else if (key == "OutlineBlink") s.OutlineBlink = val.Trim() == "1";
+                        else if (key == "OutlineBurst") s.OutlineBurst = val.Trim() == "1";
+                        else if (key == "OutlineBurstEvery") { int n; if (int.TryParse(val.Trim(), out n) && n >= 0 && n <= 600) s.OutlineBurstEvery = n; }
                         else if (key == "OutlinesInObs") s.OutlinesInObs = val.Trim() == "1";
                         else if (key == "MinSeconds") { int n; if (int.TryParse(val.Trim(), out n)) s.MinSeconds = Math.Max(0, n); }
                         else if (key == "Zone") { Zone z = Zone.Parse(val); if (z != null) s.ProfileZones("Default").Add(z); }
@@ -1315,6 +1322,8 @@ namespace TibiaTimers
                 lines.Add("OutlineNames=" + (OutlineNames ? "1" : "0"));
                 lines.Add("OutlineKept=" + (OutlineKept ? "1" : "0"));
                 lines.Add("OutlineBlink=" + (OutlineBlink ? "1" : "0"));
+                lines.Add("OutlineBurst=" + (OutlineBurst ? "1" : "0"));
+                lines.Add("OutlineBurstEvery=" + OutlineBurstEvery);
                 lines.Add("OutlinesInObs=" + (OutlinesInObs ? "1" : "0"));
                 lines.Add("MinSeconds=" + MinSeconds);
                 lines.Add("AutoProfile=" + (AutoProfile ? "1" : "0"));
@@ -3407,6 +3416,32 @@ namespace TibiaTimers
         public bool ShowNames = true;    // the slot's name under its frame
         public HashSet<string> Kept = new HashSet<string>();   // slots whose timer waits at 0:00 (red frame)
         public bool Blink;                                     // the red frames blink
+        public bool Burst = true;                              // big fast flash when a timer runs out ...
+        public int BurstEvery = 30;                            // ... and again every N seconds while it waits (0 = once)
+        public const int BurstMs = 3000;
+        readonly Dictionary<string, DateTime> keptSince = new Dictionary<string, DateTime>();
+        readonly Dictionary<string, int> lastBurst = new Dictionary<string, int>();
+
+        // 0 = calm, 1 / 2 = the two halves of the fast flash
+        public int BurstState(Frame f)
+        {
+            if (!f.Kept || !Burst) return 0;
+            DateTime since = DateTime.MaxValue;
+            foreach (Zone z in f.Zones) { DateTime t; if (keptSince.TryGetValue(z.Id, out t) && t < since) since = t; }
+            if (since == DateTime.MaxValue) return 0;
+            double ms = (DateTime.UtcNow - since).TotalMilliseconds;
+            bool on = ms < BurstMs || (BurstEvery > 0 && ms >= BurstEvery * 1000.0 && ms % (BurstEvery * 1000.0) < BurstMs);
+            if (!on) return 0;
+            return (DateTime.UtcNow.Millisecond / 150) % 2 == 0 ? 1 : 2;
+        }
+
+        void SyncKept()
+        {
+            foreach (string id in Kept) if (!keptSince.ContainsKey(id)) keptSince[id] = DateTime.UtcNow;
+            List<string> gone = null;
+            foreach (string id in keptSince.Keys) if (!Kept.Contains(id)) { if (gone == null) gone = new List<string>(); gone.Add(id); }
+            if (gone != null) foreach (string id in gone) keptSince.Remove(id);
+        }
         public static bool BlinkOn { get { return (DateTime.UtcNow.Millisecond / 500) == 0; } }
         readonly Dictionary<string, DateTime> flashes = new Dictionary<string, DateTime>();
         static readonly Color Key = Color.FromArgb(255, 0, 255);
@@ -3458,7 +3493,7 @@ namespace TibiaTimers
             Invalidate();
         }
 
-        static Rectangle Area(Frame f) { return Rectangle.Inflate(f.Rect, 3, 3); }
+        static Rectangle Area(Frame f) { return Rectangle.Inflate(f.Rect, f.Kept ? 9 : 3, f.Kept ? 9 : 3); }
 
         void InvalidateFrame(Frame f)
         {
@@ -3477,7 +3512,16 @@ namespace TibiaTimers
         // once per update: flashes that just ended and blinking frames get redrawn - nothing else
         public void TickEffects()
         {
+            SyncKept();
             if (cached == null || !Visible) return;
+            if (Burst && Kept.Count > 0)
+                foreach (Frame f in cached)
+                {
+                    if (!f.Kept) continue;
+                    int st = BurstState(f), was;
+                    string k = f.Zones[0].Id;
+                    if (!lastBurst.TryGetValue(k, out was) || was != st) { lastBurst[k] = st; InvalidateFrame(f); }
+                }
             if (flashes.Count > 0)
             {
                 List<string> ended = null;
@@ -3531,14 +3575,15 @@ namespace TibiaTimers
             if (cached == null) cached = Frames();
             foreach (Frame fr in cached)
             {
-                if (fr.Kept && Blink && !BlinkOn) continue;   // the "off" half of the blink
+                int burst = BurstState(fr);
+                if (burst == 0 && fr.Kept && Blink && !BlinkOn) continue;   // the "off" half of the blink
                 bool flash = false;
                 foreach (Zone z in fr.Zones)
                 {
                     DateTime t;
                     if (flashes.TryGetValue(z.Id, out t) && (DateTime.UtcNow - t).TotalMilliseconds < 700) flash = true;
                 }
-                DrawZone(g, fr.Rect, fr.Zones[0], flash, fr.Kept, ShowNames);
+                DrawZone(g, fr.Rect, fr.Zones[0], flash, fr.Kept, ShowNames, burst);
             }
         }
 
@@ -3580,6 +3625,21 @@ namespace TibiaTimers
 
         public static void DrawZone(Graphics g, Rectangle r, Zone z, bool flash, bool kept, bool names)
         {
+            DrawZone(g, r, z, flash, kept, names, 0);
+        }
+
+        // burst: a thick double frame that switches yellow / red fast - meant to catch the eye from the side
+        public static void DrawZone(Graphics g, Rectangle r, Zone z, bool flash, bool kept, bool names, int burst)
+        {
+            if (burst > 0)
+            {
+                Color a = burst == 1 ? Color.FromArgb(255, 225, 0) : Color.FromArgb(255, 40, 30);
+                Color b = burst == 1 ? Color.FromArgb(255, 40, 30) : Color.White;
+                Rectangle o = Rectangle.Inflate(r, 6, 6);
+                using (Pen p = new Pen(a, 5f)) g.DrawRectangle(p, o.X + 2, o.Y + 2, o.Width - 5, o.Height - 5);
+                using (Pen p = new Pen(b, 3f)) g.DrawRectangle(p, r.X + 1, r.Y + 1, r.Width - 3, r.Height - 3);
+                return;
+            }
             Color c = flash ? Color.Lime : kept ? Color.FromArgb(235, 60, 50) : (z.IsSpell ? Color.FromArgb(120, 190, 255) : Color.FromArgb(232, 178, 54));
             if (flash) using (SolidBrush b = new SolidBrush(Color.FromArgb(0, 200, 0))) g.FillRectangle(b, r.X, r.Y, r.Width, 4);
             using (Pen p = new Pen(c, kept ? 3f : 2f)) g.DrawRectangle(p, r.X, r.Y, r.Width - 1, r.Height - 1);
@@ -4008,6 +4068,8 @@ namespace TibiaTimers
                 outlines.ShowNames = settings.OutlineNames || justSetUp;
                 outlines.Kept = kept;
                 outlines.Blink = settings.OutlineBlink;
+                outlines.Burst = settings.OutlineBurst;
+                outlines.BurstEvery = settings.OutlineBurstEvery;
                 int look = outlines.Look;
                 if (look != outlinesLook) { outlinesLook = look; if (outlines.Visible) outlines.Rebuild(); }
                 outlines.Place(client, outlinesOn && show);
@@ -6158,7 +6220,14 @@ namespace TibiaTimers
             OwnFront.On = hold; MusicWindow.HoldTop = hold; StatusBadge.HoldTop = hold; BookingsWindow.HoldTop = hold;
             if (!own || ownRaised.Count == 0 || ownRaised[ownRaised.Count - 1] != fg)
             {
-                foreach (IntPtr h in ownRaised) SetWindowPosApp(h, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);   // not topmost any more
+                foreach (IntPtr h in ownRaised)
+                {
+                    SetWindowPosApp(h, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);   // not topmost any more
+                    // NOTOPMOST alone leaves it above every normal window - also above Tibia you just clicked into,
+                    // where the overlays then cover it. Put it right behind the window now in front.
+                    if (!own && fg != IntPtr.Zero && (GetWindowLongApp(fg, -20) & 0x8) == 0)
+                        SetWindowPosApp(h, fg, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+                }
                 ownRaised.Clear();
                 ownRaisedAt = DateTime.MinValue;
                 if (!own) return;
@@ -6787,16 +6856,18 @@ namespace TibiaTimers
                 OutlineWindow ow = outlines;
                 foreach (OutlineWindow.Frame fr in ow.Frames())
                 {
-                    if (fr.Kept && ow.Blink && !OutlineWindow.BlinkOn) continue;
+                    int burst = ow.BurstState(fr);
+                    if (burst == 0 && fr.Kept && ow.Blink && !OutlineWindow.BlinkOn) continue;
                     Zone z = fr.Zones[0];
                     bool kept = fr.Kept;
                     Rectangle r = fr.Rect;
                     bool names = ow.ShowNames && !kept;
                     int lh = names ? 18 : 0;
-                    Rectangle area = new Rectangle(r.X - 2, r.Y - 2, Math.Max(r.Width + 4, names ? 160 : 0), r.Height + 4 + lh);
+                    int pad = kept ? 8 : 2;
+                    Rectangle area = new Rectangle(r.X - pad, r.Y - pad, Math.Max(r.Width + pad * 2, names ? 160 : 0), r.Height + pad * 2 + lh);
                     Zone zz = z;
-                    AddBox(sb, ref first, alive, "ol" + z.Id, kept + "_" + names + "_" + r.X + "," + r.Y + "_" + r.Width + "x" + r.Height + zz.Name, ow.Left + area.X - c.X + dx, ow.Top + area.Y - c.Y + dy, area.Width, area.Height,
-                           g => { g.TranslateTransform(-area.X, -area.Y); OutlineWindow.DrawZone(g, r, zz, false, kept, names); }, 100);
+                    AddBox(sb, ref first, alive, "ol" + z.Id, kept + "_" + burst + "_" + names + "_" + r.X + "," + r.Y + "_" + r.Width + "x" + r.Height + zz.Name, ow.Left + area.X - c.X + dx, ow.Top + area.Y - c.Y + dy, area.Width, area.Height,
+                           g => { g.TranslateTransform(-area.X, -area.Y); OutlineWindow.DrawZone(g, r, zz, false, kept, names, burst); }, 100);
                 }
             }
             if (bookWin != null && !bookWin.IsDisposed && bookWin.Visible)
