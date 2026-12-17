@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.17.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.18.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.18",
+                "Quick timer window: \"How long\" is back in sight (a long hint pushed it out of the window), everything is in one column, and the window grows with what you paste - it can scroll and the bottom is never cut off." },
             new string[] { "1.29.17",
                 "Text buttons (cities etc.): every new Tibia screenshot is read again by itself - moved or changed buttons on your action bar get their pictures in the right place without pressing anything (can be switched off on the Pictures page)." },
             new string[] { "1.29.16",

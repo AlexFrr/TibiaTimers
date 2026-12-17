@@ -795,7 +795,7 @@ namespace TibiaTimers
             StartPosition = FormStartPosition.CenterScreen;
             if (LastPos != null)
             {
-                Rectangle at = new Rectangle(LastPos.Value, new Size(560, 330));
+                Rectangle at = new Rectangle(LastPos.Value, new Size(560, 300));
                 foreach (Screen sc in Screen.AllScreens)
                     if (sc.WorkingArea.IntersectsWith(at)) { StartPosition = FormStartPosition.Manual; Location = LastPos.Value; break; }
             }
@@ -831,6 +831,8 @@ namespace TibiaTimers
         Label L(string t, bool muted)
         {
             Label l = new Label(); l.Text = t; l.AutoSize = true; l.ForeColor = muted ? Theme.Muted : Theme.Text; l.Font = Theme.F(muted ? 9.5f : 10f);
+            l.MaximumSize = new Size(520, 0);   // long hints wrap instead of pushing everything out of the window
+            l.UseMnemonic = false;
             return l;
         }
 
@@ -854,7 +856,9 @@ namespace TibiaTimers
             body.Controls.Clear();
             FlowLayoutPanel f = new FlowLayoutPanel();
             f.Dock = DockStyle.Fill; f.FlowDirection = FlowDirection.TopDown; f.WrapContents = false; f.BackColor = Theme.Bg;
+            f.AutoScroll = true;   // never anything out of reach
             body.Controls.Add(f);
+            page_f = f;
 
             if (page == "raid")
             {
@@ -881,34 +885,32 @@ namespace TibiaTimers
                     Close();
                 };
                 f.Controls.Add(box); f.Controls.Add(found); f.Controls.Add(go);
+                found.SizeChanged += (s, e) => FitToContent();
                 ActiveControl = box;
+                FitToContent();
                 return;
             }
 
             bool timer = page == "timer";
-            TableLayoutPanel t = new TableLayoutPanel();
-            t.ColumnCount = timer ? 2 : 1; t.AutoSize = true; t.BackColor = Theme.Bg;
-            FlowLayoutPanel left = new FlowLayoutPanel(); left.FlowDirection = FlowDirection.TopDown; left.AutoSize = true; left.WrapContents = false;
-            left.Controls.Add(L("What for (can stay empty)", true));
-            TextBox reason = T(260);
-            left.Controls.Add(reason);
-            left.Controls.Add(L("Picture (optional): item / creature name, a link (e.g. imgur) or drop a picture here", true));
-            TextBox pic = T(260);
-            AcceptPictures(pic);
-            left.Controls.Add(pic);
-            t.Controls.Add(left, 0, 0);
             TextBox time = null;
             Label parsed = null;
             if (timer)
             {
-                FlowLayoutPanel right = new FlowLayoutPanel(); right.FlowDirection = FlowDirection.TopDown; right.AutoSize = true; right.WrapContents = false; right.Margin = new Padding(16, 0, 0, 0);
-                right.Controls.Add(L("How long", true));
+                f.Controls.Add(L("How long", true));
                 time = T(200);
                 parsed = L("e.g. 15m, 15 min, 1h, 1 hour 30 min, 90s, 1:30", true);
-                right.Controls.Add(time); right.Controls.Add(parsed);
-                t.Controls.Add(right, 1, 0);
+                parsed.Margin = new Padding(3, 2, 3, 10);
+                f.Controls.Add(time); f.Controls.Add(parsed);
             }
-            f.Controls.Add(t);
+            f.Controls.Add(L("What for (can stay empty)", true));
+            TextBox reason = T(300);
+            f.Controls.Add(reason);
+            Label ph = L("Picture (optional): item / creature name, a link (e.g. imgur) or drop a picture here", true);
+            ph.Margin = new Padding(3, 10, 3, 0);
+            f.Controls.Add(ph);
+            TextBox pic = T(300);
+            AcceptPictures(pic);
+            f.Controls.Add(pic);
             FlatBtn start = new FlatBtn(timer ? "Start timer" : "Start stopwatch", true);
             start.Margin = new Padding(0, 14, 0, 0);
             f.Controls.Add(start);
@@ -946,6 +948,22 @@ namespace TibiaTimers
             reason.KeyDown += enter; pic.KeyDown += enter;
             if (time != null) time.KeyDown += enter;
             ActiveControl = timer ? time : reason;
+            FitToContent();
+        }
+
+        FlowLayoutPanel page_f;
+
+        // the window is as tall as what's on the page (never cut off), at most the screen
+        void FitToContent()
+        {
+            if (page_f == null) return;
+            int need = 46 + 24;
+            foreach (Control c in page_f.Controls) need += c.Height + c.Margin.Vertical;
+            Rectangle wa = Screen.FromPoint(Location.IsEmpty ? Cursor.Position : Location).WorkingArea;
+            int h = Math.Min(Math.Max(220, need + 8), wa.Height - 60);
+            int w = 560;
+            if (ClientSize.Height != h || ClientSize.Width != w) ClientSize = new Size(w, h);
+            if (Bottom > wa.Bottom && StartPosition == FormStartPosition.Manual) Top = Math.Max(wa.Top, wa.Bottom - Height);
         }
 
         // drop a picture file, a picture from the browser or a link onto the box
