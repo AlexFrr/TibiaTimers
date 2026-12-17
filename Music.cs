@@ -116,33 +116,56 @@ class MusicWindow : Form
     int TextW { get { return (int)Math.Round(270 * Scale); } }
     int CoverW { get { return CoverMode == "none" ? 0 : coverSize + pad; } }
     bool LastLine(NowPlaying.Info i) { return (ShowBar && i.Duration > TimeSpan.Zero) || TimeText(i).Length > 0; }
-    int TextH(NowPlaying.Info i) { return TitleHeight(i) + 2 + artistH + (LastLine(i) ? 4 + timeH : 0); }
+    int TextH(NowPlaying.Info i) { int t = TitleHeight(i); return t + 2 + artH + (LastLine(i) ? 4 + timeH : 0); }
 
-    // the title gets at most 2 lines; if it doesn't fit, a smaller font - the card never grows
+    // the card never changes size - the text fills it: a short title gets bigger, a long one smaller (max 2 lines),
+    // and the artist uses the room that's left
     string fitKey = "";
-    Font fitFont;
-    int fitH;
+    Font fitFont, artFont;
+    int fitH, artH;
+
+    static bool WordsFit(string text, Font f, int w)
+    {
+        foreach (string word in (text ?? "").Split(' '))
+            if (word.Length > 0 && TextRenderer.MeasureText(word, f, new Size(9999, 99), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width > w) return false;
+        return true;
+    }
 
     void FitTitle(NowPlaying.Info i)
     {
-        string k = i.Title + "|" + Scale;
+        string k = i.Title + "|" + i.Artist + "|" + Scale + "|" + LastLine(i);
         if (k == fitKey && fitFont != null) return;
         fitKey = k;
-        if (fitFont != null && fitFont != TitleFont) fitFont.Dispose();
+        if (fitFont != null) fitFont.Dispose();
+        if (artFont != null) artFont.Dispose();
+        fitFont = null; artFont = null;
         TextFormatFlags wf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak;
-        int room = 2 * titleH;
-        for (float f = 1f; f >= 0.6f; f -= 0.05f)
+        TextFormatFlags sf = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+        int bottom = LastLine(i) ? 4 + timeH : 0;
+        int room = coverSize - 2 - artistH - bottom;          // what the title may use with the normal artist size
+        for (float f = 1.6f; f >= 0.55f; f -= 0.05f)
         {
-            Font ft = f >= 0.999f ? TitleFont : new Font("Segoe UI", 10.5f * Scale * f, FontStyle.Bold);
-            Size sz = TextRenderer.MeasureText(i.Title, ft, new Size(TextW, 9999), wf);
-            int lineH = TextRenderer.MeasureText("Ag", ft, new Size(999, 999), TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Height;
-            if (sz.Height <= room || f < 0.62f)
+            Font ft = new Font("Segoe UI", 10.5f * Scale * f, FontStyle.Bold);
+            int lineH = TextRenderer.MeasureText("Ag", ft, new Size(999, 999), sf).Height;
+            Size sz = TextRenderer.MeasureText(i.Title ?? "", ft, new Size(TextW, 9999), wf);
+            bool ok = sz.Height <= Math.Min(room, 2 * lineH + 1) && WordsFit(i.Title, ft, TextW);
+            if (ok || f < 0.57f)
             {
                 fitFont = ft;
                 fitH = Math.Min(room, sz.Height <= lineH + lineH / 2 ? lineH : 2 * lineH);
-                return;
+                break;
             }
-            if (ft != TitleFont) ft.Dispose();
+            ft.Dispose();
+        }
+        // artist: as big as the leftover room allows (up to 1.35x), still on one line
+        int left = coverSize - fitH - 2 - bottom;
+        for (float f = 1.35f; f >= 0.75f; f -= 0.05f)
+        {
+            Font fa = new Font("Segoe UI", 9f * Scale * f);
+            int h = TextRenderer.MeasureText("Ag", fa, new Size(999, 999), sf).Height;
+            int w = TextRenderer.MeasureText(i.Artist ?? "", fa, new Size(9999, 99), sf).Width;
+            if ((h <= left && w <= TextW) || f < 0.77f || (f <= 1.001f && h <= left)) { artFont = fa; artH = h; break; }
+            fa.Dispose();
         }
     }
 
@@ -265,8 +288,8 @@ class MusicWindow : Form
         TextRenderer.DrawText(g, i.Title, fitFont, new Rectangle(tx, y, Math.Max(10, right - tx), fitH), Color.White,
             TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
         y += fitH + 2;
-        TextRenderer.DrawText(g, i.Artist, ArtistFont, new Rectangle(tx, y, Math.Max(10, right - tx), artistH), Color.FromArgb(170, 170, 180), f);
-        y += artistH + 4;
+        TextRenderer.DrawText(g, i.Artist, artFont, new Rectangle(tx, y, Math.Max(10, right - tx), artH), Color.FromArgb(185, 185, 195), f);
+        y += artH + 4;
 
         // progress bar + time on the last line
         string tt = TimeText(i);

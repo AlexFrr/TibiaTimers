@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.15.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.16.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.16",
+                "Music card: the text fills the card - short titles are shown bigger, long ones smaller (two lines at most), the artist uses the room that's left. The card keeps its size." },
             new string[] { "1.29.15",
                 "Red frame on a slot waiting at 0:00 (e.g. Berserk Potion): when the timer runs out it now flashes big - a thick yellow / red frame for 3 seconds - and again every 30 seconds while it waits (adjustable, can be switched off).",
                 "Clicking back into Tibia puts it in front of the TibiaTimers settings again - the timers no longer cover the settings window." },
