@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.23.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.24.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.24",
+                "Button pictures: screenshots of a character on another profile are no longer read for yours (they had switched your pictures off). A screenshot with far fewer buttons than you have is ignored too. Your pictures are restored once from your newest own screenshot." },
             new string[] { "1.29.23",
                 "Raid messages: \"Spectral scum is invading the towns!\" is recognised (world task - Thais, Carlin, Ab'Dendriel, Liberty Bay)." },
             new string[] { "1.29.22",
@@ -876,7 +878,8 @@ namespace TibiaTimers
         public bool OutlineKept = false;          // red frame on the slot while its timer waits at 0:00
         public bool OutlineBlink = false;         // ... and it blinks
         public bool AutoLabels = true;
-        public bool LabelRightClick = true;       // right click on a button picture -> small menu
+        public bool LabelRightClick = true;
+        public bool PicRepair1 = false;           // one-time repair after another char's screenshot was read       // right click on a button picture -> small menu
         public string LastLabelShot = "";         // the screenshot the text buttons were last read from            // a new Tibia screenshot -> read the text buttons again
         public bool OutlineBurst = true;          // ... flashes big and fast when the timer runs out
         public int OutlineBurstEvery = 30;        // ... and again every N seconds while it waits (0 = only once)
@@ -1129,6 +1132,7 @@ namespace TibiaTimers
                         else if (key == "OutlineBurst") s.OutlineBurst = val.Trim() == "1";
                         else if (key == "AutoLabels") s.AutoLabels = val.Trim() == "1";
                         else if (key == "LabelRightClick") s.LabelRightClick = val.Trim() == "1";
+                        else if (key == "PicRepair1") s.PicRepair1 = val.Trim() == "1";
                         else if (key == "LastLabelShot") s.LastLabelShot = val.Trim();
                         else if (key == "OutlineBurstEvery") { int n; if (int.TryParse(val.Trim(), out n) && n >= 0 && n <= 600) s.OutlineBurstEvery = n; }
                         else if (key == "OutlinesInObs") s.OutlinesInObs = val.Trim() == "1";
@@ -1347,6 +1351,7 @@ namespace TibiaTimers
                 lines.Add("OutlineBurst=" + (OutlineBurst ? "1" : "0"));
                 lines.Add("AutoLabels=" + (AutoLabels ? "1" : "0"));
                 lines.Add("LabelRightClick=" + (LabelRightClick ? "1" : "0"));
+                lines.Add("PicRepair1=" + (PicRepair1 ? "1" : "0"));
                 lines.Add("LastLabelShot=" + LastLabelShot);
                 lines.Add("OutlineBurstEvery=" + OutlineBurstEvery);
                 lines.Add("OutlinesInObs=" + (OutlinesInObs ? "1" : "0"));

@@ -1726,13 +1726,38 @@ namespace TibiaTimers
             cm.Show(Cursor.Position);
         }
 
+        // one time: a screenshot of another character had switched your button pictures off - read yours again, switch them back on
+        void RepairPics(string path)
+        {
+            string err;
+            ShotScan sc = ScanShot(path, out err);
+            invoker.BeginInvoke((Action)(() =>
+            {
+                try
+                {
+                    if (sc != null && sc.Rects.Count > 0)
+                    {
+                        ApplyScan(sc);
+                        settings.LastLabelShot = sc.Name;
+                    }
+                    int n = 0;
+                    foreach (LabelSlot x in Pictures.Slots) if (x.Name.Length > 0 && !x.On) { x.On = true; n++; }
+                    Pictures.Save(); picsDirty = true;
+                    settings.PicRepair1 = true; settings.Save();
+                    Perf.Note("button pictures repaired from " + (sc != null ? sc.Name : "-") + ": " + n + " switched back on");
+                    RefreshMain();
+                }
+                catch (Exception ex) { Perf.Note("repair failed: " + ex.Message); }
+            }));
+        }
+
         void ReadNewestNow()
         {
             string dir = settings.Folder ?? "";
             System.Threading.ThreadPool.QueueUserWorkItem(_ =>
             {
-                string newest = NewestImage(dir);
-                if (newest == null) { invoker.BeginInvoke((Action)(() => Toast.Popup("No Tibia screenshot found in " + dir + ".", false))); return; }
+                string newest = NewestFitting(dir);
+                if (newest == null) { invoker.BeginInvoke((Action)(() => Toast.Popup("No Tibia screenshot of a character on profile \"" + settings.Active + "\" found in " + dir + ".", false))); return; }
                 NewShot(newest, 0, true);
             });
         }
@@ -1835,6 +1860,40 @@ namespace TibiaTimers
             m.Show(Cursor.Position);
         }
 
+        // Tibia names its screenshots "2026-12-19_005044430_Lord Socher_Hotkey.png": which character took it
+        static string ShotChar(string path)
+        {
+            Match m = Regex.Match(Path.GetFileNameWithoutExtension(path ?? ""), "^\\d{4}-\\d{2}-\\d{2}_\\d+_(.+)_[^_]+$");
+            return m.Success ? m.Groups[1].Value.Trim() : null;
+        }
+
+        // only screenshots of a character that uses the profile you're on (another char's action bar is different)
+        bool ShotFits(string path)
+        {
+            string ch = ShotChar(path);
+            if (ch == null) return true;   // not named by Tibia - your own pick
+            string pf = settings.ProfileForChar(ch);
+            return pf != null && pf == settings.Active;
+        }
+
+        // the newest screenshot of a character of the profile you're on
+        string NewestFitting(string folder)
+        {
+            try
+            {
+                DirectoryInfo dir = new DirectoryInfo(folder);
+                if (!dir.Exists) return null;
+                string newest = null; DateTime best = DateTime.MinValue;
+                foreach (FileInfo fi in dir.EnumerateFiles("*.png", SearchOption.AllDirectories))
+                {
+                    if (fi.LastWriteTimeUtc < best || ShotChar(fi.Name) == null || !ShotFits(fi.Name)) continue;
+                    best = fi.LastWriteTimeUtc; newest = fi.FullName;
+                }
+                return newest;
+            }
+            catch { return null; }
+        }
+
         // what one screenshot shows: the text buttons, found off the UI thread
         class ShotScan { public string Name; public int W, H; public List<Rectangle> Rects = new List<Rectangle>(); public List<string> Inks = new List<string>(); public long Ms; }
 
@@ -1900,7 +1959,7 @@ namespace TibiaTimers
             }
             // what you named before but isn't on this screenshot is kept (switched off), so it's still recognized next time
             foreach (LabelSlot o in old)
-                if (o.Name.Length > 0 && !found.Exists(f => LabelFinder.Diff(f.Ink, o.Ink) < 0.10)) { o.On = false; o.RefW = -1; found.Add(o); }
+                if (o.Name.Length > 0 && !found.Exists(f => LabelFinder.Diff(f.Ink, o.Ink) < 0.10)) { o.RefW = -1; found.Add(o); }
             Perf.Note("finding text buttons on " + sc.Name + " took " + sc.Ms + " ms: " + sc.Rects.Count + " found");
             found.Sort((a, b) => a.Y != b.Y ? a.Y.CompareTo(b.Y) : a.X.CompareTo(b.X));
             Pictures.Slots = found.FindAll(s => s.RefW > 0);
@@ -1938,7 +1997,8 @@ namespace TibiaTimers
                 string d2 = dir;
                 System.Threading.ThreadPool.QueueUserWorkItem(_ =>
                 {
-                    string newest = NewestImage(d2);
+                    string newest = NewestFitting(d2);
+                    if (!settings.PicRepair1 && newest != null) { RepairPics(newest); return; }
                     if (newest != null && Path.GetFileName(newest) != settings.LastLabelShot) NewShot(newest, 0);
                     else Perf.Note("newest screenshot already read: " + (newest == null ? "-" : Path.GetFileName(newest)));
                 });
@@ -1951,6 +2011,7 @@ namespace TibiaTimers
 
         void NewShot(string path, int wait, bool tell)
         {
+            if (!tell && !ShotFits(path)) { Perf.Note("new screenshot " + Path.GetFileName(path) + ": another profile's character - text buttons left alone"); return; }
             if (System.Threading.Interlocked.Exchange(ref shotBusy, 1) == 1) return;
             System.Threading.ThreadPool.QueueUserWorkItem(_ =>
             {
@@ -1961,6 +2022,13 @@ namespace TibiaTimers
                     string err;
                     ShotScan sc = ScanShot(path, out err);
                     if (sc == null) { Perf.Note("new screenshot " + Path.GetFileName(path) + ": " + err); if (tell) invoker.BeginInvoke((Action)(() => Toast.Popup(err, false))); return; }
+                    // far fewer buttons than you have now (a menu over the bar, another layout): don't throw yours away
+                    int shown = Pictures.Slots.FindAll(x => x.On && x.RefW > 0 && x.Name.Length > 0).Count;
+                    if (!tell && shown >= 4 && sc.Rects.Count < shown / 2)
+                    {
+                        Perf.Note("new screenshot " + sc.Name + ": only " + sc.Rects.Count + " text buttons (you have " + shown + ") - kept yours");
+                        return;
+                    }
                     if (sc.Rects.Count == 0)
                     {
                         Perf.Note("new screenshot " + sc.Name + ": no text buttons on it - kept the old ones");
