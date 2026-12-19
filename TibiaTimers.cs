@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.22.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.23.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.23",
+                "Raid messages: \"Spectral scum is invading the towns!\" is recognised (world task - Thais, Carlin, Ab'Dendriel, Liberty Bay)." },
             new string[] { "1.29.22",
                 "Tray menu: \"Update button pictures now\" and \"Update button pictures with every new screenshot\" (on / off)." },
             new string[] { "1.29.21",

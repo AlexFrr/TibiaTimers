@@ -64,6 +64,12 @@ namespace TibiaTimers
                     }
                 }
                 catch { }
+                // messages that aren't on TibiaWiki's raid pages (world tasks etc.)
+                Raid sc = new Raid();
+                sc.Name = "Spectral Scum (world task)"; sc.City = "Thais, Carlin, Ab'Dendriel, Liberty Bay"; sc.Area = "around the towns";
+                sc.Mobs.Add("Spectral Scum");
+                sc.Events.Add(new KeyValuePair<int, string>(0, "Spectral scum is invading the towns! Ask a fortune teller for help!"));
+                if (!l.Exists(r => r.Events.Exists(e => e.Value.StartsWith("Spectral scum")))) l.Add(sc);
                 all = l;
                 return all;
             }
