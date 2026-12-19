@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.25.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.26.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.26",
+                "Spawn / timer cards get wider when needed - booking lines are no longer cut off with \"...\"." },
             new string[] { "1.29.25",
                 "Fix: the badge and other overlays could vanish behind Tibia when you clicked into it." },
             new string[] { "1.29.24",

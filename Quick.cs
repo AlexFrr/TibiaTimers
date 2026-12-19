@@ -238,7 +238,7 @@ namespace TibiaTimers
                     w = Math.Max(w, TextRenderer.MeasureText(g, t, ln.Big ? BigFont : LineFont, new Size(9999, 99), mf).Width);
                 }
             }
-            w = Math.Min(w, (int)(320 * Scale));
+            w = Math.Min(w, (int)(640 * Scale));   // wide enough for a full booking line (name, level, vocation, length)
             int th = TextH(lines);
             int ph = pics.Count > 0 ? pics.Count * pic + (pics.Count - 1) * 3 : 0;
             int pw = pics.Count > 0 ? pic + pad : 0;
