@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.29.24.0")]
+[assembly: System.Reflection.AssemblyVersion("1.29.25.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.29.25",
+                "Fix: the badge and other overlays could vanish behind Tibia when you clicked into it." },
             new string[] { "1.29.24",
                 "Button pictures: screenshots of a character on another profile are no longer read for yours (they had switched your pictures off). A screenshot with far fewer buttons than you have is ignored too. Your pictures are restored once from your newest own screenshot." },
             new string[] { "1.29.23",
@@ -6272,12 +6274,23 @@ namespace TibiaTimers
                 own = pid == ownPid && (GetWindowLongApp(fg, -20) & 0x08000000) == 0;   // not one of the overlays (they never take the focus)
             }
             ArrangeBelow(own);
+            // Tibia just came to the front: all overlays (timers, REC badge, music ...) straight back on top of it
+            if (fg != lastFgSeen)
+            {
+                lastFgSeen = fg;
+                if (fg != IntPtr.Zero && fg == tibiaHwnd)
+                    foreach (Form o in OverlayForms())
+                        if (o != null && !o.IsDisposed && o.Visible) SetWindowPosApp(o.Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+            }
             bool hold = own || belowMode;   // our window in front, or another program in front of Tibia: nothing pushes itself up
             OwnFront.On = hold; MusicWindow.HoldTop = hold; StatusBadge.HoldTop = hold; BookingsWindow.HoldTop = hold;
             if (!own || ownRaised.Count == 0 || ownRaised[ownRaised.Count - 1] != fg)
             {
+                HashSet<IntPtr> overlays = new HashSet<IntPtr>();
+                foreach (Form o in OverlayForms()) if (o != null && !o.IsDisposed && o.IsHandleCreated) overlays.Add(o.Handle);
                 foreach (IntPtr h in ownRaised)
                 {
+                    if (overlays.Contains(h)) continue;   // an overlay (e.g. the REC badge you dragged) stays on top
                     SetWindowPosApp(h, new IntPtr(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);   // not topmost any more
                     // NOTOPMOST alone leaves it above every normal window - also above Tibia you just clicked into,
                     // where the overlays then cover it. Put it right behind the window now in front.
@@ -6298,6 +6311,7 @@ namespace TibiaTimers
             foreach (IntPtr h in ownRaised) SetWindowPosApp(h, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
         }
         DateTime ownRaisedAt = DateTime.MinValue;
+        IntPtr lastFgSeen = IntPtr.Zero;
 
         [DllImport("user32.dll", EntryPoint = "GetWindowRect")] static extern bool GetWindowRectApp(IntPtr h, out RECTA r);
         [StructLayout(LayoutKind.Sequential)] struct RECTA { public int L, T, R, B; }
