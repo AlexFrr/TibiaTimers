@@ -1863,7 +1863,7 @@ namespace TibiaTimers
         // Tibia names its screenshots "2026-12-19_005044430_Lord Socher_Hotkey.png": which character took it
         static string ShotChar(string path)
         {
-            Match m = Regex.Match(Path.GetFileNameWithoutExtension(path ?? ""), "^\\d{4}-\\d{2}-\\d{2}_\\d+_(.+)_[^_]+$");
+            System.Text.RegularExpressions.Match m = System.Text.RegularExpressions.Regex.Match(Path.GetFileNameWithoutExtension(path ?? ""), "^\\d{4}-\\d{2}-\\d{2}_\\d+_(.+)_[^_]+$");
             return m.Success ? m.Groups[1].Value.Trim() : null;
         }
 
