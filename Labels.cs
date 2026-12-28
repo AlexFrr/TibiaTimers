@@ -1438,7 +1438,10 @@ namespace TibiaTimers
 
         bool picsDirty = true;
 
-        public void AddPicture(string source)
+        public void AddPicture(string source) { AddPicture(source, Point.Empty); }
+
+        // at: screen point for the middle of the picture (Point.Empty = middle of Tibia)
+        public void AddPicture(string source, Point at)
         {
             OverlayPic o = new OverlayPic();
             o.Source = source;
@@ -1451,10 +1454,51 @@ namespace TibiaTimers
                 o.W = Math.Max(12, (int)(b.Width * k)); o.H = Math.Max(12, (int)(b.Height * k));
             }
             o.X = c.IsEmpty ? 200 : c.Width / 2 - o.W / 2; o.Y = c.IsEmpty ? 200 : c.Height / 2 - o.H / 2;
+            if (at != Point.Empty && !c.IsEmpty && c.Contains(at))
+            {
+                o.X = Math.Max(0, Math.Min(c.Width - o.W, at.X - c.X - o.W / 2));
+                o.Y = Math.Max(0, Math.Min(c.Height - o.H, at.Y - c.Y - o.H / 2));
+            }
             Pictures.Pics.Add(o);
             Pictures.Save();
             if (b == null) FetchPicture(source, s => { if (s != null) o.Source = s; Pictures.Save(); });
-            Toast.Popup("Picture added in the middle of Tibia.\nHold Ctrl and drag it where you want it (Alt + drag: size, Ctrl + Shift + drag: its whole group,\nCtrl + right click: menu).", false);
+            Toast.Popup((at != Point.Empty ? "Picture added where your mouse is." : "Picture added in the middle of Tibia.") + "\nHold Ctrl and drag it where you want it (Alt + drag: size, Ctrl + Shift + drag: its whole group,\nCtrl + right click: menu).", false);
+        }
+
+        // Ctrl + Alt + V in Tibia: whatever picture is on the clipboard becomes a picture on Tibia, where the mouse is
+        public void PasteOnTibia()
+        {
+            string src = null;
+            try
+            {
+                if (Clipboard.ContainsImage())
+                {
+                    using (Image im = Clipboard.GetImage())
+                    {
+                        if (im != null)
+                        {
+                            string dir = Path.Combine(IconStore.Folder, "pictures");
+                            Directory.CreateDirectory(dir);
+                            src = Path.Combine(dir, "pasted_" + DateTime.Now.ToString("yyyyMMdd_HHmmss_fff") + ".png");
+                            im.Save(src, System.Drawing.Imaging.ImageFormat.Png);
+                        }
+                    }
+                }
+                else if (Clipboard.ContainsFileDropList())
+                {
+                    foreach (string f in Clipboard.GetFileDropList())
+                        if (Array.IndexOf(new string[] { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp" }, Path.GetExtension(f).ToLowerInvariant()) >= 0) { src = f; break; }
+                }
+                else if (Clipboard.ContainsText())
+                {
+                    string t = Clipboard.GetText().Trim();
+                    if (t.Length > 0 && t.Length < 400 && t.IndexOf('\n') < 0) src = t;   // a link or a TibiaWiki name
+                }
+            }
+            catch (Exception ex) { Perf.Note("paste picture: " + ex.Message); }
+            if (src == null) { Toast.Popup("No picture on the clipboard.\nCopy one first (browser: right click > \"Copy image\", Snipping Tool, a file or a link).", false); return; }
+            AddPicture(src, Cursor.Position);
+            Perf.Note("pasted a picture onto Tibia: " + Path.GetFileName(src));
         }
 
         public void RemovePicture(OverlayPic o)
