@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.30.1.0")]
+[assembly: System.Reflection.AssemblyVersion("1.30.2.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.30.2",
+                "The tray icon comes back by itself when Windows restarts the taskbar (it used to vanish until TibiaTimers was restarted)." },
             new string[] { "1.30.1",
                 "Bookings of a spawn (Ctrl + Alt + B): the window opens big enough and remembers the size you give it. Fix: it could freeze for 10 seconds and more (a booked name TibiaData didn't know redrew the page over and over); scrolling the spawn list is smooth now." },
             new string[] { "1.30.0",
@@ -3872,7 +3874,12 @@ namespace TibiaTimers
             RestoreQuick();     // quick timers, raids, stopwatches and spawn cards too
 
             Perf.StartWatchdog();
-            try { snapLink = new SnapLink(); snapLink.Render = SnapFrame; } catch { }
+            try
+            {
+                snapLink = new SnapLink(); snapLink.Render = SnapFrame;
+                snapLink.TaskbarBack = () => { try { tray.Visible = false; tray.Visible = true; Perf.Note("taskbar restarted - tray icon put back"); } catch { } };
+            }
+            catch { }
             Wiki.UseProxy = settings.WikiProxy;
             Perf.Note("TibiaTimers v" + Updater.CurrentText + " started");
             tick = new System.Windows.Forms.Timer();
@@ -7098,6 +7105,9 @@ namespace TibiaTimers
         class SnapLink : NativeWindow
         {
             public Func<bool> Render;
+            public Action TaskbarBack;   // Explorer (taskbar) restarted: the tray icon has to be put back
+            [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern int RegisterWindowMessage(string s);
+            static readonly int WM_TASKBARCREATED = RegisterWindowMessage("TaskbarCreated");
             public SnapLink()
             {
                 CreateParams cp = new CreateParams();
@@ -7107,6 +7117,7 @@ namespace TibiaTimers
             protected override void WndProc(ref Message m)
             {
                 if (m.Msg == 0x8000 + 77) { bool ok = false; try { ok = Render != null && Render(); } catch { } m.Result = new IntPtr(ok ? 1 : 0); return; }
+                if (m.Msg == WM_TASKBARCREATED && WM_TASKBARCREATED != 0) { try { if (TaskbarBack != null) TaskbarBack(); } catch { } }
                 base.WndProc(ref m);
             }
         }
