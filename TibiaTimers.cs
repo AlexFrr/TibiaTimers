@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.30.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.30.1.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.30.1",
+                "Bookings of a spawn (Ctrl + Alt + B): the window opens big enough and remembers the size you give it. Fix: it could freeze for 10 seconds and more (a booked name TibiaData didn't know redrew the page over and over); scrolling the spawn list is smooth now." },
             new string[] { "1.30.0",
                 "Paste a picture onto Tibia: copy any picture (browser \"Copy image\", Snipping Tool, a file, a link), press Ctrl + Alt + V in Tibia - it appears where your mouse is. Hold Ctrl and drag to move, Alt + drag to resize, Ctrl + right click to remove it. It's kept like your other pictures and shows in OBS too. The key can be changed on the Hotkeys page." },
             new string[] { "1.29.26",

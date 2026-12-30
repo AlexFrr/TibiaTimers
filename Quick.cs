@@ -556,6 +556,8 @@ namespace TibiaTimers
         public Func<string> Server;                                // board id
         public Action<string, List<TibiaLoot.Reservation>> Pin;    // put a spawn's bookings on screen
         public static Point? LastPos;
+        public static Size? LastSize;   // the size you gave it last time
+        static readonly HashSet<string> lookedUp = new HashSet<string>(StringComparer.OrdinalIgnoreCase);   // asked TibiaData once already
         public static Func<string, string> SlugOf;   // spawn name -> its page name on TibiaLoot
         static List<string> cachedNames;
         static List<TibiaLoot.Reservation> cachedRes;
@@ -580,8 +582,14 @@ namespace TibiaTimers
                     if (sc.WorkingArea.IntersectsWith(new Rectangle(LastPos.Value, new Size(760, 560)))) { StartPosition = FormStartPosition.Manual; Location = LastPos.Value; break; }
             TopMost = true;
             BackColor = Theme.Bg; ForeColor = Theme.Text; Font = Theme.F(10f);
-            ClientSize = new Size(760, 560);
+            // big enough from the start: scaled to the text size and the screen
+            Rectangle wa = Screen.FromPoint(LastPos ?? Cursor.Position).WorkingArea;
+            int line = TextRenderer.MeasureText("Ag", Theme.F(10.5f)).Height;
+            int want = Math.Max(1000, line * 52), wantH = Math.Max(720, line * 34);
+            Size sz = LastSize ?? new Size(Math.Min(want, wa.Width - 80), Math.Min(wantH, wa.Height - 80));
+            ClientSize = new Size(Math.Min(sz.Width, wa.Width - 40), Math.Min(sz.Height, wa.Height - 40));
             MinimumSize = new Size(560, 380);
+            ResizeEnd += (s, e) => { LastSize = ClientSize; };
             KeyPreview = true;
 
             // search line
@@ -597,7 +605,7 @@ namespace TibiaTimers
 
             // left: all spawns (filtered while typing), right: the chosen one's bookings
             list = new ListBox();
-            list.Dock = DockStyle.Left; list.Width = 330; list.BorderStyle = BorderStyle.None; list.BackColor = Theme.Side; list.ForeColor = Theme.Text;
+            list.Dock = DockStyle.Left; list.Width = Math.Max(360, TextRenderer.MeasureText("Ab'Dendriel Wasp Cave (lower floor)", nameFont).Width + 40); list.BorderStyle = BorderStyle.None; list.BackColor = Theme.Side; list.ForeColor = Theme.Text;
             list.DrawMode = DrawMode.OwnerDrawFixed;
             list.ItemHeight = TextRenderer.MeasureText("Ag", nameFont).Height + TextRenderer.MeasureText("Ag", subFont).Height + 10;
             list.IntegralHeight = false;
@@ -651,12 +659,30 @@ namespace TibiaTimers
             });
         }
 
+        Dictionary<string, List<TibiaLoot.Reservation>> bySpawn;
+        List<TibiaLoot.Reservation> bySpawnOf;
+        DateTime bySpawnAt;
+
+        // bookings of one spawn, sorted - worked out once for all spawns (the list draws this for every line while scrolling)
         List<TibiaLoot.Reservation> Of(string spawn)
         {
             DateTime now = DateTime.Now;
-            List<TibiaLoot.Reservation> l = res.FindAll(r => r.Spawn == spawn && r.End > now);
-            l.Sort((a, b) => a.Start.CompareTo(b.Start));
-            return l;
+            if (bySpawn == null || bySpawnOf != res || (now - bySpawnAt).TotalSeconds > 30)
+            {
+                bySpawn = new Dictionary<string, List<TibiaLoot.Reservation>>();
+                foreach (TibiaLoot.Reservation r in res)
+                {
+                    if (r.End <= now) continue;
+                    List<TibiaLoot.Reservation> x;
+                    if (!bySpawn.TryGetValue(r.Spawn, out x)) bySpawn[r.Spawn] = x = new List<TibiaLoot.Reservation>();
+                    x.Add(r);
+                }
+                foreach (List<TibiaLoot.Reservation> x in bySpawn.Values) x.Sort((a, b) => a.Start.CompareTo(b.Start));
+                bySpawnOf = res; bySpawnAt = now;
+            }
+            List<TibiaLoot.Reservation> l;
+            if (!bySpawn.TryGetValue(spawn, out l)) return new List<TibiaLoot.Reservation>();
+            return l.FindAll(r => r.End > now);
         }
 
         void Filter()
@@ -706,8 +732,18 @@ namespace TibiaTimers
 
         void ShowSpawn()
         {
-            detail.Controls.Clear();
             string n = list.SelectedItem as string;
+            detail.SuspendLayout();
+            List<Control> old = new List<Control>();
+            foreach (Control c in detail.Controls) old.Add(c);
+            detail.Controls.Clear();
+            foreach (Control c in old) c.Dispose();
+            try { Fill(n); }
+            finally { detail.ResumeLayout(true); }
+        }
+
+        void Fill(string n)
+        {
             if (n == null) return;
             DateTime now = DateTime.Now;
             Label h = new Label(); h.Text = n; h.AutoSize = true; h.MaximumSize = new Size(Math.Max(200, detail.ClientSize.Width - 30), 0);
@@ -740,12 +776,21 @@ namespace TibiaTimers
             btns.Controls.Add(book);
             detail.Controls.Add(btns);
             // levels / vocations of the people on it (then draw again)
+            // each name is asked only once - a name TibiaData doesn't know used to redraw the page over and over (the window froze)
             List<string> who = new List<string>();
-            foreach (TibiaLoot.Reservation r in l) foreach (string w in r.Who.Split('/')) if (w.Trim().Length > 0 && !Presence.Known(w.Trim())) who.Add(w.Trim());
+            lock (lookedUp)
+                foreach (TibiaLoot.Reservation r in l)
+                    foreach (string w in r.Who.Split('/'))
+                    {
+                        string ww = w.Trim();
+                        if (ww.Length > 0 && !Presence.Known(ww) && lookedUp.Add(ww)) who.Add(ww);
+                    }
             if (who.Count > 0)
                 System.Threading.ThreadPool.QueueUserWorkItem(_ =>
                 {
-                    foreach (string w in who) { try { Presence.Lookup(w); } catch { } }
+                    bool any = false;
+                    foreach (string w in who) { try { Presence.Lookup(w); if (Presence.Known(w)) any = true; } catch { } }
+                    if (!any) return;
                     try { BeginInvoke((Action)(() => { if (!IsDisposed && list.SelectedItem as string == spn) ShowSpawn(); })); } catch { }
                 });
         }
