@@ -27,7 +27,7 @@ using Microsoft.Win32;
 
 [assembly: System.Reflection.AssemblyTitle("TibiaTimers")]
 [assembly: System.Reflection.AssemblyProduct("TibiaTimers")]
-[assembly: System.Reflection.AssemblyVersion("1.30.3.0")]
+[assembly: System.Reflection.AssemblyVersion("1.30.4.0")]
 
 namespace TibiaTimers
 {
@@ -38,6 +38,8 @@ namespace TibiaTimers
     {
         public static readonly string[][] Entries =
         {
+            new string[] { "1.30.4",
+                "Your own pictures (e.g. pasted with Ctrl + Alt + V): Alt + V in Tibia hides / shows them all. Crop one: hold Ctrl + Alt and drag from the side (or corner) you want to cut - the full picture is kept, so you can drag it bigger again any time. They also stay above the button pictures (Ice, Poison, cities ...) now." },
             new string[] { "1.30.3",
                 "Button pictures: \"ANK\" is recognised as Ankrahmun (gets the Ankrahmun picture by itself)." },
             new string[] { "1.30.2",
@@ -976,6 +978,8 @@ namespace TibiaTimers
         public Keys OwnToggleKeys = Keys.Alt | Keys.O;                   // hide / show your own booking cards (while Tibia is in front)
         public Keys MarkKeys = Keys.Alt | Keys.Oemplus;
         public Keys PasteKeys = Keys.Control | Keys.Alt | Keys.V;   // paste the clipboard picture onto Tibia
+        public Keys PicsToggleKeys = Keys.Alt | Keys.V;             // hide / show your own pictures (while Tibia is in front)
+        public bool OwnPicsHidden = false;
         public Dictionary<string, bool> Folds = new Dictionary<string, bool>();
         public bool WikiProxy = true;
         public bool MaraFixed = false;   // refused picture downloads: try through wsrv.nl   // settings sections open / closed                  // draw an area marker on Tibia (while Tibia is in front)
@@ -1217,6 +1221,8 @@ namespace TibiaTimers
                         else if (key == "OwnToggleKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.OwnToggleKeys = (Keys)n; }
                         else if (key == "MarkKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.MarkKeys = (Keys)n; }
                         else if (key == "PasteKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.PasteKeys = (Keys)n; }
+                        else if (key == "PicsToggleKeys") { int n; if (int.TryParse(val.Trim(), out n)) s.PicsToggleKeys = (Keys)n; }
+                        else if (key == "OwnPicsHidden") s.OwnPicsHidden = val.Trim() == "1";
                         else if (key == "WikiProxy") s.WikiProxy = val.Trim() == "1";
                         else if (key == "MaraFixed") s.MaraFixed = val.Trim() == "1";
                         else if (key == "Fold") { string[] fp = val.Split('\t'); if (fp.Length == 2) s.Folds[fp[0]] = fp[1] == "1"; }
@@ -1392,6 +1398,8 @@ namespace TibiaTimers
                 lines.Add("OwnToggleKeys=" + (int)OwnToggleKeys);
                 lines.Add("MarkKeys=" + (int)MarkKeys);
                 lines.Add("PasteKeys=" + (int)PasteKeys);
+                lines.Add("PicsToggleKeys=" + (int)PicsToggleKeys);
+                lines.Add("OwnPicsHidden=" + (OwnPicsHidden ? "1" : "0"));
                 lines.Add("WikiProxy=" + (WikiProxy ? "1" : "0"));
                 lines.Add("MaraFixed=" + (MaraFixed ? "1" : "0"));
                 foreach (KeyValuePair<string, bool> kv in Folds) lines.Add("Fold=" + kv.Key + "\t" + (kv.Value ? "1" : "0"));
@@ -3798,7 +3806,7 @@ namespace TibiaTimers
     {
         [DllImport("user32.dll")] static extern short GetAsyncKeyState(int vKey);
         [DllImport("user32.dll")] static extern bool DestroyIcon(IntPtr handle);
-        bool rmouseWas, pasteKeyWas; LabelSlot rightOn;
+        bool rmouseWas, pasteKeyWas, picsToggleWas; LabelSlot rightOn;
         const int VK_LBUTTON = 0x01, VK_SHIFT = 0x10, VK_CONTROL = 0x11, VK_MENU = 0x12;
         const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         const string AppName = "TibiaTimers";
@@ -4094,6 +4102,9 @@ namespace TibiaTimers
             bool mk = tibiaFg && Hotkey.Pressed(settings.MarkKeys);
             if (mk && !markKeyWas) DrawMark();
             markKeyWas = mk;
+            bool vk = tibiaFg && Hotkey.Pressed(settings.PicsToggleKeys);
+            if (vk && !picsToggleWas) { settings.OwnPicsHidden = !settings.OwnPicsHidden; settings.Save(); picsDirty = true; }
+            picsToggleWas = vk;
             bool pk = tibiaFg && Hotkey.Pressed(settings.PasteKeys);
             if (pk && !pasteKeyWas) PasteOnTibia();
             pasteKeyWas = pk;

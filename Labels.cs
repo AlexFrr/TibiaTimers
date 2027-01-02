@@ -529,11 +529,14 @@ namespace TibiaTimers
         public int Opacity = 100;
         public bool Shown = true;
         public bool Still;                // doesn't move even if it's animated
+        public RectangleF Crop = new RectangleF(0, 0, 1, 1);   // the part of the picture shown (the full picture is always kept)
 
         public string Save()
         {
+            System.Globalization.CultureInfo ci = System.Globalization.CultureInfo.InvariantCulture;
             return string.Join("\t", new string[] { "pic", Id, Source.Replace("\t", " "), Group.Replace("\t", " "), X.ToString(), Y.ToString(), Anchor,
-                W.ToString(), H.ToString(), Opacity.ToString(), Shown ? "1" : "0", Still ? "1" : "0" });
+                W.ToString(), H.ToString(), Opacity.ToString(), Shown ? "1" : "0", Still ? "1" : "0",
+                Crop.X.ToString("0.#####", ci), Crop.Y.ToString("0.#####", ci), Crop.Width.ToString("0.#####", ci), Crop.Height.ToString("0.#####", ci) });
         }
 
         public static OverlayPic Load(string[] p)
@@ -544,6 +547,15 @@ namespace TibiaTimers
             int.TryParse(p[4], out o.X); int.TryParse(p[5], out o.Y); o.Anchor = p[6];
             int.TryParse(p[7], out o.W); int.TryParse(p[8], out o.H); int.TryParse(p[9], out o.Opacity);
             o.Shown = p[10] == "1";
+            if (p.Length >= 16)
+            {
+                System.Globalization.CultureInfo ci = System.Globalization.CultureInfo.InvariantCulture;
+                float cx, cy, cw, ch;
+                if (float.TryParse(p[12], System.Globalization.NumberStyles.Float, ci, out cx) && float.TryParse(p[13], System.Globalization.NumberStyles.Float, ci, out cy) &&
+                    float.TryParse(p[14], System.Globalization.NumberStyles.Float, ci, out cw) && float.TryParse(p[15], System.Globalization.NumberStyles.Float, ci, out ch) &&
+                    cw > 0.01f && ch > 0.01f && cx >= 0 && cy >= 0 && cx + cw <= 1.0001f && cy + ch <= 1.0001f)
+                    o.Crop = new RectangleF(cx, cy, cw, ch);
+            }
             o.Still = p.Length > 11 && p[11] == "1";
             if (o.W < 8) o.W = 8; if (o.H < 8) o.H = 8;
             return o;
@@ -855,10 +867,36 @@ namespace TibiaTimers
         public Color CaptionColor = Color.White;
         public bool Backdrop;                 // dark square behind (covers the button's text)
         public bool Movable;
-        public Action<PicWindow> Moved, Resized, Menu;
+        public Action<PicWindow> Moved, Resized, Menu, Cropped;
         public Action<PicWindow, Point> Dragging;   // live: how far it moved (group drag)
+        public RectangleF Crop = new RectangleF(0, 0, 1, 1);   // part of Picture shown (0..1)
+        public bool CanCrop;
 
-        bool clickThrough = true, dragging, resizing, group;
+        bool clickThrough = true, dragging, resizing, group, cropping;
+        RectangleF startCrop; Rectangle startBounds; int cropEdgeX, cropEdgeY;   // -1 left / top, 1 right / bottom
+
+        // the picture as drawn: only the cropped part (cached per frame and crop)
+        [ThreadStatic] static Dictionary<string, Bitmap> cropCache;
+        public Bitmap Drawn
+        {
+            get
+            {
+                Bitmap p = Picture;
+                if (p == null || (Crop.X <= 0 && Crop.Y <= 0 && Crop.Width >= 1 && Crop.Height >= 1)) return p;
+                if (cropCache == null) cropCache = new Dictionary<string, Bitmap>();
+                Rectangle r = Rectangle.Intersect(new Rectangle((int)Math.Round(Crop.X * p.Width), (int)Math.Round(Crop.Y * p.Height),
+                    Math.Max(1, (int)Math.Round(Crop.Width * p.Width)), Math.Max(1, (int)Math.Round(Crop.Height * p.Height))), new Rectangle(0, 0, p.Width, p.Height));
+                if (r.Width < 1 || r.Height < 1) return p;
+                string key = System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(p) + ":" + r;
+                Bitmap b;
+                if (cropCache.TryGetValue(key, out b)) return b;
+                if (cropCache.Count > 200) { foreach (Bitmap x in cropCache.Values) x.Dispose(); cropCache.Clear(); }
+                b = new Bitmap(r.Width, r.Height, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+                using (Graphics g = Graphics.FromImage(b)) g.DrawImage(p, new Rectangle(0, 0, r.Width, r.Height), r, GraphicsUnit.Pixel);
+                cropCache[key] = b;
+                return b;
+            }
+        }
         Point grab, startCursor;
         Size startSize;
         int appliedAlpha = -1;
@@ -928,7 +966,7 @@ namespace TibiaTimers
         {
             if (dragging) return;
             if (!visible || r.Width < 4 || r.Height < 4) { if (Visible) Hide(); return; }
-            string s = (Picture != null ? Picture.GetHashCode() : 0) + Caption + CaptionColor.ToArgb() + Backdrop;
+            string s = (Picture != null ? Picture.GetHashCode() : 0) + Caption + CaptionColor.ToArgb() + Backdrop + Crop;
             if (s != sig) { sig = s; Invalidate(); }
             bool fresh = !Visible;
             if (fresh) { Bounds = r; Show(); }
@@ -942,10 +980,17 @@ namespace TibiaTimers
 
         public void Refresh2() { sig = ""; }
 
+        public void RaiseTop()
+        {
+            if (!IsHandleCreated) return;
+            topAt = DateTime.UtcNow;
+            SetWindowPos(Handle, new IntPtr(-1), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010);
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             e.Graphics.Clear(Backdrop ? Color.FromArgb(40, 40, 44) : Color.FromArgb(255, 0, 255));
-            DrawTile(e.Graphics, new Rectangle(0, 0, ClientSize.Width, ClientSize.Height), Picture, Caption, CaptionColor, Backdrop);
+            DrawTile(e.Graphics, new Rectangle(0, 0, ClientSize.Width, ClientSize.Height), Drawn, Caption, CaptionColor, Backdrop);
         }
 
         // a picture (+ its text) in r; backdrop = on a dark square
@@ -1044,11 +1089,18 @@ namespace TibiaTimers
             if (e.Button == MouseButtons.Right) { if (Menu != null) Menu(this); return; }
             if (e.Button != MouseButtons.Left) return;
             dragging = true;
-            resizing = (Control.ModifierKeys & Keys.Alt) != 0;
-            group = (Control.ModifierKeys & Keys.Shift) != 0;
+            Keys mk = Control.ModifierKeys;
+            // Ctrl + Alt: crop from the side you grabbed (the full picture stays, so you can crop bigger again)
+            cropping = CanCrop && Picture != null && (mk & Keys.Alt) != 0 && (mk & Keys.Control) != 0;
+            resizing = !cropping && (mk & Keys.Alt) != 0;
+            group = !cropping && (mk & Keys.Shift) != 0;
             grab = e.Location;
             startCursor = Cursor.Position;
             startSize = Size;
+            startCrop = Crop; startBounds = Bounds;
+            cropEdgeX = e.X < Width / 3 ? -1 : e.X > Width * 2 / 3 ? 1 : 0;
+            cropEdgeY = e.Y < Height / 3 ? -1 : e.Y > Height * 2 / 3 ? 1 : 0;
+            if (cropping && cropEdgeX == 0 && cropEdgeY == 0) { cropEdgeX = 1; cropEdgeY = 1; }
             Capture = true;
         }
 
@@ -1057,6 +1109,25 @@ namespace TibiaTimers
             base.OnMouseMove(e);
             if (!dragging) return;
             Point c = Cursor.Position;
+            if (cropping)
+            {
+                // screen pixels per picture pixel stay the same - only the shown part changes
+                float sx = startBounds.Width / Math.Max(1f, startCrop.Width * Picture.Width), sy = startBounds.Height / Math.Max(1f, startCrop.Height * Picture.Height);
+                float fx = (c.X - startCursor.X) / Math.Max(0.01f, sx * Picture.Width), fy = (c.Y - startCursor.Y) / Math.Max(0.01f, sy * Picture.Height);
+                float minW = Math.Min(startCrop.Width, 12f / Math.Max(1f, sx * Picture.Width)), minH = Math.Min(startCrop.Height, 12f / Math.Max(1f, sy * Picture.Height));
+                float x0 = startCrop.Left, y0 = startCrop.Top, x1 = startCrop.Right, y1 = startCrop.Bottom;
+                if (cropEdgeX < 0) x0 = Math.Max(0f, Math.Min(x1 - minW, x0 + fx));
+                if (cropEdgeX > 0) x1 = Math.Min(1f, Math.Max(x0 + minW, x1 + fx));
+                if (cropEdgeY < 0) y0 = Math.Max(0f, Math.Min(y1 - minH, y0 + fy));
+                if (cropEdgeY > 0) y1 = Math.Min(1f, Math.Max(y0 + minH, y1 + fy));
+                Crop = new RectangleF(x0, y0, x1 - x0, y1 - y0);
+                int nx = startBounds.X + (int)Math.Round((x0 - startCrop.Left) * Picture.Width * sx);
+                int ny = startBounds.Y + (int)Math.Round((y0 - startCrop.Top) * Picture.Height * sy);
+                int nw = Math.Max(8, (int)Math.Round(Crop.Width * Picture.Width * sx)), nh = Math.Max(8, (int)Math.Round(Crop.Height * Picture.Height * sy));
+                Bounds = new Rectangle(nx, ny, nw, nh);
+                Invalidate();
+                return;
+            }
             if (resizing)
             {
                 // keeps its shape; drag right / down = bigger
@@ -1079,6 +1150,7 @@ namespace TibiaTimers
             if (!dragging) return;
             dragging = false;
             Capture = false;
+            if (cropping) { cropping = false; if (Cropped != null) Cropped(this); return; }
             if (resizing) { resizing = false; if (Resized != null) Resized(this); return; }
             if (Moved != null) Moved(this);
             group = false;
@@ -1463,7 +1535,7 @@ namespace TibiaTimers
             Pictures.Pics.Add(o);
             Pictures.Save();
             if (b == null) FetchPicture(source, s => { if (s != null) o.Source = s; Pictures.Save(); });
-            Toast.Popup((at != Point.Empty ? "Picture added where your mouse is." : "Picture added in the middle of Tibia.") + "\nHold Ctrl and drag it where you want it (Alt + drag: size, Ctrl + Shift + drag: its whole group,\nCtrl + right click: menu).", false);
+            Toast.Popup((at != Point.Empty ? "Picture added where your mouse is." : "Picture added in the middle of Tibia.") + "\nHold Ctrl and drag it where you want it (Alt + drag: size, Ctrl + Alt + drag: crop,\nCtrl + Shift + drag: its whole group, Ctrl + right click: menu). Alt + V hides / shows your pictures.", false);
         }
 
         // Ctrl + Alt + V in Tibia: whatever picture is on the clipboard becomes a picture on Tibia, where the mouse is
@@ -1616,6 +1688,8 @@ namespace TibiaTimers
                         Pictures.Save();
                     };
                     w.Resized = pw => { OverlayPic op = PicOf(pw); if (op == null) return; SavePicPlace(pw, op); Pictures.Save(); };
+                    w.Cropped = pw => { OverlayPic op = PicOf(pw); if (op == null) return; op.Crop = pw.Crop; SavePicPlace(pw, op); Pictures.Save(); };
+                    w.CanCrop = true;
                     w.Dragging = (pw, delta) =>
                     {
                         OverlayPic op = PicOf(pw); if (op == null || op.Group.Length == 0) return;
@@ -1634,9 +1708,9 @@ namespace TibiaTimers
                 if (animate && Moves(o.Source)) anyMoves = true;
                 w.Caption = "";
                 w.Backdrop = false;
-                if (!w.Busy) w.SetClickThrough(!grab);
+                if (!w.Busy) { w.SetClickThrough(!grab); w.Crop = o.Crop; }
                 w.ApplyOpacity(o.Opacity);
-                bool vis = show && o.Shown && !d.HiddenGroups.Contains(o.Group) && w.Picture != null && !client.IsEmpty;
+                bool vis = show && o.Shown && !settings.OwnPicsHidden && !d.HiddenGroups.Contains(o.Group) && w.Picture != null && !client.IsEmpty;
                 w.Place(new Rectangle(TopLeft(client, new Point(o.X, o.Y), o.Anchor, new Size(o.W, o.H)), new Size(o.W, o.H)), vis);
             }
             foreach (string id in new List<string>(picWins.Keys))
@@ -1702,6 +1776,10 @@ namespace TibiaTimers
                 li++;
             }
             for (int i = li; i < labelLayers.Count; i++) if (!labelLayers[i].IsDisposed && labelLayers[i].Visible) labelLayers[i].Hide();
+            // your own pictures always above the button pictures (Ice, Poison, Marapur ...)
+            if (!OwnFront.On)
+                foreach (PicWindow pw in picWins.Values)
+                    if (!pw.IsDisposed && pw.Visible && !pw.Busy) pw.RaiseTop();
             anyAnimated = anyMoves;
             picBucket = animOn && anyAnimated ? animClock.ElapsedMilliseconds / FrameMs : -1;
         }
@@ -1843,7 +1921,7 @@ namespace TibiaTimers
                 if (w.IsDisposed || !w.Visible || w.Picture == null) continue;
                 OverlayPic o = Pictures.Pics.Find(p => p.Id == kv.Key);
                 int op = o != null ? Math.Max(5, Math.Min(100, o.Opacity)) : 100;
-                Bitmap pic = w.Picture; int ww = w.Width, hh = w.Height;
+                Bitmap pic = w.Drawn; int ww = w.Width, hh = w.Height;
                 AddBox(sb, ref first, alive, "pic" + kv.Key, "PIC:" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(pic) + "_" + ww + "x" + hh + "_" + op,
                        w.Left - c.X + dx, w.Top - c.Y + dy, ww, hh, g => PicWindow.DrawTile(g, new Rectangle(0, 0, ww, hh), pic, "", Color.White, false), op);
             }

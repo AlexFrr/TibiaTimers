@@ -1484,6 +1484,7 @@ namespace TibiaTimers
                 };
                 row("Quick timers (raid message / timer / stopwatch)", "Works anywhere - e.g. right after copying a raid message in Discord.", st.QuickKeys, k => st.QuickKeys = k);
                 row("Find the bookings of a spawn", "Works anywhere.", st.SpawnKeys, k => st.SpawnKeys = k);
+                row("Hide / show your own pictures", "Only while Tibia is in front (Alt + V unless you change it) - the pictures you added or pasted.", st.PicsToggleKeys, k => st.PicsToggleKeys = k);
                 row("Paste a picture onto Tibia", "Only while Tibia is in front (Ctrl + Alt + V unless you change it). Copy a picture first - it appears where your mouse is.", st.PasteKeys, k => st.PasteKeys = k);
                 row("Draw an area marker", "Only while Tibia is in front (Alt + \"+\" unless you change it). Drag a rectangle, give it a name.", st.MarkKeys, k => st.MarkKeys = k);
                 row("Hide / show your own booking cards", "Only while Tibia is in front (Alt + O unless you change it).", st.OwnToggleKeys, k => st.OwnToggleKeys = k);
